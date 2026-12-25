@@ -152,9 +152,6 @@ export function Account({ user }: { user: Member }) {
   const [name, setName] = useState(user.name);
   return (
     <main className="account workspace">
-      <div className="heading">
-        <h1>Account settings</h1>
-      </div>
       <div className="settings">
         <form
           className="sheet"
@@ -199,6 +196,10 @@ export function Account({ user }: { user: Member }) {
               {profile.pending ? "Saving…" : "Save changes"}
             </button>
             {profile.feedback}
+            <label>
+              Account ID
+              <input value={user.id} readOnly onFocus={(e) => e.currentTarget.select()} />
+            </label>
           </fieldset>
         </form>
         <form

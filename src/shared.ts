@@ -1,5 +1,5 @@
 import type { Field } from "./builder";
-export const languages = [
+export const bulbulLanguages = [
   "English",
   "Hindi",
   "Tamil",
@@ -11,21 +11,70 @@ export const languages = [
   "Malayalam",
   "Punjabi",
   "Odia",
-  "Assamese",
 ] as const;
+export const templateLanguages = [...bulbulLanguages, "Assamese"] as const;
+export const languages = [
+  ...templateLanguages,
+  "Bodo",
+  "Dogri",
+  "Konkani",
+  "Kashmiri",
+  "Maithili",
+  "Manipuri",
+  "Nepali",
+  "Sanskrit",
+  "Santali",
+  "Sindhi",
+  "Urdu",
+] as const;
+export type Language = (typeof languages)[number];
+export function hasVoice(language: Language) {
+  return bulbulLanguages.some((l) => l === language);
+}
 export type Draft = {
   title: string;
   language: (typeof languages)[number];
   questions: string[];
   fields?: Field[] | null;
 };
+export const speechLocales: Record<Draft["language"], string> = {
+  English: "en-IN",
+  Hindi: "hi-IN",
+  Tamil: "ta-IN",
+  Telugu: "te-IN",
+  Bengali: "bn-IN",
+  Marathi: "mr-IN",
+  Gujarati: "gu-IN",
+  Kannada: "kn-IN",
+  Malayalam: "ml-IN",
+  Punjabi: "pa-IN",
+  Odia: "or-IN",
+  Assamese: "as-IN",
+  Bodo: "brx-IN",
+  Dogri: "doi-IN",
+  Konkani: "kok-IN",
+  Kashmiri: "ks-IN",
+  Maithili: "mai-IN",
+  Manipuri: "mni-IN",
+  Nepali: "ne-IN",
+  Sanskrit: "sa-IN",
+  Santali: "sat-IN",
+  Sindhi: "sd-IN",
+  Urdu: "ur-IN",
+};
 export type Survey = Draft & { id: string };
 export type Call = {
   id: string;
   surveyId: string;
+  campaignId?: string | null;
   mode: "practice" | "phone";
   status: string;
   answers: (string | null)[] | null;
   createdAt: string;
 };
-export type Workspace = { surveys: Survey[]; calls: Call[]; live: boolean; assistant?: boolean };
+export type Workspace = {
+  surveys: Survey[];
+  calls: Call[];
+  live: boolean;
+  assistant?: "Sarvam" | "OpenAI";
+};

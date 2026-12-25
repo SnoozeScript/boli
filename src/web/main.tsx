@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Account, authClient, Login } from "./auth";
 import { Footer, Header, Home } from "./pages";
+import { Sidebar } from "./Sidebar";
 import { WorkspacePage } from "./Workspace";
 
 function App() {
@@ -21,11 +22,17 @@ function App() {
   const home =
     !authPage &&
     page !== "#dashboard" &&
+    page !== "#surveys" &&
+    page !== "#calls" &&
     page !== "#account" &&
     page !== "#studio" &&
     !page.startsWith("#studio/");
   useEffect(() => {
-    const route = () => {
+    const route = (e: HashChangeEvent) => {
+      if (!window.dispatchEvent(new Event("boli:leave", { cancelable: true }))) {
+        history.replaceState(null, "", e.oldURL);
+        return;
+      }
       setPage(location.hash);
       setLogoutError("");
       window.scrollTo(0, 0);
@@ -64,8 +71,17 @@ function App() {
       );
     if (!user) return <Login key={page} signup={page === "#signup"} />;
     if (page === "#account") return <Account key={user.id} user={user} />;
-    return <WorkspacePage key={user.id} user={user} page={page} />;
+    return <WorkspacePage key={user.id} page={page} />;
   }
+  if (user && (page === "#studio" || page.startsWith("#studio/")))
+    return <div className="shell studio-page">{content()}</div>;
+  if (user && !home && !authPage)
+    return (
+      <Sidebar user={user} page={page} logout={logout}>
+        {logoutError && <p role="alert">{logoutError}</p>}
+        {content()}
+      </Sidebar>
+    );
   return (
     <>
       <Header

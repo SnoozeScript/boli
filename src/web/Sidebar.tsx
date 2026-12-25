@@ -1,0 +1,132 @@
+import {
+  Files,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  PanelLeft,
+  PhoneCall,
+  Settings2,
+  X,
+} from "lucide-react";
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { Member } from "./auth";
+import { Brand } from "./pages";
+
+const Actions = createContext<HTMLDivElement | null>(null);
+export function Toolbar({ children }: { children: ReactNode }) {
+  const slot = useContext(Actions);
+  return slot ? createPortal(children, slot) : children;
+}
+
+const items = [
+  ["#dashboard", "Dashboard", LayoutDashboard],
+  ["#surveys", "Surveys", Files],
+  ["#calls", "Call history", PhoneCall],
+  ["#account", "Account", Settings2],
+] as const;
+
+export function Sidebar({
+  user,
+  page,
+  logout,
+  children,
+}: {
+  user: Member;
+  page: string;
+  logout: () => void;
+  children: ReactNode;
+}) {
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const drawer = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const close = () => drawer.current?.close();
+    window.addEventListener("hashchange", close);
+    return () => window.removeEventListener("hashchange", close);
+  }, []);
+  const [compact, setCompact] = useState(false);
+  const active = page;
+  const name = user.name || user.email;
+  const menu = (
+    <div className="rail">
+      <div className="row">
+        <Brand />
+        <button
+          type="button"
+          className="icon mobile"
+          aria-label="Close navigation"
+          onClick={() => drawer.current?.close()}
+        >
+          <X />
+        </button>
+      </div>
+      <nav aria-label="Workspace">
+        {items.map(([href, label, Icon]) => (
+          <a
+            key={href}
+            href={href}
+            title={label}
+            aria-label={label}
+            onClick={() => drawer.current?.close()}
+            aria-current={active === href ? "page" : undefined}
+          >
+            <Icon />
+            <span>{label}</span>
+          </a>
+        ))}
+      </nav>
+      <div className="identity">
+        <a href="#account" title={name}>
+          <b>{name.slice(0, 1).toUpperCase()}</b>
+          <div>
+            <strong>{name}</strong>
+            <small>{user.email}</small>
+          </div>
+        </a>
+        <button
+          type="button"
+          className="icon"
+          aria-label="Sign out"
+          title="Sign out"
+          onClick={logout}
+        >
+          <LogOut />
+        </button>
+      </div>
+    </div>
+  );
+  return (
+    <div className="shell" data-compact={compact}>
+      <aside className="desktop">{menu}</aside>
+      <dialog ref={drawer} className="drawer" aria-label="Navigation">
+        {menu}
+      </dialog>
+      <div className="surface">
+        <div className="app-bar">
+          <button
+            className="desktop icon"
+            type="button"
+            aria-label={compact ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!compact}
+            onClick={() => setCompact(!compact)}
+          >
+            <PanelLeft />
+          </button>
+          <button
+            className="mobile icon"
+            type="button"
+            aria-label="Open navigation"
+            onClick={() => drawer.current?.showModal()}
+          >
+            <Menu />
+          </button>
+          <div className="breadcrumbs">
+            <h1>{items.find(([href]) => href === active)?.[1]}</h1>
+          </div>
+          <div ref={setSlot} className="toolbar-slot" />
+        </div>
+        <Actions.Provider value={slot}>{children}</Actions.Provider>
+      </div>
+    </div>
+  );
+}

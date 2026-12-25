@@ -1,9 +1,17 @@
 import { z } from "zod";
-import { type Answer, type Field, visible } from "../builder";
+import {
+  type Answer,
+  answerError,
+  arrayAnswer,
+  displayAnswer,
+  type Field,
+  mapRules,
+  walk,
+} from "../builder";
 import type { Survey } from "../shared";
 
 export const phone = z.string().regex(/^\+[1-9]\d{7,14}$/);
-const settings = z.object({
+export const settings = z.object({
   PUBLIC_URL: z.url({ protocol: /^https$/ }).refine((url) => new URL(url).origin === url),
   SARVAM_API_KEY: z.string().min(1),
   SARVAM_ORG_ID: z.string().min(1),
@@ -23,27 +31,74 @@ export const resultSchema = z.object({
 
 export function agentQuestions(survey: Survey) {
   const fields = survey.fields;
-  if (!fields || fields.every((f) => f.kind === "text" && !f.required && !f.rules.length))
+  if (
+    !fields ||
+    fields.every(
+      (f) =>
+        f.kind === "text" &&
+        !f.required &&
+        !f.rules.length &&
+        !f.groups?.length &&
+        !f.routes?.length &&
+        !f.checks?.length &&
+        !f.requiredIf &&
+        !f.sectionIf &&
+        !f.hint &&
+        !f.guidance &&
+        !f.section &&
+        !f.defaultValue,
+    )
+  )
     return survey.questions;
-  return fields.map((f, i) => ({
-    slot: `answer_${i + 1}`,
-    question: f.text,
-    type: f.kind,
-    required: f.required,
-    options: f.options.length ? f.options : undefined,
-    min: f.min,
-    max: f.max,
-    askIf: f.rules.length
-      ? {
-          match: f.match,
-          rules: f.rules.map((r) => ({
-            slot: `answer_${fields.findIndex((other) => other.id === r.source) + 1}`,
-            op: r.op,
-            value: r.value,
-          })),
-        }
-      : undefined,
-  }));
+  const slot = (id: string) =>
+    id === "@end" ? "end" : `answer_${fields.findIndex((f) => f.id === id) + 1}`;
+  return fields.map((f, i) => {
+    const mapped = mapRules(f, (r) => ({
+      ...r,
+      source: slot(r.source),
+      reference: r.reference && slot(r.reference),
+    }));
+    const encode = (r: Field["rules"][number]) => {
+      const { source, ...rest } = r;
+      return { slot: source, ...rest };
+    };
+    const group = (g: { rules: Field["rules"]; match: Field["match"] }) => ({
+      match: g.match,
+      rules: g.rules.map(encode),
+    });
+    return {
+      slot: `answer_${i + 1}`,
+      question: f.text,
+      type: f.kind,
+      required: f.required,
+      options: f.options.length ? f.options : undefined,
+      min: f.min,
+      max: f.max,
+      step: f.step,
+      rows: f.rows,
+      other: f.other,
+      section: f.section,
+      hint: f.hint,
+      guidance: f.guidance,
+      defaultValue: f.defaultValue,
+      requiredMessage: f.requiredMessage,
+      invalidMessage: f.invalidMessage,
+      calculation: f.calculation && { ...f.calculation, sources: f.calculation.sources.map(slot) },
+      sectionIf: mapped.sectionIf && group(mapped.sectionIf),
+      requiredIf: mapped.requiredIf && group(mapped.requiredIf),
+      checks: mapped.checks?.map(encode),
+      checkMatch: f.checkMatch,
+      askIf:
+        f.rules.length || f.groups?.length
+          ? { ...group(mapped), groups: mapped.groups?.map(group) }
+          : undefined,
+      routes: mapped.routes?.map((r) => ({
+        ...group(r),
+        groups: r.groups?.map(group),
+        to: slot(r.to),
+      })),
+    };
+  });
 }
 
 function selectedAnswers(text: string) {
@@ -59,22 +114,25 @@ export function collectAnswers(
   survey: { questions: string[]; fields: Field[] | null },
   variables: Record<string, unknown> | null | undefined,
 ) {
-  const answers = new Map<string, Answer>();
   const fields = survey.fields;
-  return survey.questions.map((_, i) => {
-    const f = fields?.[i];
-    if (fields && f && !visible(f, answers, fields)) return null;
+  const read = (i: number) => {
     const raw = variables?.[`answer_${i + 1}`];
-    if (typeof raw !== "string" || !raw.trim()) return null;
-    const text = raw.slice(0, 2000);
-    if (f?.kind === "multiple") {
-      const selected = selectedAnswers(text);
-      answers.set(f.id, selected);
-      return selected.join(", ") || null;
-    }
-    if (f) answers.set(f.id, text);
-    return text;
-  });
+    return typeof raw === "string" && raw.trim() ? raw.trim().slice(0, 2000) : "";
+  };
+  if (!fields) return survey.questions.map((_, i) => read(i) || null);
+  const provided = new Map<string, Answer>();
+  for (let i = 0; i < fields.length; i++) {
+    const { current: f, answers } = walk(fields, provided);
+    if (!f) break;
+    const text = read(fields.indexOf(f));
+    const candidate = arrayAnswer(f.kind) && text ? selectedAnswers(text) : text;
+    provided.set(
+      f.id,
+      f.kind === "note" || answerError(f, candidate, answers, fields) ? "" : candidate,
+    );
+  }
+  const { answers } = walk(fields, provided);
+  return fields.map((f) => displayAnswer(f, answers.get(f.id) ?? "") || null);
 }
 
 export type Dial = (survey: Survey, recipient: string, token: string) => Promise<string>;

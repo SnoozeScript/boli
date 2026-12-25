@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   index,
+  integer,
   jsonb,
   pgEnum,
   pgTable,
@@ -96,6 +97,22 @@ export const surveysTable = pgTable(
   (table) => [check("question_count", sql`cardinality(${table.questions}) between 1 and 10`)],
 );
 
+export const campaigns = pgTable("campaigns", {
+  id: uuid("id").primaryKey(),
+  surveyId: uuid("survey_id")
+    .notNull()
+    .references(() => surveysTable.id),
+  name: text("name").notNull(),
+  providerId: text("provider_id").unique(),
+  cohortId: text("cohort_id"),
+  callbackHash: text("callback_hash").notNull().unique(),
+  status: text("status").notNull(),
+  recipients: integer("recipients").notNull(),
+  start: timestamp("starts_at", { withTimezone: true }).notNull(),
+  end: timestamp("ends_at", { withTimezone: true }).notNull(),
+  createdAt: created(),
+});
+
 export const calls = pgTable(
   "calls",
   {
@@ -103,6 +120,7 @@ export const calls = pgTable(
     surveyId: uuid("survey_id")
       .notNull()
       .references(() => surveysTable.id),
+    campaignId: uuid("campaign_id").references(() => campaigns.id),
     mode: mode("mode").notNull(),
     status: status("status").notNull(),
     attemptId: text("attempt_id").unique(),

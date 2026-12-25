@@ -32,15 +32,15 @@ A field team writes the questions. [Sarvam Voice Agents](https://docs.sarvam.ai/
 | आपके घर में पीने का पानी कहाँ से आता है? | गाँव के हैंडपंप से। | From the village hand pump. |
 | पानी लाने और घर लौटने में, इंतज़ार समेत, कितना समय लगता है? | लाइन लंबी हो तो एक घंटा। | An hour if the queue is long. |
 
-## Try the water survey
+## Create a survey
 
-1. [Create an account](https://boli.snoozescript.dev/#signup) and choose **Use template** in the empty dashboard.
-2. Choose a language and review the questions about water sources, collection time and availability.
-3. Select **Try the agent** to rehearse the conversation without placing a call. Save the survey and reopen it from **Your surveys**.
+1. [Create an account](https://boli.snoozescript.dev/#signup) and choose **New survey**.
+2. Name your survey, choose a language and add questions using the field picker.
+3. Select **Test** and **Start demo** to rehearse the conversation without placing a call. Save the survey and reopen it from **Surveys**.
 
-The [survey builder](SETUP.md#survey-builder) supports 11 answer types, question ordering and conditional follow-ups. [AI drafting](SETUP.md#ai-drafting) can propose a survey for review using a compatible browser or a configured server account.
+The [survey builder](SETUP.md#survey-builder) has 37 field types, a searchable palette and an interactive flow diagram. Link answers to later questions, apply conditions and test a branch with the agent in the same window. Device and media inputs are for the browser demo only. [AI drafting](SETUP.md#ai-drafting) can propose a survey for review using a compatible browser or a configured server account. [Enable Sarvam](SETUP.md#enable-sarvam-drafting-and-speech) to draft and translate questions, generate MP3 prompts, rehearse with spoken answers and review findings linked to individual responses.
 
-**Live calls are off by default.** The integration tests simulate Sarvam. A real call requires a [configured agent and an authorized operator](SETUP.md#connect-sarvam-voice-agents).
+**Live calls are off by default.** The integration tests simulate Sarvam. Individual calls and [scheduled campaigns](SETUP.md#call-campaigns) require a [configured agent and an authorized operator](SETUP.md#connect-sarvam-voice-agents).
 
 ## Built with
 

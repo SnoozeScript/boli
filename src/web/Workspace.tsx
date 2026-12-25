@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { Workspace } from "../shared";
-import { authClient, type Member } from "./auth";
+import { authClient } from "./auth";
 import { Dashboard } from "./Dashboard";
 
 const Studio = lazy(() => import("./builder/Studio"));
@@ -19,7 +19,7 @@ async function request<T>(path: string, body?: unknown, signal?: AbortSignal): P
   return response.json();
 }
 
-export function WorkspacePage({ user, page }: { user: Member; page: string }) {
+export function WorkspacePage({ page }: { page: string }) {
   const [workspace, setWorkspace] = useState<Workspace>();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -65,7 +65,7 @@ export function WorkspacePage({ user, page }: { user: Member; page: string }) {
     );
   const id = page.split("/")[1];
   const existing = workspace.surveys.find((s) => s.id === id);
-  if (id && id !== "template" && !existing)
+  if (id && !existing)
     return (
       <main className="waiting">
         <p>Survey not found.</p>
@@ -77,21 +77,19 @@ export function WorkspacePage({ user, page }: { user: Member; page: string }) {
   return (
     <>
       {message && <p role="alert">{message}</p>}
-      {page === "#dashboard" ? (
-        <Dashboard
-          name={user.name || user.email}
-          workspace={workspace}
-          refresh={refresh}
-          busy={busy}
-        />
+      {!page.startsWith("#studio") ? (
+        <Dashboard page={page} key={page} workspace={workspace} refresh={refresh} busy={busy} />
       ) : (
         <Suspense fallback={<main className="waiting">Loading builder…</main>}>
           <Studio
             request={request}
-            assistant={!!workspace.assistant}
+            assistant={workspace.assistant}
             key={page}
             existing={existing}
-            template={id === "template"}
+            rows={workspace.calls
+              .filter((c) => c.surveyId === existing?.id && c.answers?.some(Boolean))
+              .slice(0, 10)
+              .flatMap((c) => (c.answers ? [c.answers] : []))}
             live={workspace.live}
             onSave={(survey) => {
               setWorkspace(

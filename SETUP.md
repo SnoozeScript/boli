@@ -20,30 +20,62 @@ bun run dev
 Open [localhost:5173](http://localhost:5173). Vite forwards `/api` to Bun on port 3309. PostgreSQL 17 listens on the loopback interface on port 55439. Bun applies pending migrations before accepting requests.
 
 1. Sign up using a test email address and a password of at least ten characters.
-2. Choose **Use template** on an empty dashboard or **New survey** for a blank questionnaire. Add up to ten questions.
+2. Choose **New survey** for a blank questionnaire. Add up to ten questions.
 3. Save the survey, return to **Dashboard** and reopen it. Sign out and sign back in to check persistence.
 
 Better Auth stores accounts and sessions in PostgreSQL. Open **Account** to edit your name or change your password. Changing the password signs out other sessions. Email verification and password recovery emails are not configured.
 
-The dashboard searches saved surveys by title or language. **Save as copy** keeps the original questions and responses together. Recent calls shows up to 100 calls for your account. Recent responses counts calls in that list with at least one answer.
-
-The [drinking water template](src/web/example.ts) includes English, Hindi, Tamil, Telugu, Bengali, Marathi, Gujarati, Kannada, Malayalam, Punjabi, Odia and Assamese. Changing languages switches the unedited template. Write custom questions in the intended language and review them with a local speaker.
+The dashboard shows the five most recent surveys and calls. Use the sidebar or mobile menu to search **Surveys** by title or language, open **Call history** for the latest 100 calls or manage your **Account**. Expand a call to review answers and reopen its survey. Recent responses counts calls with at least one answer in that history. **Save as copy** keeps the original questions and responses together.
 
 ### Survey builder
 
-Choose **New survey**, name it and select the language. Each question can collect a short or long answer, email, phone, date, number, rating, yes or no, single choice, multiple choices or a dropdown selection. The phone agent reads choices aloud. Use short lists. Mark required questions and set number or rating limits as needed.
+Open **New survey** or select a saved survey. The builder has its own page. Name the survey and choose the call language. **Save as copy** preserves the original survey and its responses. Unsaved edits stay in memory until you leave.
 
-Select **Add condition** on a follow-up question. For example, ask “How many minutes does it take?” when the earlier answer to “Do you collect water outside your home?” is Yes. Use **All** or **Any** for up to five conditions. Empty answers only match the empty test. Drag question numbers or use the move buttons to reorder. A follow-up must stay below every question it depends on.
+- Use **Fields** on the left to search the 37 field types. The first selection replaces a blank short answer. Later selections append questions. Use **Outline** to jump to a question. In the editor, drag a question number or use its up and down buttons to reorder. **Compact** keeps ordering controls visible.
+- Use **Options** to add hints, defaults or guidance where available. For choice fields, enter 2–10 unique labels or import up to 64 KiB of CSV, TSV or XML. Use a label column, a single label on each line, or XML item or choice elements containing a label. Lists become part of the survey.
+- In **Flow**, drag an answer dot to a later question or **End survey**. For example, link No on “Do you take the bus?” directly to Q3 to skip Q2 about wait time. Drag the bottom dot to change the default path. **Logic** offers the same controls by keyboard. The first matching link wins, followed by **Otherwise** or the next question in order.
+- Select **Logic** on a question to control when it appears, when it is required and what counts as a valid answer. Compare a value with a constant or another eligible answer. Use **All** or **Any** with up to eight rules per group. Visibility and links can include up to four subgroups, one level deep. A jump still respects the destination’s conditions. Dependencies must stay before their follow-ups.
+- **Group questions** applies a section name and optional condition to a range. Repetitions create editable copies. Set a fixed count or use an earlier integer or counter and a maximum. Copies, notes, hidden values and calculations all count toward the ten available slots. A calculation reads earlier fields. Missing inputs and division by zero yield a blank result. The count operation uses nonempty answers.
+- Use **Test** on the right to rehearse the draft. On a small screen open **Try the agent**. Select **Start demo**, respond by voice, typing or selecting an option, then check the answer before pressing **Continue**. Use **Previous question** to try a different branch. Changes to the draft, leaving the test panel or restarting clear demo progress. The demo never dials a number or writes to survey results.
+- **Tools** opens drafting, translation, audio, insights and calling options as available for your account. On desktop, drag either panel edge to resize it. On narrow screens the panels open over the editor.
 
-**Try the agent** runs a browser rehearsal with the current draft, including unsaved changes. Start the demo, speak or type an answer, then choose **Continue**. Replay a question or go back and try a different route. The summary shows skipped questions. Closing the demo discards test answers. The demo uses browser speech features, which vary by device and language. Use synthetic data because [speech recognition may send audio to a service](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition). This rehearsal does not dial a number or contact Sarvam.
+Device inputs such as photos, signatures, files and GPS are for browser rehearsals only. Boli saves their field definitions. Demo attachments stay on the device. Both single calls and campaigns require a phone-compatible survey. The builder uses Boli rules and choice lists. It does not run arbitrary XPath, import full XLSForm workbooks or connect to Android-specific peripherals.
 
 ### AI drafting
 
-**Draft with AI** accepts a description or an edit request. Boli validates the proposed survey and its conditions. Review the questions, then apply or discard the proposal. **Undo** reverses an applied proposal in one step. Save separately to persist the draft.
+**Draft with AI** accepts a description or an edit request. Choose the survey language first. Try “Ask about water access. If collecting water takes over 30 minutes, ask what causes the delay.” Review the proposed questions and conditions, then apply or discard the proposal. **Undo** reverses an applied proposal in one step. Save separately to persist the draft.
 
-By default Boli looks for the [browser Prompt API](https://developer.chrome.com/docs/ai/prompt-api). A supported browser may need to download a model. If local AI is unavailable, manual editing and agent demos still work.
+Without a server provider, Boli checks for the [browser Prompt API](https://developer.chrome.com/docs/ai/prompt-api) and uses browser speech features. Availability varies by browser and language. A supported browser may need to download a model. Use sample data because [browser speech recognition can send audio to a service](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition). Manual editing and typed demos work without a key.
 
-To enable server drafting, set `BOLI_AI_API_KEY` to an OpenAI API key and `BOLI_AI_USER_IDS` to a comma-separated list of trusted user IDs. Optionally override `BOLI_AI_MODEL` (default `gpt-4.1-mini`). Restart the server. These accounts use the [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) with `store: false`. The server sends the instructions and current form, excluding response history. Leave personal data out of drafts. Provider charges can apply. Boli limits server requests to one per account every ten seconds per server process. These settings are independent of live calling.
+### Enable Sarvam drafting and speech
+
+1. Sign in to Boli and copy the **Account ID** from **Account**. Only enable trusted accounts. Model requests may incur charges.
+2. Set the following server variables in local `.env` or the deployment environment. Use a Sarvam Models subscription key. Keep the separate Voice Agents workspace credential in `SARVAM_API_KEY`. Keep API keys out of browser code and Git.
+
+   ```dotenv
+   SARVAM_MODELS_API_KEY=<models-subscription-key>
+   BOLI_AI_USER_IDS=<account-id>
+   LIVE_CALLS=false
+   ```
+
+3. Restart the API or redeploy and reload the page. **Draft with AI** should name Sarvam. **Try the agent** should offer **Use Sarvam speech**. Clear it to use browser speech for that demo.
+4. Test a short synthetic survey. Press **Speak**, allow microphone access, then **Stop**. A clip stops automatically after 25 seconds. Review the transcript or selected option before continuing. Replay reuses the audio for the current question. Use HTTPS or localhost for microphone access.
+
+The [AI SDK provider](https://ai-sdk.dev/providers/openai-compatible-providers) sends the prompt and current form to [Sarvam V2 chat completions](https://docs.sarvam.ai/api/token-factory/chat-completions) using `sarvam-105b`. Boli validates the returned JSON, language and branching rules before displaying a proposal. The request excludes account details and call history.
+
+**Try the agent** uses a turn-based conversation. [Saaras v4](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/rest-api) receives WebM, MP4 or Ogg audio up to 1 MiB with `language_code=unknown`. Boli displays the detected language when available. The AI SDK sends the transcript and current question to `sarvam-105b-conversations` for an answer suggestion, clarification, repeat or skip. Review suggestions before continuing. Boli does not store demo recordings or answers.
+
+[Bulbul v4 Flash](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/rest-api) reads questions and replies in English, Hindi, Bengali, Tamil, Telugu, Gujarati, Kannada, Malayalam, Marathi, Punjabi and Odia. Other survey languages use browser playback where available. Typed answers work without speech support.
+
+**Questionnaire audio** uses `bulbul:v4-pro` for those same 11 languages via REST with an explicit [voice ID](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/voices). Ask Sarvam to enable limited Pro access if the endpoint returns HTTP 422. Boli splits long prompts between choices to stay within 500 characters, allows 90 seconds per clip and flags warnings. Download the MP3s before closing the dialog. These previews include every conditional question. Your published Voice Agent controls its own live voice.
+
+**Translate survey** sends the title, question text, choices and relevant condition values to the [translation API](https://docs.sarvam.ai/api-reference/text/translate-text). Boli selects `mayura:v1` in modern colloquial mode for pairs within the 11 languages above. For all other pairs it selects `sarvam-translate:v1` in formal mode, covering 23 languages including English. Review and apply the proposal, then save a copy. Changing **Call language** leaves the wording unchanged.
+
+**Generate insights** is available after a spoken demo or under **Response insights** on a saved survey. The latter uses up to ten recent responses from your call history. The server sends question definitions and up to 400 characters per answer to `sarvam-105b`. It omits phone and email field values. Free text may still identify participants. Only submit data you have permission to process. Check extracted answers against the originals and the numbered sources for each finding. Reports never replace recorded answers.
+
+Limits apply per enabled user in each server process. Drafts have a ten-second cooldown. The other tools share a budget of 30 requests per minute with separate 15-second cooldowns for translation and analysis. A translation can make several provider requests. A spoken turn can include transcription, reasoning and two audio requests.
+
+Existing OpenAI drafting deployments can keep `BOLI_AI_API_KEY` and optional `BOLI_AI_MODEL`. Sarvam takes precedence when both keys are set. A failed request stays with the selected provider. Use comma-separated IDs in `BOLI_AI_USER_IDS` for multiple accounts.
 
 ### Run the production image locally
 
@@ -71,6 +103,8 @@ Use [.env.example](.env.example) for local defaults. Store production values in 
 | `BETTER_AUTH_SECRET` | Independent session secret of at least 32 characters. Generate a fresh 32-byte hex string for production. |
 | `PUBLIC_URL` | Exact browser origin without a trailing slash. Leave blank for local defaults. Use `https://boli.snoozescript.dev` on the hosted instance. |
 | `DB_PORT`, `WEB_PORT` | Optional host ports for local Compose. Update the host connection string or web origin if you override them. |
+| `SARVAM_MODELS_API_KEY` | Server-only subscription key for [drafts and spoken demos](#enable-sarvam-drafting-and-speech). |
+| `BOLI_AI_USER_IDS` | Comma-separated list of trusted account IDs. An empty list disables server model access. |
 | `LIVE_CALLS` | Defaults to `false`. See [voice configuration](#connect-sarvam-voice-agents) before enabling paid calls. |
 
 Generate each production secret separately with `openssl rand -hex 32`. Changing the password variable alone does not update credentials inside an initialized PostgreSQL volume.
@@ -136,17 +170,30 @@ Configure live calling only when a test recipient has agreed to participate.
 
 For surveys with field types or conditions, update the published agent to handle structured question entries before calling. Verify each branch with simulated responses. The following instructions supplement the introduction above.
 
-> When an entry is a string, save its answer by position. For an object, ask its question and use its exact slot even if earlier entries were skipped. Respect the type, options, min and max. For askIf, evaluate the rules against earlier slots. Match all or any as specified. Compare equals, differs, contains, above, below, empty or answered. Missing answers only satisfy empty. Skip hidden questions and leave their slots blank. For multiple choice, equals means the choice was selected. Ask required questions once more if unclear and respect refusal. Use the selected language when speaking. Store yesno as Yes or No, numeric answers as decimal strings, dates as YYYY-MM-DD, single choices as exact option labels and multiple choices as a JSON array of labels in a string. Preserve free text verbatim.
+> For a string, save the answer by position. For an object, use its exact slot even after a jump. Check sectionIf and askIf before asking the question. Combine rules and nested groups according to each match setting, all or any. Compare each slot using op and value, values, upper or the referenced answer. Missing answers only satisfy empty. For multiple choices, equals tests membership. Skip ineligible entries without following their routes. Read notes without collecting an answer. For hidden and calculate entries, silently use defaultValue or the requested calculation on earlier slots.
+>
+> Respect type, options, rows, min, max and step. Apply required and requiredIf, then checks using checkMatch. Ask once for clarification and respect refusals. Store yesno as Yes or No, numbers as decimal strings, dates as YYYY-MM-DD, single choices as exact labels and lists as JSON array strings in choice, rank or row order as appropriate. Preserve free text. After each eligible entry, evaluate routes in order, including the current answer. Jump to the first matching to slot or finish for end. An empty rule set with no groups is the fallback. Otherwise proceed in order. Speak in the survey language.
 
-The callback checks visibility against returned values and discards hidden answers. A misconfigured voice agent can ask the wrong question or return a value that fails a condition. The browser demo tests Boli’s logic independently of the published agent.
+Boli replays the path on callback, discards skipped or invalid answers and recomputes derived values. Test the published agent separately. Its instructions control what callers hear, and browser rehearsals only verify Boli’s logic.
 
 ### Verify a call
 
-Sign in as the operator, save a survey, enter your consenting test number and confirm the paid call. Refresh the dashboard after the call. Check each response against the spoken answer. A connected call may have no answers.
+Sign in as the operator, save a survey, open **Tools**, enter your consenting test number and confirm the paid call. Refresh the dashboard after the call. Check each response against the spoken answer. A connected call may have no answers.
 
 The [adapter](src/server/sarvam.ts) sets the callback to `/api/sarvam/result`. The [receiver](src/server/surveys.ts) validates the random per-call token echoed in webhook metadata and matches the attempt ID when available. Repeated results do not overwrite a completed attempt. If dispatch returns an uncertain outcome, check Sarvam before trying again.
 
 Boli sends the recipient number to Sarvam. Its calls table keeps the attempt ID, timestamps, status and selected answers. It excludes the dialed number, full transcript and recording. Free-text answers may still contain personal information.
+
+### Call campaigns
+
+The same operator and Voice Agents settings enable [campaign scheduling](https://docs.sarvam.ai/api-reference/campaigns/create). Confirm the published agent supports your chosen language, survey inputs and output variables before using it.
+
+1. Open a saved survey as the operator and choose **Call campaigns**. Use a future, single-day window in India Standard Time of at least two minutes.
+2. Enter 1 to 1,000 unique E.164 numbers. Confirm consent for everyone listed. **Schedule paid calls** creates the campaign and [uploads the recipients](https://docs.sarvam.ai/api-reference/campaigns/cohorts/stream). The rate is one attempt per second with zero retries. Allow time for import and calling.
+3. Use **Check status** to refresh the campaign and [cohort import status](https://docs.sarvam.ai/api-reference/campaigns/cohorts/get). Check failures, rejected records or uncertain submissions directly in Sarvam before scheduling again. Manage pauses and cancellations in Sarvam.
+4. Refresh **Call history** to see outcomes. The [campaign webhook](https://docs.sarvam.ai/api-reference/campaigns/webhook-payload) posts to `/api/sarvam/campaign` with its own metadata token. Boli verifies the token against the stored hash and associates the campaign and cohort with the survey. Duplicate attempt IDs are ignored.
+
+Boli keeps scheduling metadata, recipient counts, provider identifiers and call results. Recipient lists go to Sarvam and are excluded from the campaigns table. Keep personal details out of campaign names. Local and Docker integration tests simulate the provider without placing calls.
 
 ## Troubleshooting
 

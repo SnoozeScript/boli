@@ -3,11 +3,13 @@ import { and, desc, eq, isNull, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { proposalRequest } from "../assistant";
-import { formSchema, toDraft } from "../builder";
+import { formSchema, phoneCompatible, toDraft } from "../builder";
 import { languages } from "../shared";
 import type { assistant } from "./assistant";
 import type { Auth } from "./auth";
+import { type campaignClient, campaignRoutes } from "./campaigns";
 import type { Database } from "./db";
+import { demoRoutes } from "./demo";
 import { collectAnswers, type Dial, phone, resultSchema } from "./sarvam";
 import { calls, surveysTable as table } from "./schema";
 
@@ -30,6 +32,7 @@ export function surveys(
   dial?: Dial,
   operator?: string,
   ai?: ReturnType<typeof assistant>,
+  client?: ReturnType<typeof campaignClient>,
 ) {
   const api = new Hono<{ Variables: { userId: string } }>();
   api.on(["POST", "GET"], "/auth/*", (c) => auth.handler(c.req.raw));
@@ -41,6 +44,8 @@ export function surveys(
     c.set("userId", session.user.id);
     await next();
   });
+  api.route("/", campaignRoutes(db, operator, client));
+  api.route("/workspace/demo", demoRoutes(ai));
   api.get("/workspace/data", async (c) => {
     const owner = eq(table.ownerId, c.get("userId"));
     const surveys = await db.select().from(table).where(owner).orderBy(desc(table.createdAt));
@@ -49,6 +54,7 @@ export function surveys(
         id: calls.id,
         surveyId: calls.surveyId,
         mode: calls.mode,
+        campaignId: calls.campaignId,
         status: calls.status,
         answers: calls.answers,
         createdAt: calls.createdAt,
@@ -61,7 +67,7 @@ export function surveys(
     return c.json({
       surveys,
       calls: history,
-      assistant: ai?.enabled(c.get("userId")),
+      assistant: ai?.enabled(c.get("userId")) ? ai.provider : undefined,
       live: !!dial && operator === c.get("userId"),
     });
   });
@@ -78,7 +84,8 @@ export function surveys(
     } catch {
       return c.json(
         {
-          error: "The assistant could not produce a valid draft. Try again with a shorter request.",
+          error:
+            "The assistant did not return a usable draft. Try again or check the provider settings.",
         },
         502,
       );
@@ -104,6 +111,8 @@ export function surveys(
       .from(table)
       .where(and(eq(table.id, surveyId.data), eq(table.ownerId, c.get("userId"))));
     if (!survey) return c.json({ error: "Survey not found" }, 404);
+    if (!phoneCompatible(survey.fields))
+      return c.json({ error: "Device inputs cannot be collected over the phone." }, 400);
     if (!dial || operator !== c.get("userId"))
       return c.json({ error: "Phone calls are disabled" }, 503);
     // Reserve the client-generated request ID before dialing. Never retry an ambiguous delivery.

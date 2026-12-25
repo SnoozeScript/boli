@@ -18,10 +18,13 @@
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "^3.0.112",
     "@fontsource-variable/dm-sans": "^6.0.0",
     "@fontsource/noto-sans-bengali": "^6.0.0",
     "@fontsource/noto-sans-devanagari": "^6.0.0",
     "@fontsource/noto-sans-kannada": "^6.0.0",
+    "@xyflow/react": "^13.1.0",
+    "ai": "^7.1.20",
     "better-auth": "1.7.3",
     "drizzle-orm": "0.45.4",
     "hono": "^5.0.5",

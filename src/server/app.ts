@@ -16,7 +16,7 @@ export function createApp(db: Database) {
     c.header("Referrer-Policy", "no-referrer");
     c.header(
       "Content-Security-Policy",
-      "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+      "default-src 'self'; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
     );
     if (c.req.path.startsWith("/api/")) c.header("Cache-Control", "no-store");
   });

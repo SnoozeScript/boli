@@ -1,0 +1,86 @@
+import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { blank, formSchema, types } from "../src/builder";
+import { Agent } from "../src/web/builder/Agent";
+import { LogicEditor } from "../src/web/builder/Logic";
+import { Panel } from "../src/web/builder/Panel";
+import { FieldPicker, Question, withType } from "../src/web/builder/Question";
+
+test("the field picker offers every type and clears incompatible settings", () => {
+  const html = renderToStaticMarkup(<FieldPicker insert={() => {}} disabled={false} />);
+  for (const label of Object.values(types)) expect(html).toContain(label);
+  const field = blank("How often?");
+  const single = withType(field, "single");
+  expect(single.options).toEqual(["", ""]);
+  const multiple = withType({ ...single, options: ["Daily", "Weekly"] }, "multiple");
+  expect(multiple.options).toEqual(["Daily", "Weekly"]);
+  const rating = withType(multiple, "rating");
+  expect(rating.options).toEqual([]);
+  expect(rating.max).toBe(5);
+  const text = withType(rating, "text");
+  expect(text.max).toBeUndefined();
+  expect(text.id).toBe(field.id);
+  expect(
+    formSchema.safeParse({ language: "English", title: "Access", fields: [text] }).success,
+  ).toBe(true);
+});
+
+test("outline mode keeps question order controls and identifies conditional questions", () => {
+  const first = blank("Where do you live?");
+  const second = {
+    ...blank("Which neighborhood?"),
+    rules: [{ source: first.id, op: "equals" as const, value: "Kochi" }],
+  };
+  const html = renderToStaticMarkup(
+    <Question
+      fields={[first, second]}
+      index={1}
+      outline
+      focus={() => {}}
+      change={() => {}}
+      move={() => {}}
+      duplicate={() => {}}
+      remove={() => {}}
+    />,
+  );
+  expect(html).toContain("Move question 2 up");
+  expect(html).toContain("Edit question 2");
+  expect(html).toContain("Which neighborhood?");
+  expect(html).toContain("Conditional");
+  expect(html).not.toContain("<textarea");
+});
+
+test("the test inspector stays inline and explains what blocks an incomplete draft", () => {
+  const html = renderToStaticMarkup(
+    <Panel
+      side="right"
+      label="Inspector"
+      narrow={false}
+      width={324}
+      close={() => {}}
+      resize={() => {}}
+    >
+      <Agent
+        form={{ title: "", language: "English", fields: [blank()] }}
+        sarvam={false}
+        reason="Enter a survey name."
+        onStep={() => {}}
+      />
+    </Panel>,
+  );
+  expect(html).toContain("Resize Inspector");
+  expect(html).toContain("Start demo");
+  expect(html).toContain("disabled");
+  expect(html).toContain("Enter a survey name.");
+  expect(html).not.toContain("<dialog");
+  expect(html).not.toContain("Use Sarvam speech");
+});
+test("a fallback link can be retargeted, but cannot accidentally gain a condition", () => {
+  const f = { ...blank("Finished?"), routes: [{ to: "@end", match: "all" as const, rules: [] }] };
+  const html = renderToStaticMarkup(<LogicEditor field={f} fields={[f]} set={() => {}} />);
+  expect(html).toContain("Destination");
+  expect(html).toContain("End survey");
+  expect(html).toContain("Otherwise");
+  expect(html).not.toContain("Add condition");
+  expect(html).toContain("Add check");
+});

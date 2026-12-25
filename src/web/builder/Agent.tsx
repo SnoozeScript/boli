@@ -1,203 +1,154 @@
-import { AudioLines, Mic, RotateCcw, Volume2 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { type Answer, answerError, choices, type Field, type Form, visible } from "../../builder";
-import { Dialog } from "./Dialog";
+import { AudioLines, Mic, Play, RotateCcw, Volume2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  type Answer,
+  answerError,
+  arrayAnswer,
+  automatic,
+  choices,
+  device,
+  displayAnswer,
+  type Field,
+  type Form,
+  requiredNow,
+  walk,
+} from "../../builder";
+import { hasVoice, speechLocales } from "../../shared";
+import { spokenLabels } from "./labels";
+import { Responses } from "./Responses";
+import { Insights } from "./SurveyTools";
+import { useMicrophone, usePlayback } from "./voice";
 
-const locales: Record<Form["language"], string> = {
-  English: "en-IN",
-  Hindi: "hi-IN",
-  Tamil: "ta-IN",
-  Telugu: "te-IN",
-  Bengali: "bn-IN",
-  Marathi: "mr-IN",
-  Gujarati: "gu-IN",
-  Kannada: "kn-IN",
-  Malayalam: "ml-IN",
-  Punjabi: "pa-IN",
-  Odia: "or-IN",
-  Assamese: "as-IN",
-};
-const yesNo: Record<string, string[]> = {
-  "hi-IN": ["हाँ", "नहीं"],
-  "ta-IN": ["ஆம்", "இல்லை"],
-  "te-IN": ["అవును", "కాదు"],
-  "bn-IN": ["হ্যাঁ", "না"],
-  "mr-IN": ["हो", "नाही"],
-  "gu-IN": ["હા", "ના"],
-  "kn-IN": ["ಹೌದು", "ಇಲ್ಲ"],
-  "ml-IN": ["അതെ", "ഇല്ല"],
-  "pa-IN": ["ਹਾਂ", "ਨਹੀਂ"],
-  "or-IN": ["ହଁ", "ନା"],
-  "as-IN": ["হয়", "নহয়"],
-};
-type Recognition = {
-  lang: string;
-  start: () => void;
-  abort: () => void;
-  onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-  onend: () => void;
-  onerror: () => void;
-};
-type SpeechWindow = {
-  SpeechRecognition?: new () => Recognition;
-  webkitSpeechRecognition?: new () => Recognition;
-};
-
-function Turn({ f, lang, next }: { f: Field; lang: string; next: (a: Answer) => void }) {
-  const [answer, setAnswer] = useState<Answer>(f.kind === "multiple" ? [] : "");
+function Turn({
+  f,
+  fields,
+  answers,
+  language,
+  sarvam,
+  next,
+}: {
+  f: Field;
+  fields: Field[];
+  answers: Map<string, Answer>;
+  language: Form["language"];
+  sarvam: boolean;
+  next: (a: Answer) => void;
+}) {
+  const lang = speechLocales[language];
+  const [answer, setAnswer] = useState<Answer>(arrayAnswer(f.kind) ? [] : (f.defaultValue ?? ""));
   const [message, setMessage] = useState("");
-  const [listening, setListening] = useState(false);
-  const mic = useRef<Recognition | null>(null);
-  const audio = window.speechSynthesis;
-  const speech = window as SpeechWindow;
-  const Recognizer = speech.SpeechRecognition ?? speech.webkitSpeechRecognition;
   const values = choices(f);
-  const labels = f.kind === "yesno" ? (yesNo[lang] ?? values) : values;
-  const prompt = f.text + (labels.length ? ` ${labels.join(". ")}` : "");
-  const speak = useCallback(() => {
-    if (!audio) return;
-    audio.cancel();
-    const utterance = new SpeechSynthesisUtterance(prompt);
-    utterance.lang = lang;
-    utterance.rate = 0.94;
-    utterance.onerror = (e) => {
-      if (!["canceled", "interrupted"].includes(e.error))
-        setMessage("Voice unavailable. You can still answer below.");
-    };
-    audio.speak(utterance);
-  }, [prompt, lang]);
-  useEffect(() => {
-    speak();
-    return () => audio?.cancel();
-  }, [speak]);
-  useEffect(
-    () => () => {
-      mic.current?.abort();
-    },
-    [],
-  );
-  function listen() {
-    if (!Recognizer) return;
-    if (listening) {
-      mic.current?.abort();
+  const labels = spokenLabels(f, language);
+  const prompt = [f.text, f.hint, ...(f.rows ?? []), ...labels].filter(Boolean).join(" · ");
+
+  const mic = useMicrophone(language, sarvam, f, (text, turn) => {
+    if (turn) {
+      setMessage(
+        turn.action === "skip"
+          ? f.required
+            ? "This question is required."
+            : "Select Skip to move on."
+          : "",
+      );
+      setAnswer(turn.answer ?? (arrayAnswer(f.kind) ? [] : (f.defaultValue ?? "")));
       return;
     }
-    audio?.cancel();
     setMessage("");
-    const rec = new Recognizer();
-    mic.current = rec;
-    rec.lang = lang;
-    rec.onend = () => setListening(false);
-    rec.onerror = () => setMessage("Could not hear an answer. Try again or type it.");
-    rec.onresult = (e) => {
-      const said = e.results[0]?.[0]?.transcript.trim().replace(/[.।]$/, "") ?? "";
-      if (!values.length) {
-        setAnswer(said);
-        return;
-      }
-      const match = values.find(
-        (value, i) => value.toLowerCase() === said.toLowerCase() || labels[i] === said,
-      );
-      if (!match) {
-        setMessage("Select a listed answer to continue.");
-        return;
-      }
-      setAnswer((old) => (Array.isArray(old) ? [...new Set([...old, match])] : match));
-    };
-    try {
-      rec.start();
-      setListening(true);
-    } catch {
-      rec.onerror();
+    const said = text.replace(/[.।!?]$/, "").trim();
+    if (!values.length) {
+      setAnswer(f.kind === "text" || f.kind === "long" ? text : said);
+      return;
     }
-  }
+    const match = values.find(
+      (value, i) =>
+        value.toLowerCase() === said.toLowerCase() ||
+        labels[i]?.toLowerCase() === said.toLowerCase(),
+    );
+    if (!match) {
+      setMessage(`Heard “${text}”. Choose a listed answer to continue.`);
+      return;
+    }
+    setAnswer((old) => (Array.isArray(old) ? [...new Set([...old, match])] : match));
+  });
+  const reply = mic.heard?.turn?.reply;
+  const { state, error, player } = usePlayback(language, prompt, sarvam, mic.heard?.turn);
+  const busy = mic.status !== "ready";
+  const listening = mic.status === "listening";
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        const error = answerError(f, answer);
+        if (busy) return;
+        if (f.kind === "note") return next("");
+        const error = answerError(f, answer, answers, fields);
         if (error) return setMessage(error);
         next(typeof answer === "string" ? answer.trim() : answer);
       }}
     >
       <div className="agent-line">
         <span>
-          <AudioLines /> Boli agent{" "}
-          <button className="plain" type="button" disabled={!audio || listening} onClick={speak}>
+          <AudioLines /> {sarvam && hasVoice(language) ? "Sarvam" : "Boli"} agent
+          <button
+            className="plain"
+            type="button"
+            disabled={!player || busy}
+            onClick={() => (state === "playing" ? player?.stop() : player?.play())}
+          >
             <Volume2 />
-            Replay
+            {state === "loading" ? "Loading…" : state === "playing" ? "Stop audio" : "Replay"}
           </button>
         </span>
+        {f.section && <small>{f.section}</small>}
         <p lang={lang}>{f.text}</p>
+        {f.hint && <small lang={lang}>{f.hint}</small>}
       </div>
-      {values.length ? (
-        <div className="answer-options">
-          {values.map((value, i) => (
-            <button
-              type="button"
-              key={value}
-              aria-pressed={Array.isArray(answer) ? answer.includes(value) : value === answer}
-              onClick={() =>
-                setAnswer(
-                  Array.isArray(answer)
-                    ? answer.includes(value)
-                      ? answer.filter((v) => v !== value)
-                      : [...answer, value]
-                    : value,
-                )
-              }
-            >
-              {labels[i]}
-            </button>
-          ))}
+      {mic.heard && (
+        <div aria-live="polite">
+          <p className="voice-note">
+            Heard{mic.heard.detected ? ` in ${mic.heard.detected}` : ""} · “{mic.heard.transcript}”
+          </p>
+          {reply && <p lang={lang}>{reply}</p>}
         </div>
-      ) : f.kind === "long" ? (
-        <label>
-          Your answer
-          <textarea
-            rows={4}
-            maxLength={2000}
-            value={answer}
-            onChange={(e) => setAnswer(e.target.value)}
-            placeholder="Type a test answer"
-          />
-        </label>
-      ) : (
-        <label>
-          Your answer
-          <input
-            type={
-              f.kind === "date"
-                ? "date"
-                : f.kind === "phone"
-                  ? "tel"
-                  : f.kind === "email"
-                    ? "email"
-                    : "text"
-            }
-            inputMode={f.kind === "number" ? "decimal" : undefined}
-            placeholder="Type a test answer"
-            autoComplete="off"
-            value={answer}
-            maxLength={2000}
-            onChange={(e) => setAnswer(e.target.value)}
-          />
-        </label>
       )}
-      {message && <p role="alert">{message}</p>}
+      {error && <p className="voice-note">{error}</p>}
+      <fieldset disabled={busy}>
+        <Responses f={f} values={values} labels={labels} answer={answer} set={setAnswer} />
+      </fieldset>
+      <div aria-live="polite">
+        {listening && (
+          <p className="voice-note">
+            {sarvam ? "Listening for up to 25 seconds. Press Stop to transcribe." : "Listening…"}
+          </p>
+        )}
+        {mic.status === "transcribing" && <p>Transcribing your answer…</p>}
+        {mic.status === "requesting" && <p>Waiting for microphone permission…</p>}
+        {(message || mic.error) && <p role="alert">{message || mic.error}</p>}
+      </div>
       <div className="dialog-actions">
-        {Recognizer && (
-          <button type="button" onClick={listen}>
+        {mic.supported && !device(f.kind) && f.kind !== "note" && (
+          <button
+            type="button"
+            disabled={state === "loading" || (busy && !listening)}
+            onClick={() => {
+              setMessage("");
+              player?.stop();
+              void mic.record();
+            }}
+          >
             <Mic />
             {listening ? "Stop" : "Speak"}
           </button>
         )}
-        {!f.required && (
+        {!f.required && f.kind !== "note" && (
           <button type="button" className="plain" onClick={() => next("")}>
             Skip
           </button>
         )}
-        <button type="submit" className="cta" disabled={!answer.length || listening}>
+        <button
+          type="submit"
+          className="cta"
+          disabled={(!answer.length && f.kind !== "note") || busy}
+        >
           Continue
         </button>
       </div>
@@ -205,46 +156,111 @@ function Turn({ f, lang, next }: { f: Field; lang: string; next: (a: Answer) => 
   );
 }
 
-export function Agent({ form, close }: { form: Form; close: () => void }) {
-  const [answers, setAnswers] = useState(new Map<string, Answer>());
-  const [started, setStarted] = useState(false);
-  const current = form.fields.find((f) => !answers.has(f.id) && visible(f, answers, form.fields));
+export function Agent({
+  form,
+  sarvam,
+  reason,
+  onStep,
+}: {
+  form: Form;
+  sarvam: boolean;
+  reason?: string;
+  onStep: (id: string | undefined) => void;
+}) {
+  const [cloud, setCloud] = useState(sarvam);
+  const [provided, setAnswers] = useState(new Map<string, Answer>());
+  const version = JSON.stringify(form);
+  const [snapshot, setSnapshot] = useState("");
+  const started = snapshot === version;
+  useEffect(() => {
+    if (snapshot && !started) {
+      setSnapshot("");
+      setAnswers(new Map());
+    }
+  }, [started, snapshot]);
+  const { current, answers } = started
+    ? walk(form.fields, provided)
+    : { current: undefined, answers: new Map<string, Answer>() };
   const skipped = form.fields.length - answers.size;
+  const step = current?.id;
+  useEffect(() => {
+    onStep(step);
+    return () => onStep(undefined);
+  }, [step, onStep]);
   return (
-    <Dialog title="Agent demo" close={close}>
-      <p>
-        {form.title} · {form.language}
-      </p>
+    <div className="agent-test">
       {!started ? (
         <div className="intro-demo">
-          <AudioLines />
-          <h3>Try the conversation</h3>
+          <div className="wave" aria-hidden="true">
+            {[5, 9, 14, 7, 20, 30, 16, 9, 25, 42, 29, 17, 8, 23, 34, 15, 9, 16, 7, 4].map(
+              (height, i) => (
+                <i key={String(i + 1)} style={{ height }} />
+              ),
+            )}
+          </div>
+          <h2>Test your survey</h2>
           <p>
-            Boli reads the questions aloud and follows your answers. No phone call is placed. Test
-            answers stay out of your results.
+            Talk to the agent or type your answers to check each path. Demo answers stay out of your
+            results.
           </p>
-          <p>
-            Use sample data. Your browser may use a speech service for voice playback or microphone
-            input.
-          </p>
-          <button type="button" className="cta" onClick={() => setStarted(true)}>
+          <div className="test-settings">
+            <div className="row">
+              Language <b>{form.language}</b>
+            </div>
+            <div className="row">
+              Questions <b>{form.fields.length}</b>
+            </div>
+            {sarvam && (
+              <label className="voice-choice row">
+                Use Sarvam speech
+                <input
+                  type="checkbox"
+                  checked={cloud}
+                  onChange={(e) => setCloud(e.target.checked)}
+                />
+              </label>
+            )}
+          </div>
+          <button
+            type="button"
+            className="cta"
+            disabled={!!reason}
+            onClick={() => setSnapshot(version)}
+          >
+            <Play />
             Start demo
           </button>
+          {reason && <p className="test-issue">{reason}</p>}
+          <small>
+            {cloud
+              ? hasVoice(form.language)
+                ? "Sarvam reads questions and interprets recordings. Use sample data. Charges may apply."
+                : "Your browser reads questions. Sarvam interprets recordings. Use sample data. Charges may apply."
+              : "Use sample data. Your browser may use an external speech service."}
+          </small>
         </div>
       ) : (
         <>
+          {current && (
+            <div className="test-progress">
+              Question {form.fields.indexOf(current) + 1} · {form.language}
+            </div>
+          )}
           {current ? (
             <Turn
               key={current.id}
-              f={current}
-              lang={locales[form.language]}
-              next={(a) => setAnswers(new Map(answers).set(current.id, a))}
+              f={{ ...current, required: requiredNow(current, answers, form.fields) }}
+              fields={form.fields}
+              answers={answers}
+              language={form.language}
+              sarvam={cloud}
+              next={(a) => setAnswers(new Map(provided).set(current.id, a))}
             />
           ) : (
             <>
               <h3>Demo complete</h3>
               <p>
-                {answers.size} asked · {skipped} skipped by conditions
+                {provided.size} asked · {skipped} skipped by conditions
               </p>
               <ol className="review">
                 {form.fields.map((f) => {
@@ -255,20 +271,35 @@ export function Agent({ form, close }: { form: Form; close: () => void }) {
                       <strong>
                         {a === undefined
                           ? "Not asked"
-                          : (Array.isArray(a) ? a.join(", ") : a) || "No answer"}
+                          : f.kind === "note"
+                            ? "Read"
+                            : displayAnswer(f, a) || "No answer"}
                       </strong>
                     </li>
                   );
                 })}
               </ol>
+              {cloud && (
+                <Insights
+                  form={form}
+                  rows={[
+                    form.fields.map((f) => {
+                      const a = answers.get(f.id);
+                      return a && !device(f.kind) && !automatic(f.kind)
+                        ? displayAnswer(f, a) || null
+                        : null;
+                    }),
+                  ]}
+                />
+              )}
             </>
           )}
-          <div className="row">
-            {!!answers.size && (
+          <div className="row demo-history">
+            {!!provided.size && (
               <button
                 className="plain"
                 type="button"
-                onClick={() => setAnswers(new Map([...answers].slice(0, -1)))}
+                onClick={() => setAnswers(new Map([...provided].slice(0, -1)))}
               >
                 Previous question
               </button>
@@ -277,7 +308,7 @@ export function Agent({ form, close }: { form: Form; close: () => void }) {
               type="button"
               className="plain"
               onClick={() => {
-                setStarted(false);
+                setSnapshot("");
                 setAnswers(new Map());
               }}
             >
@@ -287,6 +318,6 @@ export function Agent({ form, close }: { form: Form; close: () => void }) {
           </div>
         </>
       )}
-    </Dialog>
+    </div>
   );
 }

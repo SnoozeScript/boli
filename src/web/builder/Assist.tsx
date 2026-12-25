@@ -2,6 +2,7 @@ import { Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { instructions, type ProposalRequest, parseProposal } from "../../assistant";
 import { comparisons, type Form, types } from "../../builder";
+import type { Workspace } from "../../shared";
 import { Dialog } from "./Dialog";
 
 type LocalModel = {
@@ -26,7 +27,7 @@ export function Assist({
   apply,
 }: {
   form: Form;
-  remote: boolean;
+  remote: Workspace["assistant"];
   generate: (input: ProposalRequest) => Promise<Form>;
   close: () => void;
   apply: (form: Form) => void;
@@ -98,7 +99,7 @@ export function Assist({
           />
         </label>
         {remote ? (
-          <p>The prompt and current survey go to OpenAI. Leave out personal data.</p>
+          <p>The prompt and current survey go to {remote}. Leave out personal data.</p>
         ) : (
           <p>
             {local === "checking"
@@ -107,7 +108,7 @@ export function Assist({
                 ? "Uses this browser’s on-device model."
                 : ready
                   ? "Generating a draft will download the browser’s on-device model."
-                  : "On-device AI is unavailable. An administrator can enable server drafting in the setup guide."}
+                  : "On-device AI is unavailable. Ask an administrator to enable Sarvam for your account."}
           </p>
         )}
         {error && <p role="alert">{error}</p>}

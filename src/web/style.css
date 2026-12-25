@@ -75,7 +75,7 @@ main {
   width: min(1080px, 92%);
   margin-inline: auto;
 }
-nav,
+:where(header) nav,
 .heading,
 .row {
   display: flex;
@@ -83,7 +83,7 @@ nav,
   justify-content: space-between;
   gap: 14px;
 }
-nav {
+:where(header) nav {
   --inset: 20px;
   --motion: 250ms cubic-bezier(0.32, 0.72, 0, 1);
   --shrink: 0.68;
@@ -95,7 +95,7 @@ nav {
   height: 52px;
 }
 /* Scale the glass separately so lettering and tap targets stay at full size. */
-nav::before {
+:where(header) nav::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -112,7 +112,7 @@ nav::before {
     opacity 200ms ease,
     transform var(--motion);
 }
-nav > * {
+:where(header) nav > * {
   pointer-events: auto;
 }
 header[data-floating="true"] nav::before {
@@ -120,7 +120,7 @@ header[data-floating="true"] nav::before {
   pointer-events: auto;
 }
 @media (prefers-reduced-motion: no-preference) {
-  nav > * {
+  :where(header) nav > * {
     transition: translate var(--motion);
   }
   header[data-floating="true"] nav::before {
@@ -134,16 +134,16 @@ header[data-floating="true"] nav::before {
   }
 }
 @media (max-width: 1023px) {
-  nav {
+  :where(header) nav {
     --shrink: 0.8;
     --inset: min(3.5vw, 16px);
   }
 }
 @media (max-width: 540px) {
-  nav {
+  :where(header) nav {
     --shrink: 0.91;
   }
-  nav:has(.links) {
+  :where(header) nav:has(.links) {
     --shrink: 1;
   }
 }
@@ -339,7 +339,7 @@ a {
   gap: 10px;
   justify-content: center;
 }
-nav .cta {
+:where(header) nav .cta {
   min-height: 36px;
   padding: 0 17px;
   font-size: 14px;

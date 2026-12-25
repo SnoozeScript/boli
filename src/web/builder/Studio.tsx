@@ -1,37 +1,60 @@
 import "./builder.css";
 import {
+  ArrowLeft,
   AudioLines,
+  CalendarClock,
+  ChartNoAxesCombined,
+  Check,
+  ChevronDown,
   GitBranch,
+  Headphones,
   Languages,
+  LayoutGrid,
+  List,
+  Network,
+  PanelLeft,
+  PanelRight,
   Phone,
   Plus,
   Redo2,
-  Save,
+  SlidersHorizontal,
   Sparkles,
+  SquarePen,
+  SquareStack,
   Undo2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
+  automatic,
   blank,
   choices,
+  cloneBlock,
   type Field,
   type Form,
   formSchema,
+  mapRules,
   move,
   operators,
+  phoneCompatible,
   toDraft,
   toForm,
 } from "../../builder";
-import { languages, type Survey } from "../../shared";
+import { hasVoice, languages, type Survey, type Workspace } from "../../shared";
 import { authClient } from "../auth";
-import { example } from "../example";
 import { Agent } from "./Agent";
 import { Assist } from "./Assist";
-import { Question } from "./Question";
+import { Campaigns } from "./Campaigns";
+import { Dialog } from "./Dialog";
+import { LogicEditor, questionName } from "./Logic";
+import { Panel, useNarrow } from "./Panel";
+import { FieldPicker, Question, withType } from "./Question";
+import { Section } from "./Section";
+import { AudioPreview, Insights, type Rows, Translation } from "./SurveyTools";
 
+const Flow = lazy(() => import("./Flow"));
 export default function Studio({
   existing,
-  template,
+  rows,
   live,
   assistant,
   onSave,
@@ -39,24 +62,49 @@ export default function Studio({
   request,
 }: {
   existing?: Survey;
-  template: boolean;
+  rows: Rows;
   live: boolean;
-  assistant: boolean;
+  assistant: Workspace["assistant"];
   onSave: (survey: Survey) => void;
   refresh: () => Promise<void>;
   request: <T>(path: string, body?: unknown) => Promise<T>;
 }) {
   const [initial] = useState(() =>
-    existing
-      ? toForm(existing)
-      : template
-        ? toForm(example("English"))
-        : toForm({ title: "", language: "English", questions: [""] }),
+    existing ? toForm(existing) : toForm({ title: "", language: "English", questions: [""] }),
   );
   const [form, setForm] = useState(initial);
   const [history, setHistory] = useState<Form[]>([]);
   const [future, setFuture] = useState<Form[]>([]);
-  const [dialog, setDialog] = useState<"agent" | "ai">();
+  const [dialog, setDialog] = useState<
+    "ai" | "translate" | "audio" | "insights" | "campaigns" | "section"
+  >();
+  const narrowLeft = useNarrow("(max-width: 1020px)");
+  const narrowRight = useNarrow("(max-width: 769px)");
+  const [left, setLeft] = useState(true);
+  const [right, setRight] = useState(true);
+  const [sheet, setSheet] = useState<"left" | "right">();
+  const [leftWidth, setLeftWidth] = useState(222);
+  const [rightWidth, setRightWidth] = useState(324);
+  const showLeft = narrowLeft ? sheet === "left" : left;
+  const showRight = narrowRight ? sheet === "right" : right;
+  const [tree, setTree] = useState(false);
+  const [tab, setTab] = useState<"logic" | "test" | "tools">("test");
+  const [selected, select] = useState(initial.fields[0]?.id);
+  const [step, setStep] = useState<string>();
+  useEffect(() => {
+    if (!narrowLeft && !narrowRight) setSheet(undefined);
+  }, [narrowLeft, narrowRight]);
+  function openRight(view: typeof tab) {
+    setTab(view);
+    if (narrowRight) setSheet("right");
+    else setRight(true);
+  }
+  function toggleLeft() {
+    if (narrowLeft) setSheet(showLeft ? undefined : "left");
+    else setLeft(!left);
+  }
+  const [flow, setFlow] = useState(false);
+  const [outline, setOutline] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -65,7 +113,33 @@ export default function Studio({
     if (error) document.querySelector(".studio [role=alert]")?.scrollIntoView({ block: "nearest" });
   }, [error]);
   const fields = form.fields;
-  const saved = existing && JSON.stringify(form) === JSON.stringify(initial) ? existing.id : "";
+  const callable = phoneCompatible(fields);
+  const current = fields.find((f) => f.id === selected) ?? fields[0];
+  const dirty = JSON.stringify(form) !== JSON.stringify(initial);
+  const saved = existing && !dirty ? existing.id : "";
+  const committed = useRef(false);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      if (committed.current) return;
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    const leave = (e: Event) => {
+      if (!committed.current && !window.confirm("Leave without saving this survey?"))
+        e.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    window.addEventListener("boli:leave", leave);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      window.removeEventListener("boli:leave", leave);
+    };
+  }, [dirty]);
+  useEffect(() => {
+    if (!step || flow || narrowRight) return;
+    document.getElementById(`field-${step}`)?.scrollIntoView({ block: "nearest" });
+  }, [step, flow, narrowRight]);
   const validation = formSchema.safeParse(form);
   const valid = validation.data;
   const invalid = validation.error?.issues[0];
@@ -97,12 +171,26 @@ export default function Studio({
     setError("");
     setNotice("");
   }
-  function insert(index: number, source?: Field) {
-    const field = source ? { ...source, id: crypto.randomUUID() } : blank();
-    change({ fields: fields.toSpliced(index, 0, field) });
+  function focusQuestion(id: string) {
+    select(id);
+    setSheet(undefined);
+    setOutline(false);
+    setFlow(false);
     requestAnimationFrame(() =>
-      document.getElementById(`field-${field.id}`)?.querySelector("textarea")?.focus(),
+      document.getElementById(`field-${id}`)?.querySelector("textarea")?.focus(),
     );
+  }
+  function insert(index: number, field = blank()) {
+    change({ fields: fields.toSpliced(index, 0, field) });
+    focusQuestion(field.id);
+  }
+  const last = fields.at(-1);
+  const emptyTail = last?.kind === "text" && !last.text;
+  function addType(kind: Field["kind"]) {
+    if (emptyTail) {
+      if (kind !== last.kind) edit(fields.length - 1, withType(last, kind));
+      focusQuestion(last.id);
+    } else insert(fields.length, withType(blank(), kind));
   }
   function edit(index: number, next: Field) {
     const original = fields[index];
@@ -115,27 +203,27 @@ export default function Studio({
       next.max === original.max
     )
       return change({ fields: updated });
+    const before = choices(original),
+      after = choices(next);
+    const rename = (v: string) =>
+      before.length === after.length ? (after[before.indexOf(v)] ?? v) : v;
+    if (next.defaultValue && before.includes(next.defaultValue))
+      updated[index] = { ...next, defaultValue: rename(next.defaultValue) };
     change({
-      fields: updated.map((f) => ({
-        ...f,
-        rules: f.rules.map((r) => {
+      fields: updated.map((f) =>
+        mapRules(f, (r) => {
           if (r.source !== next.id) return r;
-          const choicesBefore = choices(original),
-            choicesAfter = choices(next);
-          const op = operators(next).includes(r.op) ? r.op : "equals";
-          const value =
-            choicesAfter.length && choicesAfter.length === choicesBefore.length
-              ? (choicesAfter[choicesBefore.indexOf(r.value)] ?? r.value)
-              : r.value;
-          return { ...r, op, value };
+          const op = operators(next).includes(r.op) ? r.op : (operators(next)[0] ?? "answered");
+          return { ...r, op, value: rename(r.value), values: r.values?.map(rename) };
         }),
-      })),
+      ),
     });
   }
   function reorder(from: number, to: number) {
     const next = move(fields, from, to);
     if (next === fields) {
-      if (from !== to) setError("Keep a conditional question after the question it depends on.");
+      if (from !== to)
+        setError("Keep links pointing forward and dependencies before their questions.");
       return;
     }
     change({ fields: next });
@@ -156,23 +244,63 @@ export default function Studio({
   }
   function save() {
     if (!valid || saved) return;
-    run(async () => onSave(await request<Survey>("surveys", toDraft(valid))));
+    run(async () => {
+      const survey = await request<Survey>("surveys", toDraft(valid));
+      committed.current = true;
+      onSave(survey);
+    });
   }
   return (
     <main className="workspace studio">
-      <div className="heading">
-        <div>
-          <a href="#dashboard" className="return-link">
-            All surveys
+      <div className="app-bar builder-bar">
+        <div className="builder-id">
+          <a href="#surveys" className="icon" title="Back to surveys" aria-label="Back to surveys">
+            <ArrowLeft />
           </a>
-          <h1>{existing ? "Survey details" : "New survey"}</h1>
+          <button
+            type="button"
+            aria-label="Field sidebar"
+            title="Toggle field sidebar"
+            className="icon"
+            aria-expanded={showLeft}
+            onClick={toggleLeft}
+          >
+            <PanelLeft />
+          </button>
+          <h1>{form.title.trim() || "New survey"}</h1>
+          {!saved && <small>Draft</small>}
         </div>
+        <div className="mode-switch">
+          <button
+            type="button"
+            aria-label="Editor"
+            aria-pressed={!flow}
+            onClick={() => setFlow(false)}
+          >
+            <SquarePen />
+            <span>Editor</span>
+          </button>
+          <button
+            type="button"
+            aria-label="Flow"
+            aria-pressed={flow}
+            onClick={() => {
+              setFlow(true);
+              if (!narrowRight && !step) openRight("logic");
+            }}
+          >
+            <Network />
+            <span>Flow</span>
+          </button>
+        </div>
+
         <div className="builder-tools">
           <button
             className="icon"
             type="button"
             disabled={!history.length || busy}
             aria-label="Undo"
+            title="Undo"
             onClick={() => travel(true)}
           >
             <Undo2 />
@@ -182,177 +310,444 @@ export default function Studio({
             type="button"
             disabled={!future.length || busy}
             aria-label="Redo"
+            title="Redo"
             onClick={() => travel(false)}
           >
             <Redo2 />
           </button>
+
+          {(!showRight || tab === "test") && (
+            <button
+              type="button"
+              className="icon"
+              aria-label={showRight ? "Collapse inspector" : "Open inspector"}
+              title={showRight ? "Collapse inspector" : "Open inspector"}
+              onClick={() => (showRight ? setRight(false) : openRight(tab))}
+            >
+              <PanelRight />
+            </button>
+          )}
+          {(!showRight || tab !== "test") && (
+            <button
+              className="try-agent"
+              type="button"
+              aria-label="Try the agent"
+              title="Try the agent"
+              onClick={() => openRight("test")}
+            >
+              <AudioLines />
+              <span>Try the agent</span>
+            </button>
+          )}
           <button
-            className="assist"
             type="button"
-            disabled={busy || !readyForAI}
-            onClick={() => setDialog("ai")}
+            className="cta"
+            disabled={!valid || !!saved || busy}
+            onClick={save}
+            title={valid ? undefined : reason}
           >
-            <Sparkles />
-            Draft with AI
-          </button>
-          <button type="button" className="cta" disabled={!valid || !!saved || busy} onClick={save}>
-            <Save />
+            {saved && <Check />}
             {saved ? "Saved" : existing ? "Save as copy" : "Save survey"}
           </button>
         </div>
       </div>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      <div className="layout">
-        <fieldset disabled={busy} className="editor">
-          <div className="sheet fields">
-            <label>
-              Survey name
-              <input
+      <div className="studio-body" inert={busy}>
+        {showLeft && (
+          <Panel
+            side="left"
+            label="Field sidebar"
+            narrow={narrowLeft}
+            width={leftWidth}
+            resize={setLeftWidth}
+            close={toggleLeft}
+          >
+            <div className="panel-tabs">
+              <button type="button" aria-pressed={!tree} onClick={() => setTree(false)}>
+                <LayoutGrid />
+                Fields
+              </button>
+              <button type="button" aria-pressed={tree} onClick={() => setTree(true)}>
+                <List />
+                Outline
+              </button>
+            </div>
+            <div className="panel-content">
+              {tree ? (
+                <div className="survey-tree">
+                  {fields.map((f, i) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      aria-current={(step ?? current?.id) === f.id}
+                      onClick={() => {
+                        if (!flow) return focusQuestion(f.id);
+                        select(f.id);
+                        setSheet(undefined);
+                        openRight("logic");
+                      }}
+                    >
+                      <b>{i + 1}</b>
+                      <span>{f.text || "Untitled question"}</span>
+                      {f.routes?.length || f.rules.length || f.groups?.length || f.sectionIf ? (
+                        <GitBranch />
+                      ) : null}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <FieldPicker
+                  disabled={busy || (!emptyTail && fields.length >= 10)}
+                  insert={addType}
+                />
+              )}
+            </div>
+            <div className="panel-foot">
+              <button
+                className="campaign-trigger"
+                type="button"
+                onClick={() => setDialog("section")}
+              >
+                <SquareStack />
+                Group questions
+              </button>
+            </div>
+          </Panel>
+        )}
+        <div className={flow ? "canvas" : "question-scroll"}>
+          {flow ? (
+            <Suspense fallback={<p>Loading flow…</p>}>
+              <Flow
+                fields={fields}
+                edit={edit}
+                selected={step ?? current?.id ?? ""}
+                select={(id) => {
+                  select(id);
+                  openRight("logic");
+                }}
+              />
+            </Suspense>
+          ) : (
+            <fieldset disabled={busy} className="editor">
+              <textarea
+                rows={1}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    if (fields[0]) focusQuestion(fields[0].id);
+                  }
+                }}
+                className="survey-title"
+                aria-label="Survey name"
                 maxLength={100}
                 placeholder="Untitled survey"
                 value={form.title}
-                onChange={(e) => change({ title: e.target.value })}
+                onChange={(e) => change({ title: e.target.value.replace(/[\r\n]+/g, " ") })}
               />
-            </label>
-            <label>
-              <span>
-                <Languages />
-                Call language
-              </span>
-              <select
-                value={form.language}
-                onChange={(e) => {
-                  const language = e.target.value as Form["language"];
-                  const before = example(form.language).questions;
-                  const after = example(language).questions;
-                  change({
-                    language,
-                    fields: fields.map((f) => {
-                      const translation = after[before.indexOf(f.text)];
-                      return translation ? { ...f, text: translation } : f;
-                    }),
-                  });
+              <div className="survey-meta">
+                <div className="kind-control">
+                  <Languages />
+                  {form.language}
+                  <ChevronDown />
+                  <select
+                    aria-label="Call language"
+                    value={form.language}
+                    onChange={(e) => {
+                      change({ language: e.target.value as Form["language"] });
+                      if (fields.some((f) => f.text))
+                        setNotice("Call language changed. The question text stays as written.");
+                    }}
+                  >
+                    {languages.map((l) => (
+                      <option key={l}>{l}</option>
+                    ))}
+                  </select>
+                </div>
+                <small>{fields.length} / 10 questions</small>
+                {(fields.length > 1 || outline) && (
+                  <button
+                    className="outline-toggle"
+                    aria-label="Compact"
+                    title="Compact"
+                    type="button"
+                    aria-pressed={outline}
+                    onClick={() => setOutline(!outline)}
+                  >
+                    <List />
+                    <span>Compact</span>
+                  </button>
+                )}
+                <button
+                  className="assist"
+                  type="button"
+                  disabled={busy || !readyForAI}
+                  onClick={() => setDialog("ai")}
+                >
+                  <Sparkles />
+                  Draft with AI
+                </button>
+              </div>
+              {fields.map((f, i) => (
+                <Question
+                  key={f.id}
+                  fields={fields}
+                  outline={outline}
+                  active={step ? step === f.id : tab === "logic" && showRight && f === current}
+                  select={() => select(f.id)}
+                  openLogic={() => {
+                    select(f.id);
+                    openRight("logic");
+                  }}
+                  focus={() => focusQuestion(f.id)}
+                  index={i}
+                  change={(field) => edit(i, field)}
+                  move={reorder}
+                  duplicate={() => insert(i + 1, cloneBlock([f], "")[0])}
+                  remove={() => change({ fields: fields.filter((item) => item.id !== f.id) })}
+                />
+              ))}
+              <button
+                type="button"
+                className="add-field"
+                disabled={fields.length >= 10}
+                onClick={() => insert(fields.length)}
+              >
+                <Plus />
+                Add question
+              </button>
+              <button
+                type="button"
+                className="plain jump-fields"
+                onClick={() => {
+                  setTree(false);
+                  toggleLeft();
                 }}
               >
-                {languages.map((l) => (
-                  <option key={l}>{l}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div className="row">
-            <h2>Questions</h2>
-            <small>{fields.length} / 10</small>
-          </div>
-          {fields.map((f, i) => (
-            <Question
-              key={f.id}
-              fields={fields}
-              index={i}
-              change={(field) => edit(i, field)}
-              move={reorder}
-              duplicate={() => insert(i + 1, f)}
-              remove={() => change({ fields: fields.filter((item) => item.id !== f.id) })}
-            />
-          ))}
-          <button
-            type="button"
-            className="add-field"
-            disabled={fields.length >= 10}
-            onClick={() => insert(fields.length)}
-          >
-            <Plus />
-            Add question
-          </button>
-          {!valid && <p className="validation">{reason}</p>}
-          {existing && !saved && (
-            <p>Saving a copy keeps earlier responses with the original questions.</p>
-          )}
-        </fieldset>
-        <aside>
-          <section className="preview">
-            <span>
-              <AudioLines />
-              Agent demo
-            </span>
-            <h2>{form.title || "Untitled survey"}</h2>
-            <p>
-              {form.language} · {fields.length} {fields.length === 1 ? "question" : "questions"}
-            </p>
-            <button type="button" disabled={!valid || busy} onClick={() => setDialog("agent")}>
-              Try the agent
-            </button>
-            <p>{valid ? "No call charges or saved answers." : reason}</p>
-          </section>
-          <section className="sheet outline">
-            <h2>Call flow</h2>
-            <ol>
-              {fields.map((f, i) => (
-                <li key={f.id}>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      document.getElementById(`field-${f.id}`)?.querySelector("textarea")?.focus()
-                    }
-                  >
-                    <b>{i + 1}</b>
-                    <span>{f.text || "Untitled question"}</span>
-                    {f.rules.length > 0 && <GitBranch aria-label="Conditional" />}
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </section>
-          <div className="note">
-            {!live
-              ? "Phone calls are off for this account."
-              : !saved
-                ? "Save the survey before placing a call."
-                : "Only call people who agreed to take part."}
-          </div>
-          {live && saved && (
-            <form
-              className="sheet phone"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const form = e.currentTarget;
-                const phone = new FormData(form).get("phone");
-                form.reset();
-                run(async () => {
-                  await request(`surveys/${saved}/calls`, {
-                    id: crypto.randomUUID(),
-                    mode: "phone",
-                    phone,
-                    consent: true,
-                  });
-                  await refresh();
-                  setNotice("Call submitted. Refresh results after the call.");
-                });
-              }}
-            >
-              <label>
-                Phone number
-                <input
-                  name="phone"
-                  type="tel"
-                  placeholder="+91…"
-                  required
-                  pattern="[+][1-9][0-9]{7,14}"
-                />
-              </label>
-              <label>
-                <input type="checkbox" required /> This person agreed to receive a call.
-              </label>
-              <button type="submit" disabled={busy}>
-                <Phone />
-                Place paid call
+                Choose field type
               </button>
-            </form>
+              {!valid && (form.title || fields.some((f) => f.text)) && (
+                <p className="validation">{reason}</p>
+              )}
+              {existing && !saved && (
+                <p>Saving a copy keeps earlier responses with the original questions.</p>
+              )}
+            </fieldset>
           )}
-        </aside>
+        </div>
+        {showRight && (
+          <Panel
+            side="right"
+            label="Inspector"
+            narrow={narrowRight}
+            width={rightWidth}
+            resize={setRightWidth}
+            close={() => (narrowRight ? setSheet(undefined) : setRight(false))}
+          >
+            <div className="panel-tabs">
+              <button type="button" aria-pressed={tab === "test"} onClick={() => setTab("test")}>
+                <AudioLines />
+                Test
+              </button>
+              <button type="button" aria-pressed={tab === "logic"} onClick={() => setTab("logic")}>
+                <GitBranch />
+                Logic
+              </button>
+              <button type="button" aria-pressed={tab === "tools"} onClick={() => setTab("tools")}>
+                <SlidersHorizontal />
+                Tools
+              </button>
+            </div>
+            <div className="panel-content" key={tab === "logic" ? current?.id : tab}>
+              {tab === "test" && (
+                <Agent
+                  form={valid ?? form}
+                  reason={valid ? undefined : reason}
+                  sarvam={assistant === "Sarvam"}
+                  onStep={setStep}
+                />
+              )}
+              {tab === "logic" && current && (
+                <>
+                  <select
+                    aria-label="Question to configure"
+                    className="logic-source"
+                    value={current.id}
+                    onChange={(e) => {
+                      select(e.target.value);
+                      if (!flow)
+                        document
+                          .getElementById(`field-${e.target.value}`)
+                          ?.scrollIntoView({ block: "nearest" });
+                    }}
+                  >
+                    {fields.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {questionName(fields, f.id)}
+                      </option>
+                    ))}
+                  </select>
+                  {flow && (
+                    <>
+                      <button
+                        type="button"
+                        className="edit-in-flow plain"
+                        onClick={() => focusQuestion(current.id)}
+                      >
+                        <SquarePen />
+                        Edit question
+                      </button>
+                      <small>Drag an answer dot to a later question or add a link below.</small>
+                    </>
+                  )}
+                  <LogicEditor
+                    key={current.id}
+                    fields={fields}
+                    field={current}
+                    set={(patch) => edit(fields.indexOf(current), { ...current, ...patch })}
+                  />
+                </>
+              )}
+              {tab === "tools" && (
+                <>
+                  <div className="model-tools">
+                    <button
+                      type="button"
+                      disabled={busy || !readyForAI}
+                      onClick={() => setDialog("ai")}
+                    >
+                      <Sparkles />
+                      Draft with AI
+                    </button>
+                    <button type="button" onClick={() => setDialog("section")}>
+                      <SquareStack />
+                      Group questions
+                    </button>
+                  </div>
+                  {!callable && (
+                    <p className="validation">
+                      Device inputs are available in the demo. Remove them to enable phone calls.
+                    </p>
+                  )}
+                  {assistant === "Sarvam" && (
+                    <section className="model-tools">
+                      <button
+                        type="button"
+                        disabled={!valid || busy}
+                        onClick={() => setDialog("translate")}
+                      >
+                        <Languages />
+                        Translate survey
+                      </button>
+                      {hasVoice(form.language) && fields.some((f) => !automatic(f.kind)) && (
+                        <button
+                          type="button"
+                          disabled={!valid || busy}
+                          onClick={() => setDialog("audio")}
+                        >
+                          <Headphones />
+                          Questionnaire audio
+                        </button>
+                      )}
+                      {saved && (
+                        <button
+                          type="button"
+                          disabled={!rows.length || busy}
+                          onClick={() => setDialog("insights")}
+                        >
+                          <ChartNoAxesCombined />
+                          Response insights ({rows.length})
+                        </button>
+                      )}
+                    </section>
+                  )}
+                  {live && callable && saved && (
+                    <button
+                      className="campaign-trigger"
+                      type="button"
+                      onClick={() => setDialog("campaigns")}
+                    >
+                      <CalendarClock />
+                      Call campaigns
+                    </button>
+                  )}
+                  {live && callable && saved && (
+                    <form
+                      className="phone"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const form = e.currentTarget;
+                        const phone = new FormData(form).get("phone");
+                        form.reset();
+                        run(async () => {
+                          await request(`surveys/${saved}/calls`, {
+                            id: crypto.randomUUID(),
+                            mode: "phone",
+                            phone,
+                            consent: true,
+                          });
+                          await refresh();
+                          setNotice("Call submitted. Refresh results after the call.");
+                        });
+                      }}
+                    >
+                      <label>
+                        Phone number
+                        <input
+                          name="phone"
+                          type="tel"
+                          placeholder="+91…"
+                          required
+                          pattern="[+][1-9][0-9]{7,14}"
+                        />
+                      </label>
+                      <label>
+                        <input type="checkbox" required /> This person agreed to receive a call.
+                      </label>
+                      <button type="submit" disabled={busy}>
+                        <Phone />
+                        Place paid call
+                      </button>
+                    </form>
+                  )}
+
+                  {live && callable && !saved && (
+                    <p className="validation">Save your survey to schedule calls.</p>
+                  )}
+                </>
+              )}
+            </div>
+          </Panel>
+        )}
       </div>
-      {dialog === "agent" && valid && <Agent form={valid} close={() => setDialog(undefined)} />}
+      {dialog === "section" && (
+        <Section
+          fields={fields}
+          close={() => setDialog(undefined)}
+          apply={(fields) => change({ fields })}
+        />
+      )}
+      {dialog === "campaigns" && live && callable && saved && (
+        <Campaigns id={saved} request={request} close={() => setDialog(undefined)} />
+      )}
+      {dialog === "translate" && valid && (
+        <Translation
+          form={valid}
+          close={() => setDialog(undefined)}
+          apply={(proposal) => {
+            change(proposal);
+            setDialog(undefined);
+          }}
+        />
+      )}
+      {dialog === "audio" && valid && (
+        <AudioPreview form={valid} close={() => setDialog(undefined)} />
+      )}
+      {dialog === "insights" && valid && (
+        <Dialog title="Recent response insights" close={() => setDialog(undefined)}>
+          <Insights form={valid} rows={rows} />
+        </Dialog>
+      )}
       {dialog === "ai" && (
         <Assist
           form={form}

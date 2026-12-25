@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { languages } from "../src/shared";
+import { templateLanguages as languages } from "../src/shared";
 import { example } from "../src/web/example";
 
-test("every selectable language has a complete, distinct water access template", () => {
+test("every built-in template language has a complete, distinct water access template", () => {
   const prompts = new Set<string>();
   for (const language of languages) {
     const survey = example(language);

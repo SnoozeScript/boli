@@ -1,6 +1,7 @@
 import { createApp } from "./app";
 import { assistant } from "./assistant";
 import { authentication } from "./auth";
+import { campaignClient } from "./campaigns";
 import { database, migrate } from "./db";
 import { sarvam } from "./sarvam";
 import { surveys } from "./surveys";
@@ -19,11 +20,13 @@ app.route(
     sarvam(process.env),
     process.env.BOLI_OPERATOR_ID,
     assistant(process.env),
+    campaignClient(process.env),
   ),
 );
 const server = Bun.serve({
   hostname: process.env.HOST || "127.0.0.1",
   port: Number(process.env.PORT || 3309),
+  idleTimeout: 120,
   maxRequestBodySize: 1024 * 1024,
   fetch: app.fetch,
 });

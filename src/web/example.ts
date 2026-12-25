@@ -1,6 +1,6 @@
-import type { Draft } from "../shared";
+import type { Draft, templateLanguages } from "../shared";
 
-const questions: Record<Draft["language"], [string, string, string]> = {
+const questions: Record<(typeof templateLanguages)[number], [string, string, string]> = {
   English: [
     "Where does your household get drinking water?",
     "How long does it take to collect water and return home, including any wait?",
@@ -62,6 +62,6 @@ const questions: Record<Draft["language"], [string, string, string]> = {
     "যোৱা সাত দিনৰ ভিতৰত কিমান দিন আপোনালোকৰ ঘৰত যথেষ্ট খোৱা পানী আছিল?",
   ],
 };
-export function example(language: Draft["language"]): Draft {
+export function example(language: (typeof templateLanguages)[number]): Draft {
   return { title: "Drinking water access", language, questions: [...questions[language]] };
 }

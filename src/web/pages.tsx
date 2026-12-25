@@ -5,7 +5,7 @@ import mark from "./mark.webp";
 import { SurveyExample } from "./SurveyExample";
 import voices from "./voices.webp";
 
-function Brand() {
+export function Brand() {
   return (
     <a href="#home" className="brand" aria-label="Boli home">
       <img src={mark} alt="" />

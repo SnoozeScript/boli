@@ -4,17 +4,19 @@ import type { Workspace } from "../src/shared";
 import { Dashboard } from "../src/web/Dashboard";
 import { example } from "../src/web/example";
 
-function render(workspace: Workspace) {
+function render(workspace: Workspace, page = "#dashboard") {
   return renderToStaticMarkup(
-    <Dashboard name="Sam" workspace={workspace} busy={false} refresh={() => {}} />,
+    <Dashboard page={page} workspace={workspace} busy={false} refresh={() => {}} />,
   );
 }
 
-test("an empty dashboard offers a blank survey and a template without example responses", () => {
+test("an empty dashboard starts from a blank survey without templates", () => {
   const html = render({ surveys: [], calls: [], live: false });
   expect(html).toContain('href="#studio"');
-  expect(html).toContain('href="#studio/template"');
-  expect(html).toContain("No calls yet");
+  expect(html).not.toContain("template");
+  expect(html).toContain("No surveys yet");
+  expect(html).not.toContain("Recent calls");
+  expect(render({ surveys: [], calls: [], live: false }, "#calls")).toContain("No calls yet");
   expect(html).not.toContain("Search surveys");
 });
 
@@ -42,4 +44,19 @@ test("the dashboard links surveys and pairs each response with its original ques
   expect(html).toContain("हैंडपंप");
   expect(html).toContain("No answers recorded.");
   expect(html).not.toContain(example("English").questions[0] ?? "");
+});
+
+test("overview limits recent surveys and links to the full list, history stays separate", () => {
+  const workspace = {
+    surveys: Array.from({ length: 6 }, (_, i) => ({ ...example("English"), id: String(i) })),
+    calls: [],
+    live: false,
+  };
+  const overview = render(workspace);
+  expect(overview).toContain("View all surveys");
+  expect(overview).not.toContain("#studio/5");
+  const surveys = render(workspace, "#surveys");
+  expect(surveys).toContain("#studio/5");
+  expect(surveys).not.toContain("No calls yet");
+  expect(render(workspace, "#calls")).not.toContain("Search surveys");
 });

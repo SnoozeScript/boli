@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { authentication } from "../src/server/auth";
+import { campaignClient } from "../src/server/campaigns";
 import { database, migrate } from "../src/server/db";
 import { sarvam } from "../src/server/sarvam";
 import { surveys } from "../src/server/surveys";
@@ -86,6 +87,10 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       expect((await api.request(base, { method: "POST" })).status).toBe(401);
       expect((await post(base, { ...draft, questions: [] })).status).toBe(400);
       expect((await post("/workspace/assist", { prompt: "Test" })).status).toBe(403);
+      expect(
+        (await post("/workspace/demo/speak", { language: "Hindi", text: "Test" })).status,
+      ).toBe(403);
+      expect((await api.request("/workspace/demo/speak", { method: "POST" })).status).toBe(401);
       const fields = [
         { id: "first", text: "First?", kind: "yesno" },
         {
@@ -167,6 +172,109 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
           })
         ).status,
       ).toBe(403);
+      const path = `${base}/${survey.id}/campaigns`;
+      const campaignId = crypto.randomUUID(),
+        cohortId = crypto.randomUUID();
+      let callbackToken = "",
+        dispatches = 0;
+      const client = campaignClient(example, async (url, init) => {
+        const endpoint = String(url);
+        expect(
+          endpoint.startsWith(
+            "https://apps.sarvam.ai/api/scheduling/v1/orgs/org/workspaces/ws/campaigns",
+          ),
+        ).toBe(true);
+        expect(new Headers(init?.headers).get("X-API-Key")).toBe(example.SARVAM_API_KEY);
+        if (init?.method === "GET")
+          return Response.json(
+            endpoint.includes("cohorts")
+              ? { cohort_id: cohortId, status: "completed", result: { rejected_records: 0 } }
+              : { campaign_id: campaignId, status: "active" },
+          );
+        dispatches++;
+        const body = JSON.parse(String(init?.body));
+        if (endpoint.endsWith("/cohorts/stream")) {
+          expect(body.users[0].user_phone_number).toBe(input.phone);
+          expect(JSON.parse(body.users[0].app_variables.survey_questions)).toEqual(draft.questions);
+          return Response.json({ cohort_id: cohortId, status: "processing" });
+        }
+        expect(body.app_config.retry_config.max_retries).toBe(0);
+        expect(body.allowed_schedule.timezone).toBe("Asia/Kolkata");
+        expect(body.start_timestamp).toContain("T04:30:00");
+        callbackToken = body.app_config.webhook_config.metadata.token;
+        return Response.json({ campaign_id: campaignId, status: "scheduled" });
+      });
+      const campaigns = surveys(
+        db,
+        identity,
+        origin,
+        sarvam(example, mock as typeof fetch),
+        owner.id,
+        undefined,
+        client,
+      );
+      const dataIn = {
+        id: crypto.randomUUID(),
+        name: "Water",
+        date: new Date(Date.now() + 172800000).toISOString().slice(0, 10),
+        from: "10:00",
+        to: "11:00",
+        phones: [input.phone],
+        consent: true,
+      };
+      const deviceSurvey = await post(base, {
+        title: "Photo",
+        language: "English",
+        fields: [{ kind: "image", id: "upload", text: "Choose a photo" }],
+      });
+      expect(deviceSurvey.status).toBe(201);
+      const devicePath = `${base}/${((await deviceSurvey.json()) as { id: string }).id}`;
+      expect(
+        (await post(`${devicePath}/calls`, { ...input, id: crypto.randomUUID() }, campaigns))
+          .status,
+      ).toBe(400);
+      expect((await post(`${devicePath}/campaigns`, dataIn, campaigns)).status).toBe(400);
+      expect(sent).toBe(1);
+      expect((await campaigns.request(path)).status).toBe(401);
+      expect((await campaigns.request(path, { headers: other.headers })).status).toBe(403);
+      expect((await post(path, dataIn)).status).toBe(403);
+      for (const patch of [
+        { consent: false },
+        { phones: [input.phone, input.phone] },
+        { to: "10:01" },
+        { date: "2000-01-01" },
+      ]) {
+        expect((await post(path, { ...dataIn, ...patch }, campaigns)).status).toBe(400);
+      }
+      expect(dispatches).toBe(0);
+      expect((await post(path, dataIn, campaigns)).status).toBe(202);
+      expect((await post(path, dataIn, campaigns)).status).toBe(409);
+      expect(dispatches).toBe(2);
+      expect(await (await post(path, { check: dataIn.id }, campaigns)).json()).toEqual({
+        status: "active · Import completed",
+      });
+      const list = await (await campaigns.request(path, { headers: auth })).text();
+      expect(list).toContain("Water");
+      expect(list).not.toContain(callbackToken);
+      expect(list).not.toContain(input.phone);
+      const event = {
+        attempt_id: crypto.randomUUID(),
+        campaign_id: campaignId,
+        cohort_id: cohortId,
+        metadata: { token: callbackToken },
+        completion_status: "completed",
+        connectivity_status: "connected",
+        output_agent_variables: { answer_1: "Campaign response", private: "private" },
+      };
+      const receive = (patch: object) =>
+        post("/sarvam/campaign", { ...event, ...patch }, campaigns);
+      expect((await receive({ metadata: { token: "0".repeat(64) } })).status).toBe(403);
+      expect((await receive({ cohort_id: "unrelated" })).status).toBe(403);
+      expect((await receive({})).status).toBe(200);
+      expect((await receive({})).status).toBe(200);
+      const history = await (await campaigns.request("/workspace/data", { headers: auth })).text();
+      expect(history.match(/Campaign response/g)).toHaveLength(1);
+      expect(history).not.toContain("private");
       const timeout = surveys(
         db,
         identity,
