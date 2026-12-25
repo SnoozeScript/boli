@@ -794,13 +794,6 @@ body:has(.builder-dialog[open]) {
   font-weight: 590;
   margin-bottom: 6px;
 }
-.ink {
-  display: block;
-  width: 100%;
-  border: 1px dashed #afb6bf;
-  border-radius: 6px;
-  touch-action: none;
-}
 .agent-line small {
   color: #dbe8e5;
 }

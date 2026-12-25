@@ -1,0 +1,175 @@
+import { ChevronDown, ChevronLeft, ChevronRight, MessageSquareText, RefreshCw } from "lucide-react";
+import { useEffect, useState } from "react";
+import type { Call, Survey } from "../shared";
+import { Toolbar } from "./Sidebar";
+
+type RecordRow = Pick<Call, "id" | "surveyId" | "mode" | "campaignId" | "createdAt"> & {
+  answers: (string | null)[];
+  finishedAt: string | null;
+};
+type Page = { total: number; size: number; items: RecordRow[] };
+
+export function ResponseRow({ survey, item }: { survey: Survey; item: RecordRow }) {
+  const date = item.finishedAt ?? item.createdAt;
+  const questions = survey.questions.flatMap((text, i) => {
+    const kind = survey.fields?.[i]?.kind;
+    if (kind === "hidden" || kind === "note") return [];
+    return [{ text, number: i + 1, value: item.answers[i], derived: kind === "calculate" }];
+  });
+  const count = questions.filter((q) => !q.derived && q.value).length;
+  return (
+    <details className="response-row">
+      <summary>
+        <ChevronDown />
+        <div>
+          <b>{survey.title}</b>
+          <small>
+            {survey.language} ·{" "}
+            {item.mode === "practice" ? "Test run" : item.campaignId ? "Campaign" : "Direct call"}
+          </small>
+        </div>
+        <span>
+          {count} {count === 1 ? "answer" : "answers"}
+        </span>
+        <time dateTime={date}>
+          {new Date(date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+        </time>
+      </summary>
+      <div className="response-detail">
+        <dl>
+          {questions.map(({ text, number, value, derived }) => (
+            <div key={number}>
+              <dt>
+                Q{number} · {text}
+                {derived ? " (calculated)" : ""}
+              </dt>
+              <dd>{value || <small>No answer recorded</small>}</dd>
+            </div>
+          ))}
+        </dl>
+        <a className="view-all" href={`#studio/${survey.id}`}>
+          Open survey
+        </a>
+      </div>
+    </details>
+  );
+}
+export function ResponsesPage({
+  surveys,
+  tests,
+  request,
+}: {
+  surveys: Survey[];
+  tests: boolean;
+  request: <T>(path: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
+}) {
+  const [query, load] = useState({ page: 1, survey: "" });
+  const { survey, page } = query;
+  const go = (page: number) => load({ survey, page });
+  const [data, setData] = useState<Page>();
+  const [error, setError] = useState("");
+  const byId = new Map(surveys.map((s) => [s.id, s]));
+  useEffect(() => {
+    const { survey, page } = query;
+    const abort = new AbortController();
+    const params = new URLSearchParams({ mode: tests ? "practice" : "phone", page: String(page) });
+    if (survey) params.set("survey", survey);
+    setError("");
+    setData(undefined);
+    request<Page>(`responses?${params}`, undefined, abort.signal)
+      .then((result) => {
+        if (!abort.signal.aborted) setData(result);
+      })
+      .catch((e) => {
+        if (!abort.signal.aborted) setError(e.message);
+      });
+    return () => abort.abort();
+  }, [query, tests, request]);
+  return (
+    <main className="workspace responses">
+      <Toolbar>
+        <button type="button" disabled={!data && !error} onClick={() => load({ ...query })}>
+          <RefreshCw />
+          Refresh
+        </button>
+      </Toolbar>
+      <div className="response-filters">
+        <nav aria-label="Response source">
+          <a href="#responses" aria-current={!tests ? "page" : undefined}>
+            Calls
+          </a>
+          <a href="#responses/tests" aria-current={tests ? "page" : undefined}>
+            Test runs
+          </a>
+        </nav>
+        <select
+          aria-label="Filter by survey"
+          value={survey}
+          onChange={(e) => {
+            load({ survey: e.target.value, page: 1 });
+          }}
+        >
+          <option value="">All surveys</option>
+          {surveys.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.title} · {s.language}
+            </option>
+          ))}
+        </select>
+      </div>
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : !data ? (
+        <p role="status">Loading responses…</p>
+      ) : data.items.length ? (
+        <>
+          <section aria-label="Saved answers" className="response-list">
+            {data.items.map((item) => {
+              const s = byId.get(item.surveyId);
+              return s ? <ResponseRow key={item.id} item={item} survey={s} /> : null;
+            })}
+          </section>
+          <div className="response-pages">
+            <small>
+              {(page - 1) * data.size + 1}–{(page - 1) * data.size + data.items.length} of{" "}
+              {data.total}
+            </small>
+            {data.total > data.size && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Previous page"
+                  disabled={page === 1}
+                  onClick={() => go(page - 1)}
+                >
+                  <ChevronLeft />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next page"
+                  disabled={page * data.size >= data.total}
+                  onClick={() => go(page + 1)}
+                >
+                  <ChevronRight />
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      ) : (
+        <div className="first-survey">
+          <MessageSquareText />
+          <h2>{tests ? "No saved test runs" : "No responses yet"}</h2>
+          <p>
+            {tests
+              ? "Finish an agent demo on a saved survey and select Save test response."
+              : "Answers from connected calls and campaigns will appear here."}
+          </p>
+          <a className="view-all" href={survey ? `#studio/${survey}` : "#surveys"}>
+            {survey ? "Open survey" : "View surveys"}
+          </a>
+        </div>
+      )}
+    </main>
+  );
+}

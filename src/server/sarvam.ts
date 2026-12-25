@@ -3,9 +3,11 @@ import {
   type Answer,
   answerError,
   arrayAnswer,
+  choices,
   displayAnswer,
   type Field,
   mapRules,
+  numeric,
   walk,
 } from "../builder";
 import type { Survey } from "../shared";
@@ -71,6 +73,7 @@ export function agentQuestions(survey: Survey) {
       question: f.text,
       type: f.kind,
       required: f.required,
+      spokenOptions: f.spokenOptions,
       options: f.options.length ? f.options : undefined,
       min: f.min,
       max: f.max,
@@ -117,6 +120,18 @@ export function collectAnswers(
   const fields = survey.fields;
   const read = (i: number) => {
     const raw = variables?.[`answer_${i + 1}`];
+    const kind = fields?.[i]?.kind;
+    if (kind === "yesno" && typeof raw === "boolean") return raw ? "Yes" : "No";
+    if (kind && numeric(kind) && typeof raw === "number" && Number.isFinite(raw))
+      return String(raw);
+    if (
+      kind &&
+      arrayAnswer(kind) &&
+      Array.isArray(raw) &&
+      raw.length <= 11 &&
+      raw.every((v) => typeof v === "string" || (kind === "score" && typeof v === "number"))
+    )
+      return JSON.stringify(raw.map(String));
     return typeof raw === "string" && raw.trim() ? raw.trim().slice(0, 2000) : "";
   };
   if (!fields) return survey.questions.map((_, i) => read(i) || null);
@@ -124,7 +139,9 @@ export function collectAnswers(
   for (let i = 0; i < fields.length; i++) {
     const { current: f, answers } = walk(fields, provided);
     if (!f) break;
-    const text = read(fields.indexOf(f));
+    const raw = read(fields.indexOf(f));
+    const index = f.spokenOptions?.indexOf(raw) ?? -1;
+    const text = index >= 0 ? (choices(f)[index] ?? raw) : raw;
     const candidate = arrayAnswer(f.kind) && text ? selectedAnswers(text) : text;
     provided.set(
       f.id,

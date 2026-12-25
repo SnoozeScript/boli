@@ -1,5 +1,13 @@
 import { z } from "zod";
-import { countOp, type Form, formSchema, hasValue, mapRules, multiValue } from "../builder";
+import {
+  choices,
+  countOp,
+  type Form,
+  formSchema,
+  hasValue,
+  mapRules,
+  multiValue,
+} from "../builder";
 import { hasVoice, type Language } from "../shared";
 import { languageCode } from "../voice-survey";
 
@@ -11,6 +19,7 @@ export async function translateForm(
 ) {
   const colloquial = hasVoice(form.language) && hasVoice(target);
   const sources = new Map(form.fields.map((f) => [f.id, f]));
+  const fixedLabels = new Set<string>();
   const terms = new Set<string>([form.title]);
   function translatedRule(id: string) {
     const kind = sources.get(id)?.kind;
@@ -24,6 +33,11 @@ export async function translateForm(
         ...f,
         text: lookup(f.text),
         options: f.options.map(lookup),
+        spokenOptions: ["yesno", "acknowledge"].includes(f.kind)
+          ? target === "English"
+            ? undefined
+            : (f.spokenOptions ?? choices(f)).map(lookup)
+          : undefined,
         rows: f.rows?.map(lookup),
         section: f.section && lookup(f.section),
         hint: f.hint && lookup(f.hint),
@@ -39,11 +53,14 @@ export async function translateForm(
           : r,
     );
   }
-  for (const f of form.fields)
+  for (const f of form.fields) {
+    if (["yesno", "acknowledge"].includes(f.kind) && !f.spokenOptions)
+      for (const option of choices(f)) fixedLabels.add(option);
     rewrite(f, (text) => {
       terms.add(text);
       return text;
     });
+  }
   const translatedTerms = new Map<string, string>();
   const queue = [...terms];
   // Bound parallelism and preserve option identity even when translations vary by context.
@@ -52,7 +69,7 @@ export async function translateForm(
       queue.splice(0, 4).map(async (input) => {
         const response = await translate({
           input,
-          source_language_code: languageCode(form.language),
+          source_language_code: fixedLabels.has(input) ? "en-IN" : languageCode(form.language),
           target_language_code: languageCode(target),
           model: colloquial ? "mayura:v1" : "sarvam-translate:v1",
           mode: colloquial ? "modern-colloquial" : "formal",

@@ -16,5 +16,6 @@ const yesNo: Record<string, string[]> = {
 };
 
 export function spokenLabels(f: Field, language: Language) {
+  if (f.spokenOptions) return f.spokenOptions;
   return f.kind === "yesno" ? (yesNo[speechLocales[language]] ?? choices(f)) : choices(f);
 }

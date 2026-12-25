@@ -24,6 +24,8 @@ function App() {
     page !== "#dashboard" &&
     page !== "#surveys" &&
     page !== "#calls" &&
+    page !== "#responses" &&
+    page !== "#responses/tests" &&
     page !== "#account" &&
     page !== "#studio" &&
     !page.startsWith("#studio/");

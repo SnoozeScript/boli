@@ -16,7 +16,7 @@ import {
 } from "@xyflow/react";
 import { Flag, GitBranch } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { choices, type Field, inbound, makeRule, types } from "../../builder";
+import { choices, type Field, fieldNames, inbound, makeRule } from "../../builder";
 import { describe } from "./Logic";
 import { icons } from "./Question";
 
@@ -29,7 +29,7 @@ function Step({ data: { field: f, index, active, ports } }: NodeProps<Card>) {
       {index > 0 && <Handle type="target" position={Position.Right} id="jump" />}
       <span>
         <Icon />
-        {f ? `Q${index + 1} · ${types[f.kind]}` : "End survey"}
+        {f ? `Q${index + 1} · ${fieldNames[f.kind]}` : "End survey"}
         {f && !!inbound(f).length && <GitBranch />}
       </span>
       {f && (

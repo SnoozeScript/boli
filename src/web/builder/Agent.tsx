@@ -161,12 +161,17 @@ export function Agent({
   sarvam,
   reason,
   onStep,
+  saveTest,
 }: {
   form: Form;
   sarvam: boolean;
   reason?: string;
+  saveTest?: (id: string, answers: (Answer | null)[]) => Promise<void>;
   onStep: (id: string | undefined) => void;
 }) {
+  const [result, setResult] = useState<"idle" | "saving" | "saved">("idle");
+  const [saveError, setSaveError] = useState("");
+  const [runId, setRunId] = useState("");
   const [cloud, setCloud] = useState(sarvam);
   const [provided, setAnswers] = useState(new Map<string, Answer>());
   const version = JSON.stringify(form);
@@ -200,8 +205,8 @@ export function Agent({
           </div>
           <h2>Test your survey</h2>
           <p>
-            Talk to the agent or type your answers to check each path. Demo answers stay out of your
-            results.
+            Talk to the agent or type your answers to check each path. Saved demos appear separately
+            under Test runs.
           </p>
           <div className="test-settings">
             <div className="row">
@@ -225,7 +230,12 @@ export function Agent({
             type="button"
             className="cta"
             disabled={!!reason}
-            onClick={() => setSnapshot(version)}
+            onClick={() => {
+              setRunId(crypto.randomUUID());
+              setResult("idle");
+              setSaveError("");
+              setSnapshot(version);
+            }}
           >
             <Play />
             Start demo
@@ -279,6 +289,36 @@ export function Agent({
                   );
                 })}
               </ol>
+              {saveTest &&
+                [...provided.values()].some((a) => a.length > 0) &&
+                (result === "saved" ? (
+                  <a className="view-all" href="#responses/tests">
+                    View saved test runs
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={result === "saving"}
+                    onClick={async () => {
+                      setResult("saving");
+                      setSaveError("");
+                      try {
+                        await saveTest(
+                          runId,
+                          form.fields.map((f) => provided.get(f.id) ?? null),
+                        );
+                        setResult("saved");
+                      } catch (e) {
+                        setResult("idle");
+                        setSaveError(e instanceof Error ? e.message : "Unable to save the test.");
+                      }
+                    }}
+                  >
+                    {result === "saving" ? "Saving…" : "Save test response"}
+                  </button>
+                ))}
+              {!saveTest && <p>Save the survey before starting a demo to keep test responses.</p>}
+              {saveError && <p role="alert">{saveError}</p>}
               {cloud && (
                 <Insights
                   form={form}
@@ -295,7 +335,7 @@ export function Agent({
             </>
           )}
           <div className="row demo-history">
-            {!!provided.size && (
+            {!!provided.size && result === "idle" && (
               <button
                 className="plain"
                 type="button"
@@ -307,6 +347,7 @@ export function Agent({
             <button
               type="button"
               className="plain"
+              disabled={result === "saving"}
               onClick={() => {
                 setSnapshot("");
                 setAnswers(new Map());

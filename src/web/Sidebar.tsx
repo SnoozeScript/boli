@@ -3,6 +3,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageSquareText,
   PanelLeft,
   PhoneCall,
   Settings2,
@@ -22,6 +23,7 @@ export function Toolbar({ children }: { children: ReactNode }) {
 const items = [
   ["#dashboard", "Dashboard", LayoutDashboard],
   ["#surveys", "Surveys", Files],
+  ["#responses", "Responses", MessageSquareText],
   ["#calls", "Call history", PhoneCall],
   ["#account", "Account", Settings2],
 ] as const;
@@ -45,7 +47,7 @@ export function Sidebar({
     return () => window.removeEventListener("hashchange", close);
   }, []);
   const [compact, setCompact] = useState(false);
-  const active = page;
+  const active = page.split("/")[0];
   const name = user.name || user.email;
   const menu = (
     <div className="rail">

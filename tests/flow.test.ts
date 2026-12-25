@@ -4,7 +4,6 @@ import {
   answerError,
   blank,
   cloneBlock,
-  coordinates,
   displayAnswer,
   type Field,
   formSchema,
@@ -180,23 +179,24 @@ test("translation keeps links, validation checks and grouped choice conditions a
   expect(translated.fields[1]?.groups?.[0]?.rules[0]?.values).toEqual(["T Bus"]);
   expect(translated.fields[1]?.checks?.[0]?.value).toBe("10");
 });
-test("device inputs are gated, and GPS values need valid points", () => {
+test("capture-only fields cannot be created or used in phone surveys", () => {
   for (const kind of [
+    "barcode",
+    "bearing",
     "image",
     "audio",
+    "video",
     "signature",
+    "drawing",
     "file",
     "geopoint",
     "geotrace",
     "geoshape",
-    "video",
-    "drawing",
-  ] as const)
-    expect(phoneCompatible([end, input("x", kind)])).toBe(false);
-  expect(coordinates("geopoint", "91, 10")).toBe(false);
-  expect(coordinates("geopoint", "12,")).toBe(false);
-  expect(coordinates("geotrace", "12, 13;12, 13")).toBe(false);
-  expect(coordinates("geoshape", "12, 13; 14, 15; 14, 16")).toBe(true);
+  ] as const) {
+    const fields = [end, input("capture", kind)];
+    expect(phoneCompatible(fields)).toBe(false);
+    expect(formSchema.safeParse(survey(fields)).success).toBe(false);
+  }
 });
 
 test("repeat groups gate each copy with an earlier count and preserve local skip rules", () => {
@@ -219,4 +219,60 @@ test("repeat groups gate each copy with an earlier count and preserve local skip
     end,
   ];
   expect(visible(blocked[1] ?? end, new Map([["bus", "No"]]), blocked)).toBe(false);
+});
+
+test("translates every prompt and built-in option while retaining canonical branch values", async () => {
+  const sent = new Set<string>();
+  const source = survey([
+    {
+      ...bus,
+      section: "Travel",
+      guidance: "Speak slowly",
+      requiredMessage: "Please choose",
+      invalidMessage: "Check your reply",
+      hint: "In the past week",
+    },
+    count,
+    end,
+  ]);
+  const translated = await translateForm(source, "Hindi", async (input) => {
+    const text = (input as { input: string }).input;
+    sent.add(text);
+    return { translated_text: `T ${text}` };
+  });
+  for (const item of [
+    "Trial",
+    "Travel",
+    "Speak slowly",
+    "Please choose",
+    "Check your reply",
+    "In the past week",
+    "bus",
+    "Yes",
+    "No",
+    "days",
+    "end",
+  ])
+    expect(sent.has(item)).toBe(true);
+  expect(translated.fields[0]?.spokenOptions).toEqual(["T Yes", "T No"]);
+  expect(translated.fields[0]?.routes?.[0]?.rules[0]?.value).toBe("No");
+  expect(
+    collectAnswers(
+      { ...translated, questions: translated.fields.map((f) => f.text) },
+      { answer_1: "T No", answer_2: "5", answer_3: "Done" },
+    ),
+  ).toEqual(["No", null, "Done"]);
+});
+
+test("native callback numbers, booleans and arrays survive validation and skip logic", () => {
+  const fields = [bus, count, input("end", "multiple", { options: ["A", "B"] })];
+  const payload = { fields, questions: fields.map((f) => f.text) };
+  expect(collectAnswers(payload, { answer_1: true, answer_2: 0, answer_3: ["A", "B"] })).toEqual([
+    "Yes",
+    "0",
+    "A, B",
+  ]);
+  expect(collectAnswers(payload, { answer_1: false, answer_2: 50, answer_3: ["Invalid"] })).toEqual(
+    ["No", null, null],
+  );
 });

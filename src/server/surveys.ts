@@ -10,6 +10,7 @@ import type { Auth } from "./auth";
 import { type campaignClient, campaignRoutes } from "./campaigns";
 import type { Database } from "./db";
 import { demoRoutes } from "./demo";
+import { responseRoutes } from "./responses";
 import { collectAnswers, type Dial, phone, resultSchema } from "./sarvam";
 import { calls, surveysTable as table } from "./schema";
 
@@ -45,6 +46,7 @@ export function surveys(
     await next();
   });
   api.route("/", campaignRoutes(db, operator, client));
+  api.route("/workspace", responseRoutes(db));
   api.route("/workspace/demo", demoRoutes(ai));
   api.get("/workspace/data", async (c) => {
     const owner = eq(table.ownerId, c.get("userId"));
@@ -61,7 +63,7 @@ export function surveys(
       })
       .from(calls)
       .innerJoin(table, eq(table.id, calls.surveyId))
-      .where(owner)
+      .where(and(owner, eq(calls.mode, "phone")))
       .orderBy(desc(calls.createdAt))
       .limit(100);
     return c.json({

@@ -29,20 +29,33 @@ function useJob() {
   return { busy, run, alert: error && <p role="alert">{error}</p> };
 }
 type Props = { form: Form; close: () => void };
-export function Translation({ form, close, apply }: Props & { apply: (form: Form) => void }) {
+export function Translation({
+  form,
+  close,
+  apply,
+  initialTarget,
+  manual,
+}: Props & {
+  apply: (form: Form) => void;
+  initialTarget?: Language;
+  manual?: (language: Language) => void;
+}) {
   const choices = languages.filter((l) => l !== form.language);
-  const [target, setTarget] = useState<Language>(form.language === "Hindi" ? "English" : "Hindi");
+  const [target, setTarget] = useState<Language>(
+    initialTarget ?? (form.language === "Hindi" ? "English" : "Hindi"),
+  );
   const [result, setResult] = useState<Form>();
   const { busy, run, alert } = useJob();
   return (
     <Dialog title="Translate survey" close={close}>
       <p>
-        Translate the title, questions and choices from {form.language} with Sarvam. Review the
-        wording before applying it. Model charges may apply.
+        Sarvam will translate every question, choice, row, hint, section and message from{" "}
+        {form.language}. Review the wording before applying it. Model charges may apply.
       </p>
       <label>
         Translate to
         <select
+          aria-label="Translate to"
           disabled={busy}
           value={target}
           onChange={(e) => {
@@ -61,7 +74,11 @@ export function Translation({ form, close, apply }: Props & { apply: (form: Form
           <ol className="review">
             {result.fields.map((f) => (
               <li key={f.id}>
+                {f.section && <small>{f.section}</small>}
                 {f.text}
+                {[f.hint, f.guidance, f.requiredMessage, f.invalidMessage, ...(f.rows ?? [])].map(
+                  (v, i) => v && <small key={String(i + 1)}>{v}</small>,
+                )}
                 <strong>{spokenLabels(f, target).join(" · ")}</strong>
               </li>
             ))}
@@ -70,6 +87,11 @@ export function Translation({ form, close, apply }: Props & { apply: (form: Form
       )}
       {alert}
       <div className="dialog-actions">
+        {manual && !result && (
+          <button type="button" className="plain" disabled={busy} onClick={() => manual(target)}>
+            Already written in {target}
+          </button>
+        )}
         {result ? (
           <button type="button" className="cta" onClick={() => apply(result)}>
             Apply translation

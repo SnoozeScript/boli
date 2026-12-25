@@ -21,7 +21,6 @@ export const types = {
   range: "Range",
   rating: "Rating",
   counter: "Counter",
-  bearing: "Bearing",
   date: "Date",
   time: "Time",
   datetime: "Date and time",
@@ -29,6 +28,10 @@ export const types = {
   acknowledge: "Acknowledgement",
   hidden: "Hidden value",
   calculate: "Calculation",
+};
+// Older drafts can still be opened and converted without deleting their questions.
+const retired = {
+  bearing: "Bearing",
   barcode: "Barcode / QR",
   geopoint: "GPS point",
   geotrace: "GPS route",
@@ -40,7 +43,8 @@ export const types = {
   signature: "Signature",
   drawing: "Drawing",
 };
-export type Kind = keyof typeof types;
+export const fieldNames = { ...types, ...retired };
+export type Kind = keyof typeof fieldNames;
 export const comparisons = {
   equals: "is",
   differs: "is not",
@@ -100,8 +104,9 @@ export const calculations = {
 export const field = z.object({
   id,
   text: z.string().trim().min(1).max(400),
-  kind: z.enum(Object.keys(types) as Kind[]),
+  kind: z.enum(Object.keys(fieldNames) as Kind[]),
   options: z.array(label).max(10).default([]),
+  spokenOptions: z.array(label).max(2).optional(),
   required: z.boolean().default(false),
   min: z.number().finite().optional(),
   max: z.number().finite().optional(),
@@ -153,9 +158,7 @@ export const temporal = (kind: Kind) => ["date", "time", "datetime"].includes(ki
 export const automatic = (kind: Kind) => kind === "hidden" || kind === "calculate";
 export const grid = (kind: Kind) => kind === "score" || kind === "matrix";
 export const arrayAnswer = (kind: Kind) => grid(kind) || kind === "rank" || kind === "multiple";
-export const geo = (kind: Kind) => ["geopoint", "geotrace", "geoshape"].includes(kind);
-export const device = (kind: Kind) =>
-  geo(kind) || ["image", "audio", "video", "file", "drawing", "signature"].includes(kind);
+export const device = (kind: Kind) => Object.hasOwn(retired, kind);
 export const privateField = (f: Field) =>
   device(f.kind) || automatic(f.kind) || ["email", "phone", "barcode", "note"].includes(f.kind);
 export const phoneCompatible = (fields?: Field[] | null) => !fields?.some((f) => device(f.kind));
@@ -304,6 +307,14 @@ export const formSchema = z
           message: `Question ${i + 1}: ${message}`,
         });
       }
+      if (device(f.kind)) issue("Choose a field that can be answered by phone.");
+      if (
+        f.spokenOptions &&
+        (!["yesno", "acknowledge"].includes(f.kind) ||
+          f.spokenOptions.length !== choices(f).length ||
+          !distinct(f.spokenOptions))
+      )
+        issue("Check the translated choices.");
       if (seen.has(f.id)) issue("Duplicate question identifier.");
       if (multipleOptions(f.kind)) {
         if (f.options.length < 2 || !distinct(f.options))
@@ -478,27 +489,6 @@ export function visible(c: Condition, answers: Map<string, Answer>, fields: Fiel
 export function requiredNow(f: Field, answers: Map<string, Answer>, fields: Field[]) {
   return f.required || !!(f.requiredIf && visible(f.requiredIf, answers, fields));
 }
-export function coordinates(kind: Kind, text: string) {
-  const points = text.split(";").map((p) =>
-    p
-      .trim()
-      .split(/[,\s]+/)
-      .map((v) => (isNumber(v) ? Number(v) : Number.NaN)),
-  );
-  if (
-    points.some(
-      (p) =>
-        p.length !== 2 ||
-        !p.every(Number.isFinite) ||
-        Math.abs(p[0] ?? 91) > 90 ||
-        Math.abs(p[1] ?? 181) > 180,
-    )
-  )
-    return false;
-  if (kind === "geopoint") return points.length === 1;
-  const unique = new Set(points.map((p) => p.join(",")));
-  return unique.size >= (kind === "geotrace" ? 2 : 3);
-}
 export function answerError(
   f: Field,
   answer: Answer,
@@ -545,8 +535,6 @@ export function answerError(
   if (f.kind === "email" && !z.email().safeParse(text).success) return "Enter an email address.";
   if (f.kind === "phone" && !/^\+?\d{7,15}$/.test(text.replace(/[ ()-]/g, "")))
     return "Enter a phone number.";
-  if (geo(f.kind) && !coordinates(f.kind, text))
-    return "Check latitude, longitude and the number of distinct points.";
   if (
     f.checks?.length &&
     !visible(

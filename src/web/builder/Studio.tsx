@@ -87,6 +87,7 @@ export default function Studio({
   const [rightWidth, setRightWidth] = useState(324);
   const showLeft = narrowLeft ? sheet === "left" : left;
   const showRight = narrowRight ? sheet === "right" : right;
+  const [translationTarget, setTranslationTarget] = useState<Form["language"]>();
   const [tree, setTree] = useState(false);
   const [tab, setTab] = useState<"logic" | "test" | "tools">("test");
   const [selected, select] = useState(initial.fields[0]?.id);
@@ -454,9 +455,22 @@ export default function Studio({
                     aria-label="Call language"
                     value={form.language}
                     onChange={(e) => {
-                      change({ language: e.target.value as Form["language"] });
+                      const language = e.target.value as Form["language"];
+                      if (assistant === "Sarvam" && fields.some((f) => f.text.trim())) {
+                        if (!valid)
+                          return setError(`Finish the survey before translating it. ${reason}`);
+                        setTranslationTarget(language);
+                        setDialog("translate");
+                        return;
+                      }
+                      change({
+                        language,
+                        fields: fields.map((f) => ({ ...f, spokenOptions: undefined })),
+                      });
                       if (fields.some((f) => f.text))
-                        setNotice("Call language changed. The question text stays as written.");
+                        setNotice(
+                          "Language set for manually written questions. Sarvam translation is unavailable for this account.",
+                        );
                     }}
                   >
                     {languages.map((l) => (
@@ -565,6 +579,13 @@ export default function Studio({
                   reason={valid ? undefined : reason}
                   sarvam={assistant === "Sarvam"}
                   onStep={setStep}
+                  saveTest={
+                    saved
+                      ? async (id, answers) => {
+                          await request(`surveys/${saved}/test-responses`, { id, answers });
+                        }
+                      : undefined
+                  }
                 />
               )}
               {tab === "logic" && current && (
@@ -626,7 +647,7 @@ export default function Studio({
                   </div>
                   {!callable && (
                     <p className="validation">
-                      Device inputs are available in the demo. Remove them to enable phone calls.
+                      Replace unsupported fields to save and test by phone.
                     </p>
                   )}
                   {assistant === "Sarvam" && (
@@ -634,7 +655,10 @@ export default function Studio({
                       <button
                         type="button"
                         disabled={!valid || busy}
-                        onClick={() => setDialog("translate")}
+                        onClick={() => {
+                          setTranslationTarget(undefined);
+                          setDialog("translate");
+                        }}
                       >
                         <Languages />
                         Translate survey
@@ -732,6 +756,18 @@ export default function Studio({
       )}
       {dialog === "translate" && valid && (
         <Translation
+          initialTarget={translationTarget}
+          manual={
+            translationTarget
+              ? (language) => {
+                  change({
+                    language,
+                    fields: fields.map((f) => ({ ...f, spokenOptions: undefined })),
+                  });
+                  setDialog(undefined);
+                }
+              : undefined
+          }
           form={valid}
           close={() => setDialog(undefined)}
           apply={(proposal) => {

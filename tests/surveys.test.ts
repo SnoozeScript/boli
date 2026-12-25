@@ -103,6 +103,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       expect((await post(base, { ...draft, fields: fields.toReversed() })).status).toBe(400);
       const structured = await post(base, { ...draft, fields });
       expect(structured.status).toBe(201);
+      const paired = (await structured.json()) as { id: string };
       const refreshed = await api.request("/workspace/data", { headers: auth });
       expect(await refreshed.json()).toMatchObject({
         surveys: [{ questions: ["First?", "Second?"], fields }],
@@ -172,6 +173,39 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
           })
         ).status,
       ).toBe(403);
+      const responses = "/workspace/responses";
+      const runs = `${responses}?mode=practice`;
+      const saveRun = `${base}/${paired.id}/test-responses`;
+      const sample = { id: crypto.randomUUID(), answers: ["No", null] };
+      const read = async (path: string, headers = auth) =>
+        await (await api.request(path, { headers })).json();
+      expect((await api.request(responses)).status).toBe(401);
+      expect((await api.request(`${responses}?page=-1`, { headers: auth })).status).toBe(400);
+      expect(
+        (
+          await api.request(saveRun, {
+            method: "POST",
+            headers: other.headers,
+            body: JSON.stringify(sample),
+          })
+        ).status,
+      ).toBe(404);
+      expect((await post(saveRun, { ...sample, answers: ["No", "Skipped!"] })).status).toBe(400);
+      expect((await post(saveRun, { ...sample, answers: ["", null] })).status).toBe(400);
+      expect((await post(saveRun, sample)).status).toBe(201);
+      expect((await post(saveRun, sample)).status).toBe(200);
+      expect(await read(runs)).toMatchObject({
+        total: 1,
+        items: [{ answers: ["No", null], mode: "practice" }],
+      });
+      expect(await read(responses)).toMatchObject({
+        total: 1,
+        items: [{ answers: ["नहीं"], mode: "phone" }],
+      });
+      expect(await read(`${responses}?survey=${paired.id}`)).toMatchObject({ total: 0, items: [] });
+      expect(await read(runs, other.headers)).toMatchObject({ total: 0, items: [] });
+      expect(await read(responses, other.headers)).toMatchObject({ total: 0, items: [] });
+      expect(JSON.stringify(await read("/workspace/data"))).not.toContain(sample.id);
       const path = `${base}/${survey.id}/campaigns`;
       const campaignId = crypto.randomUUID(),
         cohortId = crypto.randomUUID();
@@ -227,13 +261,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         language: "English",
         fields: [{ kind: "image", id: "upload", text: "Choose a photo" }],
       });
-      expect(deviceSurvey.status).toBe(201);
-      const devicePath = `${base}/${((await deviceSurvey.json()) as { id: string }).id}`;
-      expect(
-        (await post(`${devicePath}/calls`, { ...input, id: crypto.randomUUID() }, campaigns))
-          .status,
-      ).toBe(400);
-      expect((await post(`${devicePath}/campaigns`, dataIn, campaigns)).status).toBe(400);
+      expect(deviceSurvey.status).toBe(400);
       expect(sent).toBe(1);
       expect((await campaigns.request(path)).status).toBe(401);
       expect((await campaigns.request(path, { headers: other.headers })).status).toBe(403);
@@ -275,6 +303,9 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       const history = await (await campaigns.request("/workspace/data", { headers: auth })).text();
       expect(history.match(/Campaign response/g)).toHaveLength(1);
       expect(history).not.toContain("private");
+      expect(await read(responses)).toMatchObject({ total: 2 });
+      expect(JSON.stringify(await read(responses))).toContain("Campaign response");
+      expect(JSON.stringify(await read(responses))).not.toContain(callbackToken);
       const timeout = surveys(
         db,
         identity,

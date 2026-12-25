@@ -1,7 +1,7 @@
 import { Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { instructions, type ProposalRequest, parseProposal } from "../../assistant";
-import { comparisons, type Form, types } from "../../builder";
+import { comparisons, type Form, fieldNames } from "../../builder";
 import type { Workspace } from "../../shared";
 import { Dialog } from "./Dialog";
 
@@ -138,7 +138,7 @@ export function Assist({
               <li key={f.id}>
                 {f.text}
                 <small>
-                  {types[f.kind]}
+                  {fieldNames[f.kind]}
                   {f.required ? " · Required" : ""}
                   {f.options.length ? ` · ${f.options.join(", ")}` : ""}
                   {f.min !== undefined ? ` · min ${f.min}` : ""}

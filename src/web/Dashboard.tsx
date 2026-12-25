@@ -61,7 +61,22 @@ export function Dashboard({
           </div>
           <div>
             <MessageSquareText aria-hidden="true" />
-            Recent responses<strong>{calls.filter((c) => c.answers?.some(Boolean)).length}</strong>
+            <a href="#responses">
+              Recent responses
+              <strong>
+                {
+                  calls.filter((c) =>
+                    c.answers?.some(
+                      (v, i) =>
+                        v &&
+                        !["calculate", "note", "hidden"].includes(
+                          byId.get(c.surveyId)?.fields?.[i]?.kind ?? "",
+                        ),
+                    ),
+                  ).length
+                }
+              </strong>
+            </a>
           </div>
         </section>
       )}

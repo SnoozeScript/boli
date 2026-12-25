@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import type { Workspace } from "../shared";
 import { authClient } from "./auth";
 import { Dashboard } from "./Dashboard";
+import { ResponsesPage } from "./ResponsesPage";
 
 const Studio = lazy(() => import("./builder/Studio"));
 
@@ -62,6 +63,15 @@ export function WorkspacePage({ page }: { page: string }) {
           "Loading your workspace…"
         )}
       </main>
+    );
+  if (page === "#responses" || page === "#responses/tests")
+    return (
+      <ResponsesPage
+        key={page}
+        tests={page === "#responses/tests"}
+        surveys={workspace.surveys}
+        request={request}
+      />
     );
   const id = page.split("/")[1];
   const existing = workspace.surveys.find((s) => s.id === id);

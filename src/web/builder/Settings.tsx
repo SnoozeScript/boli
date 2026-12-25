@@ -100,7 +100,7 @@ export function Details({ field: f, fields, set }: EditorProps) {
   const input = automatic(f.kind) || f.kind === "note";
   return (
     <>
-      {device(f.kind) && <small>Device input · browser demo only</small>}
+      {device(f.kind) && <small>Choose a replacement type to use this question by phone.</small>}
       {f.kind === "hidden" && (
         <label className="limits">
           Fixed value

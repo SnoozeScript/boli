@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { Workspace } from "../src/shared";
 import { Dashboard } from "../src/web/Dashboard";
 import { example } from "../src/web/example";
+import { ResponseRow } from "../src/web/ResponsesPage";
 
 function render(workspace: Workspace, page = "#dashboard") {
   return renderToStaticMarkup(
@@ -59,4 +60,27 @@ test("overview limits recent surveys and links to the full list, history stays s
   expect(surveys).toContain("#studio/5");
   expect(surveys).not.toContain("No calls yet");
   expect(render(workspace, "#calls")).not.toContain("Search surveys");
+});
+
+test("responses show the original questions, blank slots and the source of the answers", () => {
+  const survey = { ...example("English"), id: "survey" };
+  const html = renderToStaticMarkup(
+    <ResponseRow
+      survey={survey}
+      item={{
+        id: "response",
+        surveyId: "survey",
+        mode: "practice",
+        answers: ["Pump", null, "Service"],
+        createdAt: new Date().toISOString(),
+        finishedAt: null,
+      }}
+    />,
+  );
+  expect(html).toContain("Test run");
+  expect(html).toContain("2 answers");
+  expect(html).toContain("No answer recorded");
+  expect(html).toContain("Pump");
+  expect(html).toContain("Service");
+  expect(html).toContain("Q3");
 });

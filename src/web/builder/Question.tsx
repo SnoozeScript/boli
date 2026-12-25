@@ -49,6 +49,7 @@ import {
   dependsOn,
   device,
   type Field,
+  fieldNames,
   grid,
   multipleOptions,
   numeric,
@@ -125,30 +126,18 @@ export function FieldPicker({
       "percentage",
       "range",
       "counter",
-      "bearing",
       "rank",
       "matrix",
       "score",
     ],
-    "Date & details": ["time", "datetime", "url", "barcode"],
+    "Date & details": ["time", "datetime", "url"],
     "Survey logic": ["note", "acknowledge", "hidden", "calculate"],
-    "Device inputs": [
-      "geopoint",
-      "geotrace",
-      "geoshape",
-      "image",
-      "audio",
-      "video",
-      "file",
-      "signature",
-      "drawing",
-    ],
   };
   const query = filter.trim().toLowerCase();
   const matches = Object.entries(groups)
     .map(([title, kinds]) => ({
       title,
-      kinds: kinds.filter((k) => [types[k], k, title].join(" ").toLowerCase().includes(query)),
+      kinds: kinds.filter((k) => [fieldNames[k], k, title].join(" ").toLowerCase().includes(query)),
     }))
     .filter((g) => g.kinds.length);
   return (
@@ -177,11 +166,11 @@ export function FieldPicker({
                 type="button"
                 key={kind}
                 disabled={disabled}
-                title={device(kind) ? "Browser demo only" : types[kind]}
+                title={fieldNames[kind]}
                 onClick={() => insert(kind)}
               >
                 <Icon />
-                {types[kind]}
+                {fieldNames[kind]}
                 <Plus className="picker-add" />
               </button>
             );
@@ -208,6 +197,7 @@ export function withType(f: Field, kind: Field["kind"]): Field {
             : undefined,
     step: kind === "range" ? 1 : undefined,
     rows: grid(kind) ? (f.rows ?? ["", ""]) : undefined,
+    spokenOptions: undefined,
     calculation: undefined,
     defaultValue: undefined,
     required: noInput ? false : f.required,
@@ -287,7 +277,7 @@ export function Question({
             onClick={focus}
             aria-label={`Edit question ${n}`}
           >
-            <Icon aria-label={types[f.kind]} />
+            <Icon aria-label={fieldNames[f.kind]} />
             <span>{f.text || "Untitled question"}</span>
             {f.required && <b title="Required">*</b>}
             {f.rules.length ||
@@ -301,13 +291,18 @@ export function Question({
         ) : (
           <div className="kind-control">
             <Icon />
-            {types[f.kind]}
+            {fieldNames[f.kind]}
             <ChevronDown />
             <select
               aria-label={`Question ${n} type`}
               value={f.kind}
               onChange={(e) => change(withType(f, e.target.value as Field["kind"]))}
             >
+              {device(f.kind) && (
+                <option value={f.kind} disabled>
+                  Replace field
+                </option>
+              )}
               {Object.entries(types).map(([v, name]) => (
                 <option value={v} key={v}>
                   {name}
