@@ -1,6 +1,6 @@
 # <img src="docs/boli-logo.png" width="64" alt="" align="center"> Boli · बोली · বলি · બોલી
 
-**Your voice. Your dialect.** Boli helps NGOs and field teams collect feedback from remote communities by phone. People can answer in their own words without installing an app or using mobile data.
+**Your voice. Your dialect.** Run phone surveys in the language people speak at home. No app or internet needed.
 
 [Visit Boli](https://boli.snoozescript.dev/) · [Create a workspace](https://boli.snoozescript.dev/#signup) · [Build status](https://github.com/SnoozeScript/boli/actions/workflows/ci.yml)
 

@@ -17,6 +17,10 @@ curl -fsS "$base/api/health" | grep -q '"ready"'
 page=$(curl -fsS "$base/")
 asset=$(echo "$page" | grep -Eo '/assets/[^"]+\.js')
 curl -fsS "$base$asset" -o /dev/null
+for icon in favicon.svg favicon.ico apple-touch-icon.png; do
+  grep -Fq "href=\"/$icon\"" <<< "$page"
+  curl -fsS "$base/$icon" | cmp - "src/web/public/$icon"
+done
 test "$(curl -s -o /dev/null -w '%{http_code}' "$base/.env")" = 404
 test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/workspace/data")" = 401
 curl -fsS "$base/api/health" | grep -q "$(bun deploy/revision.ts)"

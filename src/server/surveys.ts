@@ -13,14 +13,7 @@ const draft = z.object({
   language: z.enum(languages),
   questions: z.array(z.string().trim().min(1).max(400)).min(1).max(10),
 });
-const start = z.discriminatedUnion("mode", [
-  z.object({ mode: z.literal("phone"), id: z.uuid(), phone, consent: z.literal(true) }),
-  z.object({
-    mode: z.literal("practice"),
-    id: z.uuid(),
-    answers: z.array(z.string().trim().min(1).max(2000)).min(1).max(10),
-  }),
-]);
+const start = z.object({ mode: z.literal("phone"), id: z.uuid(), phone, consent: z.literal(true) });
 function digest(text: string) {
   return createHash("sha256").update(text).digest();
 }
@@ -75,22 +68,6 @@ export function surveys(db: Database, auth: Auth, origin: string, dial?: Dial, o
       .from(table)
       .where(and(eq(table.id, surveyId.data), eq(table.ownerId, c.get("userId"))));
     if (!survey) return c.json({ error: "Survey not found" }, 404);
-    if (input.mode === "practice") {
-      if (input.answers.length !== survey.questions.length)
-        return c.json({ error: "Answer every question" }, 400);
-      await db
-        .insert(calls)
-        .values({
-          id: input.id,
-          surveyId: survey.id,
-          mode: input.mode,
-          status: "connected",
-          answers: input.answers,
-          finishedAt: new Date(),
-        })
-        .onConflictDoNothing();
-      return c.json({ id: input.id }, 201);
-    }
     if (!dial || operator !== c.get("userId"))
       return c.json({ error: "Phone calls are disabled" }, 503);
     // Reserve the client-generated request ID before dialing. Never retry an ambiguous delivery.

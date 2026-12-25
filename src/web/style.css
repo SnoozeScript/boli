@@ -31,10 +31,7 @@ select {
   cursor: pointer;
 }
 button,
-span,
-label span,
-footer,
-.brand {
+span {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -54,8 +51,7 @@ button:disabled {
   cursor: default;
 }
 button svg,
-span svg,
-footer svg {
+span svg {
   width: 17px;
   height: 17px;
 }
@@ -63,15 +59,20 @@ header {
   background: white;
   border-bottom: 1px solid var(--line);
 }
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
 nav,
-main {
+main,
+.footer-inner {
   width: min(1080px, 92%);
-  margin: auto;
+  margin-inline: auto;
 }
 nav,
 .heading,
-.row,
-.login {
+.row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -79,11 +80,6 @@ nav,
 }
 nav {
   height: 76px;
-}
-.brand {
-  font-weight: 800;
-  font-size: 31px;
-  letter-spacing: -1.7px;
 }
 .heading {
   margin: 52px 0 30px;
@@ -99,8 +95,7 @@ h2 {
 }
 p,
 .note,
-small,
-footer {
+small {
   color: var(--muted);
   line-height: 1.55;
 }
@@ -108,7 +103,6 @@ p {
   margin-top: 8px;
 }
 .heading button,
-.login button,
 .phone button {
   background: var(--green);
   color: white;
@@ -116,6 +110,7 @@ p {
   padding: 13px 18px;
 }
 .layout {
+  margin-bottom: 48px;
   display: grid;
   grid-template-columns: 1.65fr 1fr;
   gap: 28px;
@@ -222,8 +217,7 @@ textarea {
 .preview h2 {
   font-size: 26px;
 }
-.preview p,
-.preview small {
+.preview p {
   color: #cbe4d9;
   font-size: 15px;
 }
@@ -240,23 +234,10 @@ button:hover:not(:disabled) {
   padding: 18px 12px;
   font-size: 14px;
 }
-footer {
-  margin: 42px 0 28px;
-  font-size: 13px;
-}
-footer > :last-child {
-  margin-left: auto;
-  text-align: right;
-}
-.login,
 .history,
 .phone label,
-.picker,
 [role="status"] {
   margin: 20px 0;
-}
-.login input:not([type="checkbox"]) {
-  margin: 0;
 }
 details {
   border-top: 1px solid var(--line);
@@ -294,12 +275,6 @@ details {
   .question b {
     height: 23px;
     width: 23px;
-  }
-  footer {
-    gap: 5px;
-  }
-  .home footer span {
-    max-width: 63%;
   }
 }
 a {
@@ -341,7 +316,6 @@ a {
   border-top: 1px solid var(--line);
   gap: clamp(25px, 5vw, 70px);
   padding: 48px 0;
-  border-bottom: 1px solid var(--line);
 }
 .steps svg {
   color: #bc481d;
@@ -370,7 +344,7 @@ a {
   color: #a2391d;
 }
 .dashboard {
-  padding-bottom: 40px;
+  padding-bottom: 20px;
   overflow-wrap: anywhere;
 }
 .stats div {
@@ -391,10 +365,6 @@ a {
 .stats strong {
   font-size: 36px;
   margin: 10px 0 0;
-}
-.history select {
-  width: auto;
-  margin: 0;
 }
 .surveyRow {
   width: 100%;
@@ -454,7 +424,9 @@ a {
   }
 }
 .brand {
+  font-size: 31px;
   position: relative;
+  align-items: center;
   display: inline-flex;
   gap: 5px;
   letter-spacing: -1.9px;
@@ -518,6 +490,60 @@ a {
     padding: 9px;
   }
   .links {
+    font-size: 13px;
+  }
+}
+footer {
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  background: white;
+}
+.footer-inner,
+.footer-links,
+.footer-inner a {
+  display: flex;
+  align-items: center;
+}
+.footer-inner {
+  justify-content: space-between;
+  padding: 22px 0;
+  gap: 14px;
+}
+.footer-brand {
+  font-size: 23px;
+  font-weight: 780;
+  letter-spacing: -0.06em;
+  gap: 5px;
+}
+.footer-links {
+  gap: 26px;
+  font-size: 14px;
+  font-weight: 550;
+  color: #50665c;
+}
+.footer-links a {
+  gap: 4px;
+  min-height: 36px;
+}
+.footer-links svg {
+  width: 15px;
+  height: 15px;
+}
+.footer-links a:hover {
+  color: var(--green);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 540px) {
+  .footer-inner {
+    flex-direction: column;
+    gap: 6px;
+    padding: 20px 0;
+  }
+  .footer-links {
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0 16px;
     font-size: 13px;
   }
 }

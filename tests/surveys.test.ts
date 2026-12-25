@@ -28,7 +28,7 @@ test("live calling fails closed without setup", () => {
 });
 
 test.skipIf(!process.env.TEST_DATABASE_URL)(
-  "survey, practice, dispatch and result handling",
+  "survey, phone-only dispatch and result handling",
   async () => {
     const db = database(process.env.TEST_DATABASE_URL);
     try {
@@ -100,7 +100,8 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       expect((await post(url, input, surveys(db, identity, origin))).status).toBe(503);
       expect(
         (await post(url, { mode: "practice", id: crypto.randomUUID(), answers: ["हाँ"] })).status,
-      ).toBe(201);
+      ).toBe(400);
+      expect(sent).toBe(0);
       expect((await post(url, input)).status).toBe(202);
       expect((await post(url, input)).status).toBe(409);
       expect(sent).toBe(1);
@@ -124,7 +125,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       expect((await post(callback, { ...result, status: "failed" })).status).toBe(200);
       const data = await (await api.request("/workspace/data", { headers: auth })).text();
       expect(data).toContain("नहीं");
-      expect(data).toContain("हाँ");
+      expect(data).not.toContain("हाँ");
       expect(data).not.toContain("private");
       expect(data).not.toContain(token);
       expect(data).not.toContain(input.phone);

@@ -33,6 +33,9 @@ export function createApp(db: Database) {
     }
   });
   app.get("/", () => new Response(Bun.file("dist/index.html")));
+  for (const file of ["favicon.ico", "favicon.svg", "apple-touch-icon.png"]) {
+    app.get(`/${file}`, () => new Response(Bun.file(`dist/${file}`)));
+  }
   app.get("/assets/:name", (c) => {
     const name = c.req.param("name");
     if (!/^[\w.-]+\.(css|js|woff2|svg|webp)$/.test(name)) return c.notFound();

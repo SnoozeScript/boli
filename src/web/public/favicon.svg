@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <title>Boli</title>
+  <rect width="48" height="48" rx="12" fill="#104936"/>
+  <path fill="#fffdf2" d="M8 40c5-4 8-8 7-13-4 0-6-3-6-7C9 12 14 6 22 6c7 0 11 5 11 12l3.3 5q.7 1.5-1 2l-2.5.5-.5 2-3.6 1.2 3.4 1.5c-.7 5-2.6 5.6-8.2 4.1L22 40Z"/>
+  <circle cx="10" cy="26" r="6" fill="#fffdf2"/>
+  <path fill="#104936" d="M12 21C19 20 26 14 27 9c-1 8-6 13-13 15Z"/>
+  <circle cx="28.3" cy="19" r="1.8" fill="#104936"/>
+  <path d="m38.5 27 4-2M38 31h5m-5 4 4 2" fill="none" stroke="#ff9f64" stroke-width="3" stroke-linecap="round"/>
+</svg>

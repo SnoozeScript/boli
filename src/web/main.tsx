@@ -1,12 +1,12 @@
 import "@fontsource-variable/dm-sans";
 import "./style.css";
 import "./home.css";
-import { AudioLines, Languages, Phone, Plus, Save, Trash2 } from "lucide-react";
+import { Languages, Phone, Plus, Save, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { type Draft, languages, type Survey, type Workspace } from "../shared";
 import { example } from "./example";
-import { Dashboard, Header, Home, Login } from "./pages";
+import { Dashboard, Footer, Header, Home, Login } from "./pages";
 
 async function request<T>(path: string, body?: unknown): Promise<T> {
   const response = await fetch(`/api/workspace/${path}`, {
@@ -68,10 +68,8 @@ function App() {
   };
   const refresh = async () => setWorkspace(await request<Workspace>("data"));
   const save = async () => {
-    if (saved) return saved;
     const survey = await request<Survey>("surveys", draft);
     setSaved(survey.id);
-    return survey.id;
   };
   const header = (
     <Header
@@ -90,7 +88,7 @@ function App() {
       }
     />
   );
-  if (!page || page === "#home" || page === "#demo")
+  if (!["#signin", "#signup", "#studio", "#dashboard"].includes(page))
     return (
       <>
         {header}
@@ -303,12 +301,16 @@ function App() {
             )}
           </aside>
         </div>
-        <footer>
-          <AudioLines /> Boli <span>Telephony powered by Sarvam Voice Agents</span>
-        </footer>
       </main>
     </>
   );
 }
 const root = document.getElementById("root");
-if (root) createRoot(root).render(<App />);
+if (root) {
+  createRoot(root).render(
+    <>
+      <App />
+      <Footer />
+    </>,
+  );
+}

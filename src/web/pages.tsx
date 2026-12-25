@@ -1,6 +1,6 @@
 import {
   ArrowRight,
-  AudioLines,
+  ArrowUpRight,
   ClipboardList,
   Languages,
   LogOut,
@@ -48,9 +48,30 @@ export function Header({ user, logout }: { user?: string; logout: () => void }) 
   );
 }
 
+export function Footer() {
+  return (
+    <footer>
+      <div className="footer-inner">
+        <a href="#home" className="footer-brand" aria-label="Boli home">
+          <img src={mark} width="38" height="38" alt="" />
+          Boli
+        </a>
+        <div className="footer-links">
+          <a href="https://docs.sarvam.ai/voice-agents/overview" target="_blank" rel="noreferrer">
+            Built with Sarvam Voice Agents <ArrowUpRight aria-hidden="true" />
+          </a>
+          <a href="https://github.com/SnoozeScript/boli" target="_blank" rel="noreferrer">
+            GitHub <ArrowUpRight aria-hidden="true" />
+          </a>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
 export function Home({ signedIn }: { signedIn: boolean }) {
   return (
-    <main className="home">
+    <main>
       <section className="hero">
         <div className="intro">
           <h1>
@@ -58,10 +79,7 @@ export function Home({ signedIn }: { signedIn: boolean }) {
             <br />
             <em>Your dialect.</em>
           </h1>
-          <p>
-            Boli helps NGOs run phone surveys in remote communities. People can answer in their own
-            words, on any phone, without an app or mobile data.
-          </p>
+          <p>Run phone surveys in the language people speak at home. No app or internet needed.</p>
           <a className="cta" href={signedIn ? "#dashboard" : "#signup"}>
             {signedIn ? "Open dashboard" : "Create a survey"} <ArrowRight />
           </a>
@@ -89,9 +107,6 @@ export function Home({ signedIn }: { signedIn: boolean }) {
           <p>Read each answer beside its question and decide where a follow-up visit would help.</p>
         </article>
       </section>
-      <footer>
-        <AudioLines /> Boli <span>Built with Sarvam Voice Agents</span>
-      </footer>
     </main>
   );
 }
@@ -180,9 +195,7 @@ export function Dashboard({
   open: (survey?: Survey | null) => void;
   refresh: () => void;
 }) {
-  const [filter, setFilter] = useState("");
   const { surveys, calls } = workspace;
-  const history = calls.filter((c) => !filter || c.mode === filter);
   return (
     <main className="dashboard">
       <div className="heading">
@@ -237,23 +250,10 @@ export function Dashboard({
         ))}
       </section>
       <section className="sheet history">
-        <div className="row">
-          <h2>Recent calls</h2>
-          {calls.some((call) => call.mode === "practice") && (
-            <select
-              aria-label="Filter calls"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            >
-              <option value="">All calls</option>
-              <option value="practice">Practice</option>
-              <option value="phone">Phone</option>
-            </select>
-          )}
-        </div>
+        <h2>Recent calls</h2>
         {!workspace.live && <p>Phone calls are off. You can still create and save surveys.</p>}
-        {!history.length && <p>No calls to show.</p>}
-        {history.map((call) => {
+        {!calls.length && <p>No calls to show.</p>}
+        {calls.map((call) => {
           const survey = surveys.find((s) => s.id === call.surveyId);
           return (
             <details key={call.id}>
