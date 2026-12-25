@@ -7,7 +7,7 @@
 <h1 align="center">Boli</h1>
 
 <p align="center">
-  <strong>Your voice. Your dialect.</strong><br>
+  <strong>Every voice counts.</strong><br>
   Run phone surveys in the language people speak at home.<br>
   No app or internet needed.
 </p>
@@ -38,7 +38,7 @@ A field team writes the questions. [Sarvam Voice Agents](https://docs.sarvam.ai/
 2. Choose a language and review the questions about water sources, collection time and availability.
 3. Save the survey and reopen it from **Your surveys**.
 
-**Live calls are off by default.** The homepage shows illustrative campaign data. The integration tests simulate Sarvam. A real call requires a [configured agent and an authorized operator](SETUP.md#connect-sarvam-voice-agents).
+**Live calls are off by default.** The integration tests simulate Sarvam. A real call requires a [configured agent and an authorized operator](SETUP.md#connect-sarvam-voice-agents).
 
 ## Built with
 

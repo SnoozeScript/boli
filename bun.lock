@@ -6,6 +6,9 @@
       "name": "boli",
       "dependencies": {
         "@fontsource-variable/dm-sans": "^6.0.0",
+        "@fontsource/noto-sans-bengali": "^6.0.0",
+        "@fontsource/noto-sans-devanagari": "^6.0.0",
+        "@fontsource/noto-sans-kannada": "^6.0.0",
         "better-auth": "1.7.3",
         "drizzle-orm": "0.45.4",
         "hono": "^5.0.5",
@@ -125,6 +128,12 @@
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.25.12", "", { "os": "win32", "cpu": "x64" }, "sha512-alJC0uCZpTFrSL0CCDjcgleBXPnCrEAhTBILpeAp7M/OFgoqtAetfBzX0xM00MUsVVPpVjlPuMbREqnZCXaTnA=="],
 
     "@fontsource-variable/dm-sans": ["@fontsource-variable/dm-sans@6.0.0", "", {}, "sha512-4sap7Cq1XKLu7z6Gf2C8+S6uuaUt8m9OJ2uC64agNtA6TVzDkqziPjj2I4A703RBj2Rj/7H7n45ToDKcV5EbFA=="],
+
+    "@fontsource/noto-sans-bengali": ["@fontsource/noto-sans-bengali@6.0.0", "", {}, "sha512-Q/liNqH6dT9MJTYPT6OZauK2Buh6YIMUuaMJhGC5L89keCGsaLzjTXHjybsXcrArq4qyL36I53CH/Or567Pt9Q=="],
+
+    "@fontsource/noto-sans-devanagari": ["@fontsource/noto-sans-devanagari@6.0.0", "", {}, "sha512-gDOWkfmsrB/ohAcqm3tH8VHktFpp6mm/ykY3E563Qs4ytUBWx6kZHqZPlyUUo0PVzsQgjW8HOJOjyMxBF3o2Bg=="],
+
+    "@fontsource/noto-sans-kannada": ["@fontsource/noto-sans-kannada@6.0.0", "", {}, "sha512-gBdc5OKf8gMxliyp33Wqtx/NnM4tHVROt/kvDDK1hNIwvflDR9JZbgIJsYaOTvWKnxda0YrFAyfIyiEWUW/dbA=="],
 
     "@noble/ciphers": ["@noble/ciphers@2.5.0", "", {}, "sha512-8GB6VZwFrAex77/Mu3UBHhoTKxod8lc0yXxoGyhhyp9uXDLBVE4LoIQCJyOcQInmU7s7GcT0jqa3Vm7aTu7Xww=="],
 

@@ -1,25 +1,66 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Footer, Home } from "../src/web/pages";
+import { example } from "../src/web/example";
+import { Footer, Header, Home } from "../src/web/pages";
 
-test("visitors see an illustrative campaign and a single route to create a survey", () => {
+test("the public navbar only links home and to signup", () => {
+  const html = renderToStaticMarkup(<Header home logout={() => {}} />);
+  expect(html.match(/<a /g)).toHaveLength(2);
+  expect(html).toContain('href="#home"');
+  expect(html).toContain('href="#signup"');
+  expect(html).toContain("Get started");
+});
+
+test("the hero has multilingual greetings and a single survey action", () => {
   const html = renderToStaticMarkup(<Home signedIn={false} />);
   expect(html).toContain("the language people speak at home");
-  expect(html).toContain("Illustrative data");
-  expect(html).toContain("Recent responses");
+  for (const greeting of ["नमस्कार", "नमस्ते", "ನಮಸ್ಕಾರ", "নমস্কার"]) {
+    expect(html).toContain(greeting);
+  }
+  expect(html.match(/<a /g)).toHaveLength(1);
+  expect(html).not.toContain("GitHub");
   expect(html).toContain('href="#signup"');
   expect(html).not.toMatch(/practice|#demo|#studio|\d+ languages/i);
 });
 
-test("signed-in users return to their workspace from the homepage", () => {
-  const html = renderToStaticMarkup(<Home signedIn />);
-  expect(html).toContain('href="#dashboard"');
-  expect(html).not.toContain("#signup");
+test("the sample call pairs the water survey with example answers and English meanings", () => {
+  const html = renderToStaticMarkup(<Home signedIn={false} />);
+  const hindi = example("Hindi");
+  expect(html).toContain(hindi.title);
+  for (const question of [...hindi.questions, ...example("English").questions]) {
+    expect(html).toContain(question);
+  }
+  expect(html).toContain("गाँव के हैंडपंप से।");
+  expect(html).toContain("From the village hand pump.");
+  expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
+  for (const language of ["Hindi", "Bengali", "Kannada", "Marathi"]) {
+    expect(html).toContain(language);
+  }
 });
 
-test("the shared footer links home, to Sarvam and to the public project", () => {
+test("signed-in users return to their workspace from the homepage", () => {
+  const html = renderToStaticMarkup(
+    <>
+      <Header home user="Sam" logout={() => {}} />
+      <Home signedIn />
+    </>,
+  );
+  expect(html.match(/href="#dashboard"/g)).toHaveLength(2);
+  expect(html).not.toContain("#signup");
+  expect(html).not.toContain("Sign out");
+});
+
+test("the workspace keeps its sign-out control", () => {
+  const html = renderToStaticMarkup(<Header home={false} user="Sam" logout={() => {}} />);
+  expect(html).toContain("Sign out");
+});
+
+test("the shared footer links home, credits Sarvam and includes project resources", () => {
   const html = renderToStaticMarkup(<Footer />);
   expect(html).toContain('href="#home"');
   expect(html).toContain('href="https://docs.sarvam.ai/voice-agents/overview"');
   expect(html).toContain('href="https://github.com/SnoozeScript/boli"');
+  expect(html).toContain('href="https://github.com/SnoozeScript/boli/blob/main/SETUP.md"');
+  expect(html).toContain('href="https://github.com/SnoozeScript/boli/blob/main/LICENSE"');
+  expect(html).toContain("Back to top");
 });

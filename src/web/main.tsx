@@ -1,4 +1,7 @@
 import "@fontsource-variable/dm-sans";
+import "@fontsource/noto-sans-bengali/bengali-600.css";
+import "@fontsource/noto-sans-devanagari/devanagari-600.css";
+import "@fontsource/noto-sans-kannada/kannada-600.css";
 import "./style.css";
 import "./home.css";
 import { Languages, Phone, Plus, Save, Trash2 } from "lucide-react";
@@ -71,9 +74,11 @@ function App() {
     const survey = await request<Survey>("surveys", draft);
     setSaved(survey.id);
   };
+  const home = !["#signin", "#signup", "#studio", "#dashboard"].includes(page);
   const header = (
     <Header
       user={name}
+      home={home}
       logout={() =>
         run(async () => {
           const res = await fetch("/api/auth/sign-out", {
@@ -88,7 +93,7 @@ function App() {
       }
     />
   );
-  if (!["#signin", "#signup", "#studio", "#dashboard"].includes(page))
+  if (home)
     return (
       <>
         {header}
