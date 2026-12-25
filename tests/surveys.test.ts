@@ -5,7 +5,11 @@ import { sarvam } from "../src/server/sarvam";
 import { surveys } from "../src/server/surveys";
 
 const key = "unit-test-only-operator-access-key";
-const draft = { title: "Bus service", language: "Hindi", questions: ["बस समय पर आई?"] };
+const draft = {
+  title: "Drinking water access",
+  language: "Hindi",
+  questions: ["क्या आज पानी मिला?"],
+};
 
 const example = {
   LIVE_CALLS: "true",

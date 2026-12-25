@@ -1,0 +1,17 @@
+import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Home } from "../src/web/pages";
+
+test("visitors see an illustrative campaign and a single route to create a survey", () => {
+  const html = renderToStaticMarkup(<Home signedIn={false} />);
+  expect(html).toContain("Illustrative data");
+  expect(html).toContain("Recent responses");
+  expect(html).toContain('href="#signup"');
+  expect(html).not.toMatch(/practice|#demo|#studio|\d+ languages/i);
+});
+
+test("signed-in users return to their workspace from the homepage", () => {
+  const html = renderToStaticMarkup(<Home signedIn />);
+  expect(html).toContain('href="#dashboard"');
+  expect(html).not.toContain("#signup");
+});

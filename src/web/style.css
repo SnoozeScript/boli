@@ -214,24 +214,10 @@ textarea {
   padding: 29px;
   text-align: center;
 }
-.preview .row {
-  font-size: 14px;
-  font-weight: 600;
-  color: #d8f1de;
-}
-i {
-  width: 8px;
-  height: 8px;
-  background: #a9edaf;
-  border-radius: 50%;
-}
-.wave {
-  width: 100%;
-  margin: 34px 0 23px;
-  fill: #baecb4;
-}
-.wave rect:nth-child(3n) {
-  fill: #ffad68;
+.preview span {
+  justify-content: center;
+  color: #cbe4d9;
+  margin-bottom: 18px;
 }
 .preview h2 {
   font-size: 26px;
@@ -240,23 +226,6 @@ i {
 .preview small {
   color: #cbe4d9;
   font-size: 15px;
-}
-.preview .accent {
-  color: #123b2f;
-  background: #c6f2b5;
-  padding: 14px;
-  border: none;
-  width: 100%;
-  margin-top: 32px;
-  font-size: 16px;
-}
-.preview form {
-  margin-top: 25px;
-  display: grid;
-  gap: 18px;
-}
-.preview form button {
-  margin: 0;
 }
 strong {
   display: block;
@@ -267,9 +236,6 @@ button:hover:not(:disabled) {
   background: #e6efe6;
   color: #15442e;
 }
-.preview h2:has(svg) {
-  margin-top: 24px;
-}
 .note {
   padding: 18px 12px;
   font-size: 14px;
@@ -278,7 +244,7 @@ footer {
   margin: 42px 0 28px;
   font-size: 13px;
 }
-footer span {
+footer > :last-child {
   margin-left: auto;
   text-align: right;
 }
@@ -329,13 +295,10 @@ details {
     height: 23px;
     width: 23px;
   }
-  .wave {
-    max-width: 290px;
-  }
   footer {
     gap: 5px;
   }
-  footer span {
+  .home footer span {
     max-width: 63%;
   }
 }
@@ -368,34 +331,6 @@ a {
   width: 18px;
   height: 18px;
 }
-.intro {
-  text-align: center;
-  padding: 60px 0 45px;
-}
-.intro h1 {
-  font-size: clamp(44px, 6.2vw, 83px);
-  letter-spacing: -0.07em;
-  line-height: 1.01;
-}
-em {
-  font-family: Georgia, serif;
-  font-weight: 400;
-  color: #bc481d;
-}
-.intro p {
-  max-width: 570px;
-  margin: 24px auto;
-  font-size: clamp(16px, 1.8vw, 19px);
-}
-.intro .cta {
-  padding: 16px 24px;
-}
-.hero {
-  width: 100%;
-  height: auto;
-  border-radius: 24px;
-  display: block;
-}
 .steps,
 .stats {
   display: grid;
@@ -403,7 +338,9 @@ em {
   gap: 24px;
 }
 .steps {
-  padding: 50px 0;
+  border-top: 1px solid var(--line);
+  gap: clamp(25px, 5vw, 70px);
+  padding: 48px 0;
   border-bottom: 1px solid var(--line);
 }
 .steps svg {
@@ -497,15 +434,9 @@ em {
     font-size: 14px;
     padding: 10px;
   }
-  .intro {
-    padding: 44px 0 34px;
-  }
   .steps {
     grid-template-columns: 1fr;
     padding: 30px 0;
-  }
-  .hero {
-    border-radius: 12px;
   }
   .stats {
     gap: 6px;

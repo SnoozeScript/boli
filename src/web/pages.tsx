@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import type { Survey, Workspace } from "../shared";
-import illustration from "./boli.webp";
+import { CampaignPreview } from "./CampaignPreview";
 import mark from "./mark.webp";
 
 export function Header({ user, logout }: { user?: string; logout: () => void }) {
@@ -48,52 +48,45 @@ export function Header({ user, logout }: { user?: string; logout: () => void }) 
   );
 }
 
-export function Home() {
+export function Home({ signedIn }: { signedIn: boolean }) {
   return (
     <main className="home">
-      <div className="intro">
-        <h1>
-          Surveys that <em>speak</em>
-          <br />
-          your language.
-        </h1>
-        <p>
-          Reach people on an ordinary phone call. Boli asks questions in their language and turns
-          spoken answers into survey results.
-        </p>
-        <a className="cta" href="#demo">
-          <AudioLines />
-          Try a practice survey
-        </a>
-      </div>
-      <img
-        className="hero"
-        src={illustration}
-        width="1984"
-        height="793"
-        alt="A woman answers a phone survey. Her words flow through speech bubbles in Indian scripts into a checklist."
-      />
+      <section className="hero">
+        <div className="intro">
+          <h1>
+            Your voice.
+            <br />
+            <em>Your dialect.</em>
+          </h1>
+          <p>
+            Boli helps NGOs run phone surveys in remote communities. People can answer in their own
+            words, on any phone, without an app or mobile data.
+          </p>
+          <a className="cta" href={signedIn ? "#dashboard" : "#signup"}>
+            {signedIn ? "Open dashboard" : "Create a survey"} <ArrowRight />
+          </a>
+        </div>
+        <CampaignPreview />
+      </section>
       <section className="steps">
         <article>
           <ClipboardList />
-          <h2>Write your questions</h2>
-          <p>Start with the city bus survey or create your own in a few minutes.</p>
+          <h2>Plan your survey</h2>
+          <p>
+            Choose a local language and write the questions your field team would ask in person.
+          </p>
         </article>
         <article>
           <PhoneCall />
-          <h2>Ask by phone</h2>
+          <h2>Reach people by phone</h2>
           <p>
-            With calling enabled, a Sarvam voice agent interviews each consenting participant. They
-            need no app or internet.
+            With their consent, a voice agent calls each participant and listens to their answers.
           </p>
         </article>
         <article>
           <Languages />
-          <h2>See each answer</h2>
-          <p>
-            Review responses alongside the original questions. Practice runs stay separate from
-            phone calls.
-          </p>
+          <h2>Review responses</h2>
+          <p>Read each answer beside its question and decide where a follow-up visit would help.</p>
         </article>
       </section>
       <footer>
@@ -223,10 +216,13 @@ export function Dashboard({
         </div>
         {surveys.length === 0 && (
           <div className="empty">
-            <h2>Try a survey in 12 languages</h2>
-            <p>Open the city bus example, change the questions and run a practice interview.</p>
+            <h2>Drinking water access</h2>
+            <p>
+              Start with questions about water sources, collection time and availability in the past
+              week.
+            </p>
             <button type="button" onClick={() => open(undefined)}>
-              Use example <ArrowRight />
+              Use template <ArrowRight />
             </button>
           </div>
         )}
@@ -243,17 +239,19 @@ export function Dashboard({
       <section className="sheet history">
         <div className="row">
           <h2>Recent calls</h2>
-          <select
-            aria-label="Filter calls"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          >
-            <option value="">All calls</option>
-            <option value="practice">Practice</option>
-            <option value="phone">Phone</option>
-          </select>
+          {calls.some((call) => call.mode === "practice") && (
+            <select
+              aria-label="Filter calls"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            >
+              <option value="">All calls</option>
+              <option value="practice">Practice</option>
+              <option value="phone">Phone</option>
+            </select>
+          )}
         </div>
-        {!workspace.live && <p>Phone calls are off. You can practice with any saved survey.</p>}
+        {!workspace.live && <p>Phone calls are off. You can still create and save surveys.</p>}
         {!history.length && <p>No calls to show.</p>}
         {history.map((call) => {
           const survey = surveys.find((s) => s.id === call.surveyId);

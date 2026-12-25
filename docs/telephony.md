@@ -1,6 +1,6 @@
 # Connect Sarvam Voice Agents
 
-Browser practice runs independently. Configure live calling only when a test recipient has agreed to participate.
+Configure live calling only when a test recipient has agreed to participate.
 
 1. In [Voice Agents](https://docs.sarvam.ai/voice-agents/overview), create and publish a multilingual agent. [Connect a phone number](https://docs.sarvam.ai/voice-agents/deploy/telephony) with outbound access.
 2. Define string inputs `survey_title` and `survey_questions`. The second contains an ordered JSON array. Set up string variables `answer_1` through `answer_10` for the final values. Configure the agent to update them during the conversation. Verify variable updates in a simulated run before calling.

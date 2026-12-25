@@ -1,20 +1,20 @@
 # <img src="docs/boli-logo.png" width="64" alt="" align="center"> Boli · बोली · বলি · બોલી
 
-**Multilingual surveys over ordinary phone calls.** A rider can describe a late bus in their own language. The survey team gets an answer tied to the exact question it asked.
+**Your voice. Your dialect.** Boli helps NGOs and field teams collect feedback from remote communities by phone. People can answer in their own words without installing an app or using mobile data.
 
-[Try the practice survey](https://boli.snoozescript.dev/#demo) · [Create a workspace](https://boli.snoozescript.dev/#signup) · [Build status](https://github.com/SnoozeScript/boli/actions/workflows/ci.yml)
+[Visit Boli](https://boli.snoozescript.dev/) · [Create a workspace](https://boli.snoozescript.dev/#signup) · [Build status](https://github.com/SnoozeScript/boli/actions/workflows/ci.yml)
 
 ![A caller speaks in her language. Speech bubbles and a waveform lead to a completed survey.](docs/boli.png)
 
 Built for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon#tracks) · **Open Initiative**
 
-## Try it in a minute
+## Create a field survey
 
-1. Open the [public demo](https://boli.snoozescript.dev/#demo) and choose Hindi, Tamil or another language. The city bus example switches to the selected language.
-2. Start practice. Listen with an available device voice or read each prompt. Type three answers, then review the question and answer pairs.
-3. To keep results, sign up first. In the dashboard, choose **Use example** or **New survey**. Run a practice interview, then open **Recent calls** to review the saved response.
+1. [Create an account](https://boli.snoozescript.dev/#signup) and open your dashboard.
+2. Select **Use template** for a survey about household drinking water access, or **New survey** to write your own questions.
+3. Choose the call language, review the wording with a local speaker and save the questionnaire.
 
-The sample includes English, Hindi, Tamil, Telugu, Bengali, Marathi, Gujarati, Kannada, Malayalam, Punjabi, Odia and Assamese. Write custom questions in the intended language. Device voice availability varies. Guest answers stay in the page.
+The water access template covers water sources, collection time and the number of days a household had enough water in the past week. It includes English, Hindi, Tamil, Telugu, Bengali, Marathi, Gujarati, Kannada, Malayalam, Punjabi, Odia and Assamese. Write custom questions in the intended language.
 
 ## From a phone call to a response
 
@@ -25,9 +25,9 @@ Boli is for people who can answer a call more easily than they can open a link a
 | Prepare | Saves up to ten questions in the signed-in owner's workspace. |
 | Call | Sends the questionnaire and starting language to [Sarvam Voice Agents](https://docs.sarvam.ai/api-reference/instant-outbound/create) using the operator's connected number. |
 | Collect | Matches the [call result](https://docs.sarvam.ai/api-reference/instant-outbound/webhook-payload) to the original attempt and stores the outcome and ordered answers. |
-| Review | Shows the latest 100 attempts and lets the owner filter phone calls and practice runs. |
+| Review | Shows the latest 100 attempts with the responses for each question. |
 
-**Demo status** · Browser practice works without a Sarvam key. Telephony is disabled by default. The integration tests simulate the provider. A real call still needs a configured Sarvam agent and phone connection. [Set up the agent](docs/telephony.md).
+**Status** · The homepage campaign preview uses illustrative figures. Each dashboard shows the signed-in user's own data. Telephony is disabled by default. The integration tests simulate the provider. A real call still needs a configured Sarvam agent and phone connection. [Set up the agent](docs/telephony.md).
 
 ## Stack
 
