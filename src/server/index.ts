@@ -1,4 +1,5 @@
 import { createApp } from "./app";
+import { assistant } from "./assistant";
 import { authentication } from "./auth";
 import { database, migrate } from "./db";
 import { sarvam } from "./sarvam";
@@ -9,7 +10,17 @@ await migrate(db);
 const app = createApp(db);
 const origin = process.env.PUBLIC_URL || "http://localhost:5173";
 const auth = authentication(db, origin, process.env.BETTER_AUTH_SECRET ?? "");
-app.route("/api", surveys(db, auth, origin, sarvam(process.env), process.env.BOLI_OPERATOR_ID));
+app.route(
+  "/api",
+  surveys(
+    db,
+    auth,
+    origin,
+    sarvam(process.env),
+    process.env.BOLI_OPERATOR_ID,
+    assistant(process.env),
+  ),
+);
 const server = Bun.serve({
   hostname: process.env.HOST || "127.0.0.1",
   port: Number(process.env.PORT || 3309),

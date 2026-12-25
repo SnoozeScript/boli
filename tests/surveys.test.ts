@@ -85,6 +85,23 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       expect((await api.request("/workspace/data")).status).toBe(401);
       expect((await api.request(base, { method: "POST" })).status).toBe(401);
       expect((await post(base, { ...draft, questions: [] })).status).toBe(400);
+      expect((await post("/workspace/assist", { prompt: "Test" })).status).toBe(403);
+      const fields = [
+        { id: "first", text: "First?", kind: "yesno" },
+        {
+          id: "second",
+          text: "Second?",
+          kind: "text",
+          rules: [{ source: "first", op: "equals", value: "Yes" }],
+        },
+      ];
+      expect((await post(base, { ...draft, fields: fields.toReversed() })).status).toBe(400);
+      const structured = await post(base, { ...draft, fields });
+      expect(structured.status).toBe(201);
+      const refreshed = await api.request("/workspace/data", { headers: auth });
+      expect(await refreshed.json()).toMatchObject({
+        surveys: [{ questions: ["First?", "Second?"], fields }],
+      });
       const response = await post(base, draft);
       expect(response.status).toBe(201);
       const survey = (await response.json()) as { id: string; questions: string[] };

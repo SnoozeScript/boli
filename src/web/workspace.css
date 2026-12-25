@@ -271,9 +271,6 @@ fieldset [role="status"] {
 .no-calls svg {
   width: 19px;
 }
-.actions {
-  flex-wrap: wrap;
-}
 @media (max-width: 800px) {
   .settings {
     grid-template-columns: 1fr;
@@ -349,8 +346,7 @@ fieldset [role="status"] {
   }
 }
 @media (max-width: 480px) {
-  .dashboard .cta,
-  .actions .cta {
+  .dashboard .cta {
     font-size: 14px;
     gap: 6px;
     padding: 12px 14px;
@@ -358,8 +354,5 @@ fieldset [role="status"] {
   .stats div {
     padding: 12px 9px;
     font-size: 13px;
-  }
-  .actions {
-    gap: 6px;
   }
 }

@@ -1,5 +1,16 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  index,
+  jsonb,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+import type { Field } from "../builder";
 import { languages } from "../shared";
 
 export const language = pgEnum("survey_language", languages);
@@ -78,6 +89,7 @@ export const surveysTable = pgTable(
     ownerId: text("owner_id").references(() => user.id),
     title: text("title").notNull(),
     language: language("language").notNull(),
+    fields: jsonb("fields").$type<Field[]>(),
     questions: text("questions").array().notNull(),
     createdAt: created(),
   },

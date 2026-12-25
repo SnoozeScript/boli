@@ -36,7 +36,9 @@ A field team writes the questions. [Sarvam Voice Agents](https://docs.sarvam.ai/
 
 1. [Create an account](https://boli.snoozescript.dev/#signup) and choose **Use template** in the empty dashboard.
 2. Choose a language and review the questions about water sources, collection time and availability.
-3. Save the survey and reopen it from **Your surveys**.
+3. Select **Try the agent** to rehearse the conversation without placing a call. Save the survey and reopen it from **Your surveys**.
+
+The [survey builder](SETUP.md#survey-builder) supports 11 answer types, question ordering and conditional follow-ups. [AI drafting](SETUP.md#ai-drafting) can propose a survey for review using a compatible browser or a configured server account.
 
 **Live calls are off by default.** The integration tests simulate Sarvam. A real call requires a [configured agent and an authorized operator](SETUP.md#connect-sarvam-voice-agents).
 

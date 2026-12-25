@@ -168,7 +168,6 @@ small {
 p {
   margin-top: 8px;
 }
-.heading button,
 .phone button {
   background: var(--green);
   color: white;
@@ -237,23 +236,6 @@ textarea {
   outline: 2px solid var(--green);
   outline-offset: 2px;
 }
-.question {
-  display: grid;
-  grid-template-columns: 30px 1fr 30px;
-  align-items: center;
-  gap: 10px;
-  margin-top: 16px;
-}
-.question b {
-  font-size: 14px;
-  color: var(--green);
-  background: #eaf2ea;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-}
 .plain,
 .icon {
   background: transparent;
@@ -262,12 +244,6 @@ textarea {
 }
 .icon {
   color: var(--muted);
-}
-.actions {
-  margin-top: 20px;
-}
-.actions .plain:first-child {
-  color: #12734f;
 }
 .preview {
   background: #103f32;
@@ -333,14 +309,6 @@ details {
   .fields {
     grid-template-columns: 1fr;
     gap: 14px;
-  }
-  .question {
-    gap: 6px;
-    grid-template-columns: 25px 1fr 22px;
-  }
-  .question b {
-    height: 23px;
-    width: 23px;
   }
 }
 a {

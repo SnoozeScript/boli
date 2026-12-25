@@ -2,23 +2,35 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, isNull, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { proposalRequest } from "../assistant";
+import { formSchema, toDraft } from "../builder";
 import { languages } from "../shared";
+import type { assistant } from "./assistant";
 import type { Auth } from "./auth";
 import type { Database } from "./db";
-import { type Dial, phone, resultSchema } from "./sarvam";
+import { collectAnswers, type Dial, phone, resultSchema } from "./sarvam";
 import { calls, surveysTable as table } from "./schema";
 
-const draft = z.object({
+const legacy = z.object({
+  fields: z.null().optional(),
   title: z.string().trim().min(1).max(100),
   language: z.enum(languages),
   questions: z.array(z.string().trim().min(1).max(400)).min(1).max(10),
 });
+const draft = z.union([legacy, formSchema.transform(toDraft)]);
 const start = z.object({ mode: z.literal("phone"), id: z.uuid(), phone, consent: z.literal(true) });
 function digest(text: string) {
   return createHash("sha256").update(text).digest();
 }
 
-export function surveys(db: Database, auth: Auth, origin: string, dial?: Dial, operator?: string) {
+export function surveys(
+  db: Database,
+  auth: Auth,
+  origin: string,
+  dial?: Dial,
+  operator?: string,
+  ai?: ReturnType<typeof assistant>,
+) {
   const api = new Hono<{ Variables: { userId: string } }>();
   api.on(["POST", "GET"], "/auth/*", (c) => auth.handler(c.req.raw));
   api.use("/workspace/*", async (c, next) => {
@@ -46,7 +58,31 @@ export function surveys(db: Database, auth: Auth, origin: string, dial?: Dial, o
       .where(owner)
       .orderBy(desc(calls.createdAt))
       .limit(100);
-    return c.json({ surveys, calls: history, live: !!dial && operator === c.get("userId") });
+    return c.json({
+      surveys,
+      calls: history,
+      assistant: ai?.enabled(c.get("userId")),
+      live: !!dial && operator === c.get("userId"),
+    });
+  });
+  api.post("/workspace/assist", async (c) => {
+    const id = c.get("userId");
+    if (!ai?.enabled(id))
+      return c.json({ error: "AI drafting is disabled for this account." }, 403);
+    const input = proposalRequest.safeParse(await c.req.json().catch(() => null));
+    if (!input.success) return c.json({ error: "Check the request and current questions." }, 400);
+    try {
+      const form = await ai.propose(id, input.data);
+      if (!form) return c.json({ error: "Wait ten seconds before trying again." }, 429);
+      return c.json(form);
+    } catch {
+      return c.json(
+        {
+          error: "The assistant could not produce a valid draft. Try again with a shorter request.",
+        },
+        502,
+      );
+    }
   });
   api.post("/workspace/surveys", async (c) => {
     const input = draft.safeParse(await c.req.json().catch(() => null));
@@ -105,16 +141,13 @@ export function surveys(db: Database, auth: Auth, origin: string, dial?: Dial, o
       or(isNull(calls.attemptId), eq(calls.attemptId, attempt_id)),
     );
     const [call] = await db
-      .select({ finishedAt: calls.finishedAt, questions: table.questions })
+      .select({ finishedAt: calls.finishedAt, questions: table.questions, fields: table.fields })
       .from(calls)
       .innerJoin(table, eq(calls.surveyId, table.id))
       .where(matches);
     if (!call) return c.json({ error: "Unknown attempt" }, 403);
     if (!call.finishedAt) {
-      const answers = call.questions.map((_: string, i: number) => {
-        const answer = final_agent_variables?.[`answer_${i + 1}`];
-        return typeof answer === "string" ? answer.slice(0, 2000) : null;
-      });
+      const answers = collectAnswers(call, final_agent_variables);
       await db
         .update(calls)
         .set({

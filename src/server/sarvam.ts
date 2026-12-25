@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { type Answer, type Field, visible } from "../builder";
 import type { Survey } from "../shared";
 
 export const phone = z.string().regex(/^\+[1-9]\d{7,14}$/);
@@ -19,6 +20,62 @@ export const resultSchema = z.object({
   webhook_config: z.object({ metadata: z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) }) }),
   final_agent_variables: z.record(z.string(), z.unknown()).nullish(),
 });
+
+export function agentQuestions(survey: Survey) {
+  const fields = survey.fields;
+  if (!fields || fields.every((f) => f.kind === "text" && !f.required && !f.rules.length))
+    return survey.questions;
+  return fields.map((f, i) => ({
+    slot: `answer_${i + 1}`,
+    question: f.text,
+    type: f.kind,
+    required: f.required,
+    options: f.options.length ? f.options : undefined,
+    min: f.min,
+    max: f.max,
+    askIf: f.rules.length
+      ? {
+          match: f.match,
+          rules: f.rules.map((r) => ({
+            slot: `answer_${fields.findIndex((other) => other.id === r.source) + 1}`,
+            op: r.op,
+            value: r.value,
+          })),
+        }
+      : undefined,
+  }));
+}
+
+function selectedAnswers(text: string) {
+  try {
+    return z.array(z.string()).parse(JSON.parse(text));
+  } catch {
+    return [text];
+  }
+}
+
+// Resolve conditions in question order. A hidden answer cannot unlock a later question.
+export function collectAnswers(
+  survey: { questions: string[]; fields: Field[] | null },
+  variables: Record<string, unknown> | null | undefined,
+) {
+  const answers = new Map<string, Answer>();
+  const fields = survey.fields;
+  return survey.questions.map((_, i) => {
+    const f = fields?.[i];
+    if (fields && f && !visible(f, answers, fields)) return null;
+    const raw = variables?.[`answer_${i + 1}`];
+    if (typeof raw !== "string" || !raw.trim()) return null;
+    const text = raw.slice(0, 2000);
+    if (f?.kind === "multiple") {
+      const selected = selectedAnswers(text);
+      answers.set(f.id, selected);
+      return selected.join(", ") || null;
+    }
+    if (f) answers.set(f.id, text);
+    return text;
+  });
+}
 
 export type Dial = (survey: Survey, recipient: string, token: string) => Promise<string>;
 export function sarvam(env: NodeJS.ProcessEnv, request: typeof fetch = fetch): Dial | undefined {
@@ -45,7 +102,7 @@ export function sarvam(env: NodeJS.ProcessEnv, request: typeof fetch = fetch): D
             app_overrides: { initial_language_name: survey.language },
             agent_variables: {
               survey_title: survey.title,
-              survey_questions: JSON.stringify(survey.questions),
+              survey_questions: JSON.stringify(agentQuestions(survey)),
             },
           },
           user_config: { user_phone_number: recipient },

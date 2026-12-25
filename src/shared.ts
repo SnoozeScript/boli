@@ -1,3 +1,4 @@
+import type { Field } from "./builder";
 export const languages = [
   "English",
   "Hindi",
@@ -12,7 +13,12 @@ export const languages = [
   "Odia",
   "Assamese",
 ] as const;
-export type Draft = { title: string; language: (typeof languages)[number]; questions: string[] };
+export type Draft = {
+  title: string;
+  language: (typeof languages)[number];
+  questions: string[];
+  fields?: Field[] | null;
+};
 export type Survey = Draft & { id: string };
 export type Call = {
   id: string;
@@ -22,4 +28,4 @@ export type Call = {
   answers: (string | null)[] | null;
   createdAt: string;
 };
-export type Workspace = { surveys: Survey[]; calls: Call[]; live: boolean };
+export type Workspace = { surveys: Survey[]; calls: Call[]; live: boolean; assistant?: boolean };
