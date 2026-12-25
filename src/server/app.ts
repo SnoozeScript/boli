@@ -1,7 +1,14 @@
-import type { SQL } from "bun";
 import { Hono } from "hono";
+import type { Database } from "./db";
+import { surveysTable } from "./schema";
 
-export function createApp(db: SQL) {
+const revision = (
+  await Bun.file("REVISION")
+    .text()
+    .catch(() => "local")
+).trim();
+
+export function createApp(db: Database) {
   const app = new Hono();
   app.use("*", async (c, next) => {
     await next();
@@ -19,8 +26,8 @@ export function createApp(db: SQL) {
   });
   app.get("/api/health", async (c) => {
     try {
-      await db`SELECT 1 FROM migrations LIMIT 1`;
-      return c.json({ status: "ready" });
+      await db.select({ id: surveysTable.id }).from(surveysTable).limit(1);
+      return c.json({ status: "ready", revision });
     } catch {
       return c.json({ status: "unavailable" }, 503);
     }
@@ -28,7 +35,7 @@ export function createApp(db: SQL) {
   app.get("/", () => new Response(Bun.file("dist/index.html")));
   app.get("/assets/:name", (c) => {
     const name = c.req.param("name");
-    if (!/^[\w.-]+\.(css|js|woff2|svg)$/.test(name)) return c.notFound();
+    if (!/^[\w.-]+\.(css|js|woff2|svg|webp)$/.test(name)) return c.notFound();
     return new Response(Bun.file(`dist/assets/${name}`));
   });
   return app;

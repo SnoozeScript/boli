@@ -1,0 +1,103 @@
+import { sql } from "drizzle-orm";
+import { boolean, check, index, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { languages } from "../shared";
+
+export const language = pgEnum("survey_language", languages);
+export const mode = pgEnum("call_mode", ["practice", "phone"]);
+export const status = pgEnum("call_status", [
+  "pending",
+  "submitted",
+  "unknown",
+  "connected",
+  "no_answer",
+  "busy",
+  "failed",
+]);
+const created = () => timestamp("created_at", { withTimezone: true }).defaultNow().notNull();
+const updated = () => timestamp("updated_at", { withTimezone: true }).defaultNow().notNull();
+const expires = () => timestamp("expires_at", { withTimezone: true }).notNull();
+export const user = pgTable("users", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  createdAt: created(),
+  updatedAt: updated(),
+});
+const userId = () =>
+  text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" });
+export const session = pgTable(
+  "sessions",
+  {
+    id: text("id").primaryKey(),
+    userId: userId(),
+    token: text("token").unique().notNull(),
+    expiresAt: expires(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [index("session_user").on(t.userId)],
+);
+export const account = pgTable(
+  "accounts",
+  {
+    id: text("id").primaryKey(),
+    userId: userId(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at"),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at"),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [index("account_user").on(t.userId)],
+);
+export const verification = pgTable("verifications", {
+  id: text("id").primaryKey(),
+  identifier: text("identifier").notNull(),
+  value: text("value").notNull(),
+  expiresAt: expires(),
+  createdAt: created(),
+  updatedAt: updated(),
+});
+
+export const surveysTable = pgTable(
+  "surveys",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: text("owner_id").references(() => user.id),
+    title: text("title").notNull(),
+    language: language("language").notNull(),
+    questions: text("questions").array().notNull(),
+    createdAt: created(),
+  },
+  (table) => [check("question_count", sql`cardinality(${table.questions}) between 1 and 10`)],
+);
+
+export const calls = pgTable(
+  "calls",
+  {
+    id: uuid("id").primaryKey(),
+    surveyId: uuid("survey_id")
+      .notNull()
+      .references(() => surveysTable.id),
+    mode: mode("mode").notNull(),
+    status: status("status").notNull(),
+    attemptId: text("attempt_id").unique(),
+    callbackHash: text("callback_hash").unique(),
+    answers: text("answers").array().$type<(string | null)[]>(),
+    createdAt: created(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (table) => [index("calls_by_survey").on(table.surveyId, table.createdAt.desc())],
+);

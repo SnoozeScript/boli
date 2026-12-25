@@ -16,6 +16,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      revision: ${{ steps.revision.outputs.value }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,12 +27,16 @@ jobs:
           bun-version: "1.5.0"
       - run: bun install --frozen-lockfile
       - run: bash deploy/verify.sh
+      - id: revision
+        run: echo "value=$(bun deploy/revision.ts)" >> "$GITHUB_OUTPUT"
 
   promote:
     needs: verify
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    environment: production
+    environment:
+      name: production
+      url: https://boli.snoozescript.dev
     permissions:
       contents: write
     steps:
@@ -41,3 +47,17 @@ jobs:
         run: |
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
           git push origin "$GITHUB_SHA:refs/heads/production"
+      - name: Verify the new release over HTTPS
+        env:
+          REVISION: ${{ needs.verify.outputs.revision }}
+        run: |
+          test -n "$REVISION"
+          for attempt in {1..60}; do
+            if curl -fsS --max-time 6 "https://boli.snoozescript.dev/api/health?check=$GITHUB_RUN_ID-$attempt" |
+              jq -e --arg revision "$REVISION" '.status == "ready" and .revision == $revision'; then
+              exit 0
+            fi
+            sleep 8
+          done
+          echo "Expected revision $REVISION did not become healthy. Check Dokploy." >&2
+          exit 1

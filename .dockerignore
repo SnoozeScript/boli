@@ -6,3 +6,5 @@
 !index.html
 !src/
 !db/
+!deploy/revision.ts
+!Dockerfile

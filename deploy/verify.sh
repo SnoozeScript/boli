@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-export POSTGRES_PASSWORD=ci-only BOLI_ADMIN_TOKEN=isolated-test-token-for-boli-only
+export POSTGRES_PASSWORD=ci-only BETTER_AUTH_SECRET=isolated-test-token-for-boli-only-123456789 PUBLIC_URL=http://localhost:3308
 export LIVE_CALLS=false DB_PORT=55438 WEB_PORT=3308
 export TEST_DATABASE_URL="postgres://boli:$POSTGRES_PASSWORD@127.0.0.1:$DB_PORT/boli"
 stack=(docker compose --project-name "boli-check-$$" -f compose.yml -f compose.local.yml)
@@ -18,3 +18,5 @@ page=$(curl -fsS "$base/")
 asset=$(echo "$page" | grep -Eo '/assets/[^"]+\.js')
 curl -fsS "$base$asset" -o /dev/null
 test "$(curl -s -o /dev/null -w '%{http_code}' "$base/.env")" = 404
+test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/workspace/data")" = 401
+curl -fsS "$base/api/health" | grep -q "$(bun deploy/revision.ts)"

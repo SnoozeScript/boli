@@ -10,5 +10,5 @@
     "jsx": "react-jsx",
     "types": ["bun", "vite/client"]
   },
-  "include": ["src", "tests", "vite.config.ts"]
+  "include": ["src", "tests", "vite.config.ts", "drizzle.config.ts", "deploy/revision.ts"]
 }

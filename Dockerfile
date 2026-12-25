@@ -7,6 +7,10 @@ FROM deps AS build
 RUN bun install --frozen-lockfile
 COPY tsconfig.json vite.config.ts index.html ./
 COPY src ./src
+COPY db ./db
+COPY Dockerfile ./Dockerfile
+COPY deploy/revision.ts ./deploy/revision.ts
+RUN bun deploy/revision.ts > REVISION
 RUN bun --bun run build
 
 FROM oven/bun:1.5.0-slim
@@ -14,7 +18,9 @@ WORKDIR /app
 ENV HOST=0.0.0.0 PORT=3000 NODE_ENV=production
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+COPY --from=build /app/REVISION ./REVISION
 COPY src/server ./src/server
+COPY src/shared.ts ./src/shared.ts
 COPY db ./db
 USER bun
 EXPOSE 3000
