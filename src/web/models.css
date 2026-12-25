@@ -1,0 +1,213 @@
+.shell .workspace.models {
+  max-width: 870px;
+  padding-top: clamp(20px, 4vw, 52px);
+}
+.models p {
+  font-size: 13px;
+  margin: 5px 0 0;
+  text-wrap: pretty;
+}
+.models label {
+  font-size: 13px;
+  font-weight: 560;
+}
+.model-copy input {
+  margin: 0;
+  accent-color: var(--green);
+}
+.models input:not([type="checkbox"]),
+.models select {
+  border-radius: 6px;
+  border: 1px solid #d9dce1;
+  padding: 8px 9px;
+  background: white;
+  color: inherit;
+  margin-top: 6px;
+  font-size: 13px;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.models input:not([type="checkbox"]):read-only {
+  color: var(--muted);
+  background: var(--paper);
+}
+.models [role="alert"],
+.models [role="status"] {
+  margin: 10px 0;
+  padding: 9px 11px;
+  border-radius: 6px;
+}
+.models [role="status"] {
+  background: var(--tint);
+  color: var(--green);
+}
+.model-default {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(235px, 38%);
+  align-items: center;
+  gap: 28px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 20px;
+}
+.model-default + .model-default {
+  padding-top: 20px;
+}
+.models .model-copy {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 9px;
+  cursor: pointer;
+  font-weight: 500;
+}
+.model-list {
+  padding-top: 22px;
+}
+.model-rows {
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.models .model-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  border: none;
+  border-radius: 0;
+  font-size: 14px;
+  padding: 15px 16px;
+  white-space: normal;
+  text-align: left;
+}
+.model-row > :is(div, span) {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.models .model-row + .model-row {
+  border-top: 1px solid var(--line);
+}
+.models .model-row > svg:first-child {
+  width: 33px;
+  height: 33px;
+  flex: none;
+  padding: 7px;
+  border-radius: 7px;
+  background: var(--tint);
+  color: var(--green);
+  stroke-width: 1.75;
+}
+.models .model-row :is(p, small) {
+  margin-top: 3px;
+  display: block;
+  font-size: 12px;
+  font-weight: 450;
+}
+.models .model-row .model-badge {
+  display: inline-block;
+  color: var(--green);
+  padding: 1px 7px;
+  font-size: 11px;
+  font-weight: 570;
+  border-radius: 5px;
+  margin: 0 0 0 9px;
+  background: var(--tint);
+}
+.models .builder-dialog {
+  width: min(94%, 460px);
+  max-height: 92dvh;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: inherit;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  box-shadow: 0 18px 68px #17222626;
+}
+.models .builder-dialog::backdrop {
+  background: #15192459;
+  backdrop-filter: blur(3px);
+}
+body:has(.models dialog[open]) {
+  overflow: hidden;
+}
+.models .model-form {
+  margin: 15px 0 0;
+}
+.model-form fieldset {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.models .model-form small {
+  display: block;
+  font-size: 12px;
+  margin-top: 4px;
+}
+.models .model-form :is([role="alert"], [role="status"]) {
+  margin: 0;
+}
+.model-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.model-choice :is(input, select) {
+  grid-column: 1 / -1;
+}
+.model-choice .plain {
+  font-size: 12px;
+  color: var(--green);
+  min-height: 22px;
+  padding: 2px 4px;
+}
+.model-actions {
+  margin-top: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.model-form .model-actions {
+  margin-top: 0;
+}
+.model-form .model-actions button:first-child {
+  margin-right: auto;
+}
+.models .model-remove {
+  color: white;
+  background: #a12924;
+  border-color: transparent;
+}
+.models .model-remove:hover:not(:disabled) {
+  color: white;
+  background: #87251e;
+}
+@media (max-width: 650px) {
+  .model-default {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+    padding-bottom: 18px;
+  }
+  .models .model-row {
+    padding: 12px;
+    gap: 6px;
+  }
+}
+@media (max-width: 430px) {
+  .models .builder-dialog {
+    padding: 14px;
+  }
+  .model-form .model-actions button:first-child {
+    width: 100%;
+  }
+  .models .model-row > svg:first-child {
+    display: none;
+  }
+}

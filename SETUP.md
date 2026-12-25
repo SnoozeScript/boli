@@ -51,9 +51,23 @@ To keep a rehearsal, save the survey first. Run the agent demo to completion, ch
 
 **Draft with AI** accepts a description or an edit request. Choose the survey language first. Try “Ask about water access. If collecting water takes over 30 minutes, ask what causes the delay.” Review the proposed questions and conditions, then apply or discard the proposal. **Undo** reverses an applied proposal in one step. Save separately to persist the draft.
 
-Without a server provider, Boli checks for the [browser Prompt API](https://developer.chrome.com/docs/ai/prompt-api) and uses browser speech features. Availability varies by browser and language. A supported browser may need to download a model. Use sample data because [browser speech recognition can send audio to a service](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition). Manual editing and typed demos work without a key.
+Without an account model or server provider, Boli checks for the [browser Prompt API](https://developer.chrome.com/docs/ai/prompt-api) and uses browser speech features. Availability varies by browser and language. A supported browser may need to download a model. Use sample data because [browser speech recognition can send audio to a service](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition). Manual editing and typed demos work without a key.
+
+### Personal models
+
+Open **AI models** in the sidebar. Each account can save up to 20 profiles. Add **Sarvam Token Factory** with a Models subscription key to use [DeepSeek V4.1 Flash 1214](https://docs.sarvam.ai/api/token-factory/models/deepseek-v4.1-flash-1214). The preset sends the model ID `deepseekv4.1-flash-1214` to `https://api.sarvam.ai/v2/chat/completions` and sets reasoning effort to `none`.
+
+For **Custom endpoint**, enter a public HTTPS base URL such as `https://provider.example/v1`, a bearer key and an OpenAI-compatible Chat Completions model ID. **Load models** queries the provider’s `/models` list. Manual entry also works. The model needs JSON object support for drafts. **Test connection** sends a small chat completion that may incur charges. Test the full draft separately. Boli blocks local and private addresses and redirects. Only use providers you trust with your survey content.
+
+The first saved model becomes the chat and draft default. To connect another model at the same endpoint, edit a profile and select **Save as a new model with the same key**. A new destination requires a new key. The first Sarvam profile also supplies speech and translation. Select that profile separately under **Voice & translation** to keep using it when chat uses a different endpoint. Reset either selector to return to the corresponding server default where configured.
+
+In the builder, open **Draft with AI → Chat** for wording or logic suggestions. Requests include the current survey and up to four conversation turns. Closing the dialog clears the local chat. **Use last reply as draft instructions** lets you revise the text before generating a proposal. Changing the active model in another tab requires a refresh before sending again. Save the survey before navigating away.
+
+Boli stores each key encrypted with AES-256-GCM using a key derived from `BETTER_AUTH_SECRET`. The server decrypts it for provider requests. Keep a secure backup of this secret. Changing it requires users to re-enter saved keys. Save only keys you are authorized to use. The Voice Agents key for paid calls belongs only in server configuration.
 
 ### Enable Sarvam drafting and speech
+
+To supply shared server defaults for selected accounts, follow these steps. Users can also connect their own [personal models](#personal-models).
 
 1. Sign in to Boli and copy the **Account ID** from **Account**. Only enable trusted accounts. Model requests may incur charges.
 2. Set the following server variables in local `.env` or the deployment environment. Use a Sarvam Models subscription key. Keep the separate Voice Agents workspace credential in `SARVAM_API_KEY`. Keep API keys out of browser code and Git.
@@ -67,7 +81,7 @@ Without a server provider, Boli checks for the [browser Prompt API](https://deve
 3. Restart the API or redeploy and reload the page. **Draft with AI** should name Sarvam. **Try the agent** should offer **Use Sarvam speech**. Clear it to use browser speech for that demo.
 4. Test a short synthetic survey. Press **Speak**, allow microphone access, then **Stop**. A clip stops automatically after 25 seconds. Review the transcript or selected option before continuing. Replay reuses the audio for the current question. Use HTTPS or localhost for microphone access.
 
-The [AI SDK provider](https://ai-sdk.dev/providers/openai-compatible-providers) sends the prompt and current form to [Sarvam V2 chat completions](https://docs.sarvam.ai/api/token-factory/chat-completions) using `sarvam-105b`. Boli validates the returned JSON, language and branching rules before displaying a proposal. The request excludes account details and call history.
+The [AI SDK provider](https://ai-sdk.dev/providers/openai-compatible-providers) sends the prompt and current form to [Sarvam V2 chat completions](https://docs.sarvam.ai/api/token-factory/chat-completions) using `deepseekv4.1-flash-1214` by default. Boli validates the returned JSON, language and branching rules before displaying a proposal. The request excludes account details and call history.
 
 **Try the agent** uses a turn-based conversation. [Saaras v4](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/rest-api) receives WebM, MP4 or Ogg audio up to 1 MiB with `language_code=unknown`. Boli displays the detected language when available. The AI SDK sends the transcript and current question to `sarvam-105b-conversations` for an answer suggestion, clarification, repeat or skip. Review suggestions before continuing. Boli does not store demo recordings. Demo answers stay temporary unless you choose **Save test response**.
 
@@ -75,11 +89,11 @@ The [AI SDK provider](https://ai-sdk.dev/providers/openai-compatible-providers) 
 
 **Questionnaire audio** uses `bulbul:v4-pro` for those same 11 languages via REST with an explicit [voice ID](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/voices). Ask Sarvam to enable limited Pro access if the endpoint returns HTTP 422. Boli splits long prompts between choices to stay within 500 characters, allows 90 seconds per clip and flags warnings. Download the MP3s before closing the dialog. These previews include every conditional question. Your published Voice Agent controls its own live voice.
 
-**Translate survey** sends the title, all question text, choices, built-in spoken labels, sections, rows, hints, guidance, custom messages and relevant condition values to the [translation API](https://docs.sarvam.ai/api-reference/text/translate-text). Boli selects `mayura:v1` in modern colloquial mode for pairs within the 11 languages above. For all other pairs it selects `sarvam-translate:v1` in formal mode, covering 23 languages including English. Review and apply the proposal, then save a copy. On a completed survey with Sarvam enabled, changing **Call language** opens the translation review. You can mark text already written in the target language. Accounts without access can only change the language setting manually. Translated yes/no labels retain their original branch values.
+**Translate survey** sends the title, all question text, choices, built-in spoken labels, sections, rows, hints, guidance, custom messages and relevant condition values to the [translation API](https://docs.sarvam.ai/api-reference/text/translate-text). Boli selects `mayura:v1` in modern colloquial mode for pairs within the 11 languages above. For all other pairs it selects `sarvam-translate:v1` in formal mode, covering 23 languages including English. Choose **Add languages** to translate up to four versions directly from the source. Review each tab and save the versions you need as separate surveys. A failed target can be retried without regenerating successful versions. Each copy has its own response history. For single-language changes you can also apply the translation to the current draft. On a completed survey with Sarvam enabled, changing **Call language** opens the translation review. You can mark text already written in the target language. Accounts without access can only change the language setting manually. Translated yes/no labels retain their original branch values.
 
 **Generate insights** is available after a spoken demo or under **Response insights** on a saved survey. The latter uses up to ten recent responses from your call history. The server sends question definitions and up to 400 characters per answer to `sarvam-105b`. It omits phone and email field values. Free text may still identify participants. Only submit data you have permission to process. Check extracted answers against the originals and the numbered sources for each finding. Reports never replace recorded answers.
 
-Limits apply per enabled user in each server process. Drafts have a ten-second cooldown. The other tools share a budget of 30 requests per minute with separate 15-second cooldowns for translation and analysis. A translation can make several provider requests. A spoken turn can include transcription, reasoning and two audio requests.
+Limits apply per enabled user in each server process. Drafts have a ten-second cooldown. Chat allows eight requests per minute. Speech, translation and insights share 30 requests per minute. Translation allows eight requests per minute with a 15-second cooldown per target language. Analysis has a separate 15-second cooldown. A translation can make several provider requests. A spoken turn can include transcription, reasoning and two audio requests.
 
 Existing OpenAI drafting deployments can keep `BOLI_AI_API_KEY` and optional `BOLI_AI_MODEL`. Sarvam takes precedence when both keys are set. A failed request stays with the selected provider. Use comma-separated IDs in `BOLI_AI_USER_IDS` for multiple accounts.
 
@@ -110,7 +124,7 @@ Use [.env.example](.env.example) for local defaults. Store production values in 
 | `PUBLIC_URL` | Exact browser origin without a trailing slash. Leave blank for local defaults. Use `https://boli.snoozescript.dev` on the hosted instance. |
 | `DB_PORT`, `WEB_PORT` | Optional host ports for local Compose. Update the host connection string or web origin if you override them. |
 | `SARVAM_MODELS_API_KEY` | Server-only subscription key for [drafts and spoken demos](#enable-sarvam-drafting-and-speech). |
-| `BOLI_AI_USER_IDS` | Comma-separated list of trusted account IDs. An empty list disables server model access. |
+| `BOLI_AI_USER_IDS` | Comma-separated list of trusted account IDs. An empty list disables shared server keys. Users may still connect personal models. |
 | `LIVE_CALLS` | Defaults to `false`. See [voice configuration](#connect-sarvam-voice-agents) before enabling paid calls. |
 
 Generate each production secret separately with `openssl rand -hex 32`. Changing the password variable alone does not update credentials inside an initialized PostgreSQL volume.
@@ -154,16 +168,16 @@ Compare the fingerprint with the returned `revision` and check for `"status":"re
 
 ## Connect Sarvam Voice Agents
 
-Configure live calling only when a test recipient has agreed to participate.
+Configure live calling only when a test recipient has agreed to participate. The builder’s **Tools → Agent setup** works with calling disabled. It includes the instructions, prompts for ten output variables, and exact input data for testing a complete survey. Use a synthetic survey for rehearsal.
 
-1. In [Voice Agents](https://docs.sarvam.ai/voice-agents/overview), create and publish a multilingual agent. [Connect a phone number](https://docs.sarvam.ai/voice-agents/deploy/telephony) with outbound access.
-2. Define string inputs `survey_title` and `survey_questions`. The second contains an ordered JSON array. Set up string variables `answer_1` through `answer_10` for the final values. Configure the agent to update them during the conversation. Verify variable updates in a simulated run before calling.
-3. Set the following values in the Dokploy Compose environment. Keep credentials out of Git, the browser and screenshots.
+1. In [Voice Agents](https://docs.sarvam.ai/voice-agents/overview), create a multilingual agent. Enable each calling language under Settings. Boli supports English, Hindi, Tamil, Telugu, Bengali, Marathi, Gujarati, Kannada, Malayalam, Punjabi, Odia and Assamese for phone campaigns. [Connect a phone number](https://docs.sarvam.ai/voice-agents/deploy/telephony) with outbound access. An existing active Vobiz connection can be selected in the outbound request. Leave inbound routing as it is.
+2. Define string inputs `survey_title` and `survey_questions`. The second contains an ordered JSON array. Set up string variables `answer_1` through `answer_10` for the final values. Use the [Variables tab](https://docs.sarvam.ai/voice-agents/build/variables-personalization) to include both inputs in the model context. Insert them with the @ menu in the agent instructions and assign each output variable the corresponding extraction prompt from Boli. Outputs are extracted after the call, so the agent should track answers during conversation for branching. Simulate refusal, skip, correction and completion. Verify the output slots. Commit a version and note its integer number.
+3. Open **Deploy with code → Batch outbound calling** in the same workspace. Select the agent version and your active phone connection. Check the identifiers against the generated request. Use the connection ID from Phone numbers → View details and the complete caller number with country code. Set the following values in the Dokploy Compose environment. Keep credentials out of Git, the browser and screenshots.
 
 | Variable | Value |
 | --- | --- |
 | `PUBLIC_URL` | `https://boli.snoozescript.dev` |
-| `BOLI_OPERATOR_ID` | Verified operator's exact user ID from the users table. Public registration alone never enables paid calls. |
+| `BOLI_OPERATOR_ID` | The designated operator’s exact Account ID from Boli → Account. Public registration alone never enables paid calls. |
 | `SARVAM_API_KEY` | Voice Agents workspace key |
 | `SARVAM_ORG_ID`, `SARVAM_WORKSPACE_ID` | Organization and workspace IDs |
 | `SARVAM_APP_ID`, `SARVAM_APP_VERSION` | Agent ID and published integer version |
@@ -194,9 +208,9 @@ Boli sends the recipient number to Sarvam. Its calls table keeps the attempt ID,
 
 The same operator and Voice Agents settings enable [campaign scheduling](https://docs.sarvam.ai/api-reference/campaigns/create). Confirm the published agent supports your chosen language, survey inputs and output variables before using it.
 
-1. Open a saved survey as the operator and choose **Call campaigns**. Use a future, single-day window in India Standard Time of at least two minutes.
-2. Enter 1 to 1,000 unique E.164 numbers. Confirm consent for everyone listed. **Schedule paid calls** creates the campaign and [uploads the recipients](https://docs.sarvam.ai/api-reference/campaigns/cohorts/stream). The rate is one attempt per second with zero retries. Allow time for import and calling.
-3. Use **Check status** to refresh the campaign and [cohort import status](https://docs.sarvam.ai/api-reference/campaigns/cohorts/get). Check failures, rejected records or uncertain submissions directly in Sarvam before scheduling again. Manage pauses and cancellations in Sarvam.
+1. Save and review a separate survey for each calling language. Open **Tools → Call campaigns** on the matching saved copy as the operator. Choose IST or UTC. Start at least two minutes ahead and allow more time for larger imports. The single-day window must last at least two minutes and accommodate one dial per second. The window controls when Sarvam may start calls. Different recipients can be dialed at different times within it.
+2. Paste numbers or import a CSV of up to 256 KB. For multiple columns, use a single phone column headed `phone`, `mobile`, `phone_number` or `user_phone_number`. Boli accepts 1 to 1,000 unique international numbers, adds +91 to ten-digit Indian mobiles, removes duplicates and reports invalid rows. Use **Review calls** to check the normalized list, language, agent version, sender and time window. Confirm consent for everyone listed. **Schedule paid calls** creates the campaign and [uploads the recipients](https://docs.sarvam.ai/api-reference/campaigns/cohorts/stream). The rate is one attempt per second with zero retries. Allow time for import and calling.
+3. Stay on **History** while the import is processing. Boli checks every five seconds. Sarvam can dial accepted recipients even when other rows fail. Use **Check status** to refresh the campaign and [cohort import status](https://docs.sarvam.ai/api-reference/campaigns/cohorts/get). Check failures, rejected records or uncertain submissions directly in Sarvam before scheduling again. Manage pauses and cancellations in Sarvam.
 4. Refresh **Call history** to see outcomes. The [campaign webhook](https://docs.sarvam.ai/api-reference/campaigns/webhook-payload) posts to `/api/sarvam/campaign` with its own metadata token. Boli verifies the token against the stored hash and associates the campaign and cohort with the survey. Duplicate attempt IDs are ignored.
 
 Boli keeps scheduling metadata, recipient counts, provider identifiers and call results. Recipient lists go to Sarvam and are excluded from the campaigns table. Keep personal details out of campaign names. Local and Docker integration tests simulate the provider without placing calls.

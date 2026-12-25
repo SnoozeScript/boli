@@ -1,4 +1,5 @@
 import {
+  Cpu,
   Files,
   LayoutDashboard,
   LogOut,
@@ -25,6 +26,7 @@ const items = [
   ["#surveys", "Surveys", Files],
   ["#responses", "Responses", MessageSquareText],
   ["#calls", "Call history", PhoneCall],
+  ["#models", "AI models", Cpu],
   ["#account", "Account", Settings2],
 ] as const;
 

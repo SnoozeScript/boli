@@ -1,0 +1,103 @@
+.campaign-panel {
+  font-size: 14px;
+  line-height: 1.45;
+}
+.campaign-nav {
+  display: flex;
+  gap: 16px;
+  margin-top: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.campaign-nav button.plain {
+  padding-inline: 0;
+  border-radius: 0;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+}
+.campaign-nav button[aria-pressed="true"] {
+  color: var(--green);
+  border-color: currentColor;
+}
+.campaign-panel .schedule :is(input:not([type="checkbox"]), textarea, select) {
+  margin: 5px 0 0;
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 14px;
+}
+.campaign-panel input[hidden] {
+  display: none;
+}
+.campaign-panel .row {
+  gap: 10px;
+}
+.campaign-panel small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+.campaign-panel textarea + small,
+.campaign-panel p[aria-live] {
+  margin-top: 6px;
+}
+.campaign-panel p[aria-live],
+.campaign-history .clip > strong,
+.campaign-history [role="status"] {
+  color: var(--green);
+  font-weight: 550;
+}
+.campaign-panel .schedule [role="alert"],
+.campaign-panel .dialog-actions {
+  margin: 4px 0;
+}
+.campaign-summary {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--tint);
+}
+.campaign-summary p:has(svg),
+.campaign-consent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.campaign-summary svg {
+  width: 15px;
+  height: 15px;
+}
+.campaign-summary pre {
+  max-height: 120px;
+  overflow-y: auto;
+  margin: 8px 0 0;
+}
+.campaign-consent {
+  align-items: start;
+  font-weight: 500;
+}
+.campaign-consent input {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0;
+  flex-shrink: 0;
+  accent-color: var(--green);
+}
+.campaign-history {
+  margin-top: 16px;
+}
+.campaign-history .clip:first-child {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.campaign-history .clip p {
+  margin-bottom: 5px;
+  color: var(--muted);
+}
+@media (max-width: 420px) {
+  .campaign-panel .schedule > .row:has(input[type="date"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

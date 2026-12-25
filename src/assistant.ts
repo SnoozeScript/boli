@@ -18,6 +18,24 @@ export const proposalRequest = z.object({
   ]),
 });
 export type ProposalRequest = z.infer<typeof proposalRequest>;
+export const discussion = z.object({
+  current: proposalRequest.shape.current,
+  messages: z
+    .array(
+      z.discriminatedUnion("role", [
+        z.object({ role: z.literal("user"), content: z.string().trim().min(1).max(1600) }),
+        z.object({ role: z.literal("assistant"), content: z.string().trim().min(1).max(12000) }),
+      ]),
+    )
+    .min(1)
+    .max(7)
+    .refine(
+      (messages) =>
+        messages.length % 2 === 1 &&
+        messages.every(({ role }, i) => role === (i % 2 ? "assistant" : "user")),
+    ),
+});
+export type Discussion = z.infer<typeof discussion>;
 export function parseProposal(raw: string, language: string) {
   const form = formSchema.parse(
     JSON.parse(

@@ -4,7 +4,7 @@ import { formSchema, privateField } from "../builder";
 import { hasVoice, languages } from "../shared";
 import { translationInput, turnInput } from "../voice-survey";
 import type { assistant } from "./assistant";
-import { ProUnavailable } from "./sarvam-models";
+import { ProUnavailable, type sarvamModels } from "./sarvam-models";
 
 const prompt = z.object({
   pro: z.boolean().default(false),
@@ -18,14 +18,19 @@ const formats = new Map([
 ]);
 
 // Mounted behind the workspace session and Origin checks. No demo data goes into calls.
-export function demoRoutes(ai: ReturnType<typeof assistant>) {
-  const demo = new Hono<{ Variables: { userId: string } }>();
+type Speech = ReturnType<typeof sarvamModels>;
+export function demoRoutes(
+  ai: ReturnType<typeof assistant>,
+  resolve?: (userId: string) => Promise<Speech | undefined>,
+) {
+  const demo = new Hono<{ Variables: { userId: string; speech: Speech } }>();
   const requests = new Map<string, number[]>();
-  const speech = ai?.speech;
+  const translations = new Map<string, { target: string; time: number }[]>();
   demo.use("*", async (c, next) => {
     const id = c.get("userId");
-    if (!speech || !ai.enabled(id))
-      return c.json({ error: "Sarvam tools are disabled for this account." }, 403);
+    const speech = (await resolve?.(id)) ?? (ai?.enabled(id) ? ai.speech : undefined);
+    if (!speech) return c.json({ error: "Sarvam tools are disabled for this account." }, 403);
+    c.set("speech", speech);
     const now = Date.now();
     const recent = (requests.get(id) ?? []).filter((t) => t > now - 60000);
     if (recent.length >= 30)
@@ -35,7 +40,7 @@ export function demoRoutes(ai: ReturnType<typeof assistant>) {
   });
   const lastHeavy = new Map<string, number>();
   demo.use("*", async (c, next) => {
-    if (c.req.path.endsWith("/report") || c.req.path.endsWith("/translate")) {
+    if (c.req.path.endsWith("/report")) {
       const id = c.get("userId") + c.req.path;
       const now = Date.now();
       if (now - (lastHeavy.get(id) ?? 0) < 15000)
@@ -45,9 +50,19 @@ export function demoRoutes(ai: ReturnType<typeof assistant>) {
     await next();
   });
   demo.post("/translate", async (c) => {
+    const speech = c.get("speech");
     const input = translationInput.safeParse(await c.req.json().catch(() => null));
-    if (!speech || !input.success)
+    if (!input.success)
       return c.json({ error: "Choose a different language for a complete survey." }, 400);
+    const id = c.get("userId");
+    const now = Date.now();
+    const recent = (translations.get(id) ?? []).filter(({ time }) => now - time < 60000);
+    if (
+      recent.length >= 8 ||
+      recent.some(({ target, time }) => target === input.data.target && now - time < 15000)
+    )
+      return c.json({ error: "Translation limit reached. Try again in a minute." }, 429);
+    translations.set(id, [...recent, { target: input.data.target, time: now }]);
     try {
       return c.json(await speech.translate(input.data.form, input.data.target, c.req.raw.signal));
     } catch {
@@ -58,8 +73,9 @@ export function demoRoutes(ai: ReturnType<typeof assistant>) {
     }
   });
   demo.post("/turn", async (c) => {
+    const speech = c.get("speech");
     const input = turnInput.safeParse(await c.req.json().catch(() => null));
-    if (!speech || !input.success) return c.json({ error: "Invalid question or transcript." }, 400);
+    if (!input.success) return c.json({ error: "Invalid question or transcript." }, 400);
     try {
       return c.json(await speech.turn(input.data, c.req.raw.signal));
     } catch {
@@ -67,6 +83,7 @@ export function demoRoutes(ai: ReturnType<typeof assistant>) {
     }
   });
   demo.post("/report", async (c) => {
+    const speech = c.get("speech");
     const input = z
       .object({
         form: formSchema,
@@ -76,7 +93,7 @@ export function demoRoutes(ai: ReturnType<typeof assistant>) {
           .max(10),
       })
       .safeParse(await c.req.json().catch(() => null));
-    if (!speech || !input.success) return c.json({ error: "Invalid response data." }, 400);
+    if (!input.success) return c.json({ error: "Invalid response data." }, 400);
     const { form, rows } = input.data;
     if (rows.some((r) => r.length !== form.fields.length))
       return c.json({ error: "Answers and questions do not match." }, 400);
@@ -94,9 +111,9 @@ export function demoRoutes(ai: ReturnType<typeof assistant>) {
     }
   });
   demo.post("/speak", async (c) => {
+    const speech = c.get("speech");
     const input = prompt.safeParse(await c.req.json().catch(() => null));
     if (
-      !speech ||
       !input.success ||
       !hasVoice(input.data.language) ||
       (input.data.pro && input.data.text.length > 500)
@@ -129,10 +146,11 @@ export function demoRoutes(ai: ReturnType<typeof assistant>) {
     }
   });
   demo.post("/transcribe/:language", async (c) => {
+    const speech = c.get("speech");
     const language = z.enum(languages).safeParse(c.req.param("language"));
     const mime = c.req.header("Content-Type")?.split(";")[0]?.trim().toLowerCase() ?? "";
     const extension = formats.get(mime);
-    if (!speech || !language.success || !extension)
+    if (!language.success || !extension)
       return c.json({ error: "Unsupported language or recording format." }, 400);
     const audio = await c.req.blob();
     if (!audio.size || audio.size > 1024 * 1024)

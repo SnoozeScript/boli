@@ -92,6 +92,7 @@ test("language changes on completed forms offer Sarvam review or require confirm
     initialTarget: "Hindi" as const,
     close: () => {},
     apply: () => {},
+    saveCopy: async () => "copy",
     manual: () => {},
   };
   const disabled = renderToStaticMarkup(<Translation {...props} enabled={false} />);
@@ -101,4 +102,9 @@ test("language changes on completed forms offer Sarvam review or require confirm
   const ready = renderToStaticMarkup(<Translation {...props} enabled />);
   expect(ready).toContain("Translate survey");
   expect(ready).toContain("Translate to");
+  expect(ready).not.toContain("Add languages");
+  const multiple = renderToStaticMarkup(<Translation {...props} manual={undefined} enabled />);
+  expect(multiple).toContain("Add languages");
+  expect(multiple).toContain("Voice Agents");
+  expect(multiple).toContain("Text only");
 });

@@ -8,6 +8,7 @@ import "./workspace.css";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Account, authClient, Login } from "./auth";
+import { ModelsPage } from "./Models";
 import { Footer, Header, Home } from "./pages";
 import { Sidebar } from "./Sidebar";
 import { WorkspacePage } from "./Workspace";
@@ -27,6 +28,7 @@ function App() {
     page !== "#responses" &&
     page !== "#responses/tests" &&
     page !== "#account" &&
+    page !== "#models" &&
     page !== "#studio" &&
     !page.startsWith("#studio/");
   useEffect(() => {
@@ -73,6 +75,7 @@ function App() {
       );
     if (!user) return <Login key={page} signup={page === "#signup"} />;
     if (page === "#account") return <Account key={user.id} user={user} />;
+    if (page === "#models") return <ModelsPage key={user.id} />;
     return <WorkspacePage key={user.id} page={page} />;
   }
   if (user && (page === "#studio" || page.startsWith("#studio/")))

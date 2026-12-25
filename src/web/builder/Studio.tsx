@@ -2,6 +2,7 @@ import "./builder.css";
 import {
   ArrowLeft,
   AudioLines,
+  Cable,
   CalendarClock,
   ChartNoAxesCombined,
   Check,
@@ -39,9 +40,10 @@ import {
   toDraft,
   toForm,
 } from "../../builder";
-import { hasVoice, languages, type Survey, type Workspace } from "../../shared";
+import { hasCalling, hasVoice, languages, type Survey, type Workspace } from "../../shared";
 import { authClient } from "../auth";
 import { Agent } from "./Agent";
+import { AgentSetup } from "./AgentSetup";
 import { Assist } from "./Assist";
 import { Campaigns } from "./Campaigns";
 import { Dialog } from "./Dialog";
@@ -57,6 +59,9 @@ export default function Studio({
   rows,
   live,
   assistant,
+  draftModel,
+  draftDefault,
+  onCopy,
   onSave,
   refresh,
   request,
@@ -65,9 +70,12 @@ export default function Studio({
   rows: Rows;
   live: boolean;
   assistant: Workspace["assistant"];
+  draftModel: Workspace["draftModel"];
+  draftDefault: Workspace["draftDefault"];
+  onCopy: (survey: Survey) => void;
   onSave: (survey: Survey) => void;
   refresh: () => Promise<void>;
-  request: <T>(path: string, body?: unknown) => Promise<T>;
+  request: <T>(path: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
 }) {
   const [initial] = useState(() =>
     existing ? toForm(existing) : toForm({ title: "", language: "English", questions: [""] }),
@@ -76,7 +84,7 @@ export default function Studio({
   const [history, setHistory] = useState<Form[]>([]);
   const [future, setFuture] = useState<Form[]>([]);
   const [dialog, setDialog] = useState<
-    "ai" | "translate" | "audio" | "insights" | "campaigns" | "section"
+    "ai" | "translate" | "audio" | "insights" | "campaigns" | "setup" | "section"
   >();
   const narrowLeft = useNarrow("(max-width: 1020px)");
   const narrowRight = useNarrow("(max-width: 769px)");
@@ -115,6 +123,7 @@ export default function Studio({
   }, [error]);
   const fields = form.fields;
   const callable = phoneCompatible(fields);
+  const canDial = live && callable && hasCalling(form.language);
   const current = fields.find((f) => f.id === selected) ?? fields[0];
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
   const saved = existing && !dirty ? existing.id : "";
@@ -646,6 +655,15 @@ export default function Studio({
                       Replace unsupported fields to save and test by phone.
                     </p>
                   )}
+                  {assistant !== "Sarvam" && (
+                    <p className="validation">
+                      For translations and speech, connect Sarvam in{" "}
+                      <a className="return-link" href="#models">
+                        AI models
+                      </a>
+                      .
+                    </p>
+                  )}
                   {assistant === "Sarvam" && (
                     <section className="model-tools">
                       <button
@@ -681,7 +699,11 @@ export default function Studio({
                       )}
                     </section>
                   )}
-                  {live && callable && saved && (
+                  <button type="button" onClick={() => setDialog("setup")}>
+                    <Cable />
+                    Agent setup
+                  </button>
+                  {callable && (
                     <button
                       className="campaign-trigger"
                       type="button"
@@ -691,7 +713,7 @@ export default function Studio({
                       Call campaigns
                     </button>
                   )}
-                  {live && callable && saved && (
+                  {canDial && saved && (
                     <form
                       className="phone"
                       onSubmit={(e) => {
@@ -731,7 +753,7 @@ export default function Studio({
                     </form>
                   )}
 
-                  {live && callable && !saved && (
+                  {canDial && !saved && (
                     <p className="validation">Save your survey to schedule calls.</p>
                   )}
                 </>
@@ -747,11 +769,57 @@ export default function Studio({
           apply={(fields) => change({ fields })}
         />
       )}
-      {dialog === "campaigns" && live && callable && saved && (
-        <Campaigns id={saved} request={request} close={() => setDialog(undefined)} />
+      {dialog === "setup" && (
+        <AgentSetup live={live} form={valid} close={() => setDialog(undefined)} />
       )}
+      {dialog === "campaigns" &&
+        (canDial && saved ? (
+          <Campaigns
+            id={saved}
+            title={form.title}
+            language={form.language}
+            request={request}
+            close={() => setDialog(undefined)}
+          />
+        ) : (
+          <Dialog title="Call campaigns" close={() => setDialog(undefined)}>
+            <p>
+              Schedule a saved survey for a list of people who agreed to receive a call. Sarvam
+              places calls within your chosen time window.
+            </p>
+            {!live && (
+              <>
+                <h3>Connect Sarvam Voice Agents</h3>
+                <p>
+                  Only the designated calling account can schedule a campaign. The server needs a
+                  published agent version, an outbound number and a Voice Agents key.
+                </p>
+                <button type="button" onClick={() => setDialog("setup")}>
+                  Agent and number setup
+                </button>
+              </>
+            )}
+            {!hasCalling(form.language) && (
+              <p>
+                Voice Agents does not support {form.language} calls. Translate this survey to a
+                supported language first.
+              </p>
+            )}
+            {!saved && <p>Save your survey before scheduling.</p>}
+            <div className="dialog-actions">
+              <button type="button" onClick={() => setDialog(undefined)}>
+                Close
+              </button>
+            </div>
+          </Dialog>
+        ))}
       {dialog === "translate" && (
         <Translation
+          saveCopy={async (translated) => {
+            const survey = await request<Survey>("surveys", toDraft(translated));
+            onCopy(survey);
+            return survey.id;
+          }}
           enabled={assistant === "Sarvam" && !!valid}
           initialTarget={translationTarget}
           manual={
@@ -784,8 +852,19 @@ export default function Studio({
       {dialog === "ai" && (
         <Assist
           form={form}
-          remote={assistant}
-          generate={(input) => request<Form>("assist", input)}
+          remote={
+            draftModel ? `${draftModel.model} · ${new URL(draftModel.baseUrl).host}` : draftDefault
+          }
+          chat={(input, signal) =>
+            request<{ content: string }>(
+              "assist/chat",
+              { ...input, modelId: draftModel?.id },
+              signal,
+            )
+          }
+          generate={(input, signal) =>
+            request<Form>("assist", { ...input, modelId: draftModel?.id }, signal)
+          }
           close={() => setDialog(undefined)}
           apply={(proposal) => {
             change(proposal);

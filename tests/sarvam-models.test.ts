@@ -4,7 +4,7 @@ import { proposalRequest } from "../src/assistant";
 import { field } from "../src/builder";
 import { assistant } from "../src/server/assistant";
 import { demoRoutes } from "../src/server/demo";
-import { type Send, sarvamModels } from "../src/server/sarvam-models";
+import type { Send } from "../src/server/sarvam-models";
 import { previewParts } from "../src/voice-survey";
 
 const key = "mock-models-key";
@@ -39,7 +39,8 @@ test("Sarvam uses the AI SDK v2 chat endpoint in JSON mode with no response hist
     expect(init?.redirect).toBe("error");
     expect(new Headers(init?.headers).get("api-subscription-key")).toBe(key);
     const body = JSON.parse(String(init?.body));
-    expect(body.model).toBe("sarvam-105b");
+    expect(body.model).toBe("deepseekv4.1-flash-1214");
+    expect(body.reasoning_effort).toBe("none");
     expect(body.response_format).toEqual({ type: "json_object" });
     expect(body.messages[0].role).toBe("system");
     expect(JSON.parse(body.messages[1].content)).toEqual(input);
@@ -62,8 +63,11 @@ test("Sarvam invalid proposals and provider errors fail without retries or provi
   ];
   let calls = 0;
   const send = async () => replies[calls++] ?? Response.error();
-  const models = sarvamModels(key, send);
-  for (const _ of replies) await expect(models.propose(input)).rejects.toThrow();
+  for (const _ of replies) {
+    const ai = assistant({ ...env, BOLI_AI_API_KEY: "unused-fallback" }, send);
+    if (!ai) throw new Error("Missing provider");
+    await expect(ai.propose("qa", input)).rejects.toThrow();
+  }
   expect(calls).toBe(3);
   expect(
     assistant({ SARVAM_API_KEY: "voice-agents-only", BOLI_AI_USER_IDS: "qa" }),
@@ -284,4 +288,42 @@ test("Pro clips keep long questions and each answer option intact in reading ord
   expect(parts.length).toBe(3);
   expect(parts.every((p) => p.length <= 500)).toBe(true);
   expect(parts.join("\n")).toBe([text, ...labels].join("\n"));
+});
+
+test("a batch can translate the same branch into four languages without cooldown collisions", async () => {
+  const form = {
+    title: "Water",
+    language: "English",
+    fields: [
+      { id: "q", text: "Supply?", kind: "single", options: ["Tap", "Well"] },
+      {
+        id: "r",
+        text: "Which well?",
+        kind: "text",
+        rules: [{ source: "q", op: "equals", value: "Well" }],
+      },
+    ],
+  };
+  const app = demo(async (_, init) => {
+    const body = JSON.parse(String(init?.body));
+    expect(body.source_language_code).toBe("en-IN");
+    expect(body.input).not.toContain("-IN ");
+    return Response.json({ translated_text: `${body.target_language_code} ${body.input}` });
+  });
+  for (const [target, code] of [
+    ["Hindi", "hi"],
+    ["Tamil", "ta"],
+    ["Assamese", "as"],
+    ["Kannada", "kn"],
+  ]) {
+    const res = await app.request("/demo/translate", jsonPost({ form, target }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      language: target,
+      fields: [
+        { options: [`${code}-IN Tap`, `${code}-IN Well`] },
+        { rules: [{ source: "q", value: `${code}-IN Well` }] },
+      ],
+    });
+  }
 });

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { automatic, type Form, privateField } from "../../builder";
-import { type Language, languages } from "../../shared";
+import { hasCalling, type Language, languages } from "../../shared";
 import { previewParts, type Report } from "../../voice-survey";
 import { Dialog } from "./Dialog";
 import { spokenLabels } from "./labels";
@@ -33,11 +33,13 @@ export function Translation({
   form,
   close,
   apply,
+  saveCopy,
   initialTarget,
   enabled,
   manual,
 }: Props & {
   apply: (form: Form) => void;
+  saveCopy: (form: Form) => Promise<string>;
   enabled: boolean;
   initialTarget?: Language;
   manual?: (language: Language) => void;
@@ -46,7 +48,17 @@ export function Translation({
   const [target, setTarget] = useState<Language>(
     initialTarget ?? (form.language === "Hindi" ? "English" : "Hindi"),
   );
-  const [result, setResult] = useState<Form>();
+  const [extras, setExtras] = useState<Language[]>([]);
+  const [review, setReview] = useState<Language>();
+  const [progress, setProgress] = useState<Language>();
+  const [results, setResults] = useState<Partial<Record<Language, Form>>>({});
+  const [failures, setFailures] = useState<Partial<Record<Language, string>>>({});
+  const [saved, setSaved] = useState<Partial<Record<Language, string>>>({});
+  const targets = [target, ...extras];
+  const selected = review ?? target;
+  const result = results[selected];
+  const remaining = targets.filter((l) => !results[l]);
+  const [saving, setSaving] = useState(false);
   const { busy, run, alert } = useJob();
   if (!enabled)
     return (
@@ -68,27 +80,87 @@ export function Translation({
       </Dialog>
     );
   return (
-    <Dialog title="Translate survey" close={close}>
+    <Dialog title="Translate survey" close={close} pending={saving}>
       <p>
-        Sarvam will translate every question, choice, row, hint, section and message from{" "}
-        {form.language}. Review the wording before applying it. Model charges may apply.
+        Sarvam translates each language directly from {form.language}, including choices, sections,
+        hints and messages. Review each version before saving. Model charges may apply.
       </p>
-      <label>
-        Translate to
-        <select
-          aria-label="Translate to"
-          disabled={busy}
-          value={target}
-          onChange={(e) => {
-            setTarget(e.target.value as Language);
-            setResult(undefined);
-          }}
-        >
-          {choices.map((l) => (
-            <option key={l}>{l}</option>
-          ))}
-        </select>
-      </label>
+      {!review ? (
+        <>
+          <label>
+            Translate to
+            <select
+              aria-label="Translate to"
+              disabled={busy}
+              value={target}
+              onChange={(e) => {
+                const language = e.target.value as Language;
+                setTarget(language);
+                setExtras((current) => current.filter((l) => l !== language));
+              }}
+            >
+              {choices.map((l) => (
+                <option value={l} key={l}>
+                  {l}
+                  {!hasCalling(l) && " · Text only"}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!manual && (
+            <details className="more-languages">
+              <summary>Add languages {extras.length > 0 && `(${extras.length} selected)`}</summary>
+              <p>Choose up to three more. Only Voice Agent languages can be scheduled.</p>
+              {[true, false].map((callable) => (
+                <fieldset key={String(callable)}>
+                  <legend>{callable ? "Voice Agents" : "Text only"}</legend>
+                  {choices
+                    .filter((l) => l !== target && hasCalling(l) === callable)
+                    .map((l) => (
+                      <label key={l}>
+                        <input
+                          type="checkbox"
+                          disabled={busy || (extras.length >= 3 && !extras.includes(l))}
+                          checked={extras.includes(l)}
+                          onChange={() =>
+                            setExtras(
+                              extras.includes(l)
+                                ? extras.filter((item) => item !== l)
+                                : [...extras, l],
+                            )
+                          }
+                        />
+                        {l}
+                      </label>
+                    ))}
+                </fieldset>
+              ))}
+            </details>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="assist-modes language-tabs">
+            {targets.map((l) => (
+              <button
+                type="button"
+                key={l}
+                aria-pressed={l === selected}
+                onClick={() => setReview(l)}
+                disabled={saving}
+              >
+                {l}
+                {saved[l] ? " ✓" : failures[l] ? " !" : ""}
+              </button>
+            ))}
+          </div>
+          {progress && <p role="status">Translating into {progress}…</p>}
+          {failures[selected] && <p role="alert">{failures[selected]}</p>}
+          {!hasCalling(selected) && (
+            <p>Text only. Sarvam Voice Agents does not support {selected} calls.</p>
+          )}
+        </>
+      )}
       {result && (
         <>
           <h3>{result.title}</h3>
@@ -100,10 +172,21 @@ export function Translation({
                 {[f.hint, f.guidance, f.requiredMessage, f.invalidMessage, ...(f.rows ?? [])].map(
                   (v, i) => v && <small key={String(i + 1)}>{v}</small>,
                 )}
-                <strong>{spokenLabels(f, target).join(" · ")}</strong>
+                <strong>{spokenLabels(f, selected).join(" · ")}</strong>
               </li>
             ))}
           </ol>
+          {saved[selected] && (
+            <p role="status">
+              Saved a separate survey.{" "}
+              <a className="return-link" href={`#studio/${saved[selected]}`}>
+                Open {selected} survey
+              </a>
+            </p>
+          )}
+          {!manual && !saved[selected] && (
+            <p>Save a separate copy to keep the original and its responses together.</p>
+          )}
         </>
       )}
       {alert}
@@ -113,24 +196,81 @@ export function Translation({
             Already written in {target}
           </button>
         )}
-        {result ? (
-          <button type="button" className="cta" onClick={() => apply(result)}>
-            Apply translation
-          </button>
-        ) : (
+        {result && !saved[selected] && (
+          <>
+            {targets.length === 1 && (
+              <button
+                type="button"
+                disabled={busy}
+                className={manual ? "cta" : "plain"}
+                onClick={() => apply(result)}
+              >
+                Apply translation
+              </button>
+            )}
+            {!manual && (
+              <button
+                type="button"
+                className="cta"
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    setSaving(true);
+                    try {
+                      const id = await saveCopy(result);
+                      setSaved((prev) => ({ ...prev, [selected]: id }));
+                    } finally {
+                      setSaving(false);
+                    }
+                  })
+                }
+              >
+                {saving ? "Saving…" : `Save ${selected} copy`}
+              </button>
+            )}
+          </>
+        )}
+        {!!remaining.length && (
           <button
             className="cta"
             type="button"
             disabled={busy}
             onClick={() =>
-              run(async (signal) =>
-                setResult(
-                  await (await demo("translate", JSON.stringify({ form, target }), signal)).json(),
-                ),
-              )
+              run(async (signal) => {
+                setReview(remaining[0]);
+                setFailures({});
+                for (const language of remaining) {
+                  setProgress(language);
+                  try {
+                    const translated = await (
+                      await demo("translate", JSON.stringify({ form, target: language }), signal)
+                    ).json();
+                    setResults((prev) => ({ ...prev, [language]: translated }));
+                  } catch (e) {
+                    if (signal.aborted) return;
+                    setFailures((prev) => ({
+                      ...prev,
+                      [language]:
+                        e instanceof Error ? e.message : "Could not translate this version.",
+                    }));
+                  }
+                }
+                setProgress(undefined);
+              })
             }
           >
-            {busy ? "Translating…" : "Translate"}
+            {progress
+              ? "Translating…"
+              : review
+                ? "Retry failed"
+                : extras.length
+                  ? `Translate ${targets.length} languages`
+                  : "Translate"}
+          </button>
+        )}
+        {review && !busy && (
+          <button type="button" onClick={close}>
+            Done
           </button>
         )}
       </div>

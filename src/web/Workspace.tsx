@@ -94,6 +94,13 @@ export function WorkspacePage({ page }: { page: string }) {
           <Studio
             request={request}
             assistant={workspace.assistant}
+            draftModel={workspace.draftModel}
+            draftDefault={workspace.draftDefault}
+            onCopy={(survey) =>
+              setWorkspace(
+                (current) => current && { ...current, surveys: [survey, ...current.surveys] },
+              )
+            }
             key={page}
             existing={existing}
             rows={workspace.calls

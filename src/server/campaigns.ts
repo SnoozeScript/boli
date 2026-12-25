@@ -1,9 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { phoneCompatible } from "../builder";
-import type { Survey } from "../shared";
+import { attemptsPerSecond, callingWindow, recipientLimit, windowError } from "../campaign-plan";
+import { hasCalling, type Survey } from "../shared";
 import type { Database } from "./db";
 import { agentQuestions, collectAnswers, phone, settings } from "./sarvam";
 import type { Send } from "./sarvam-models";
@@ -17,21 +18,15 @@ const schedule = z
     date: z.iso.date(),
     from: time,
     to: time,
+    timezone: z.enum(["Asia/Kolkata", "UTC"]).default("Asia/Kolkata"),
     phones: z
       .array(phone)
       .min(1)
-      .max(1000)
+      .max(recipientLimit)
       .refine((list) => new Set(list).size === list.length),
     consent: z.literal(true),
   })
-  .transform((input) => ({
-    ...input,
-    start: new Date(`${input.date}T${input.from}:00+05:30`),
-    end: new Date(`${input.date}T${input.to}:00+05:30`),
-  }))
-  .refine(
-    ({ start, end }) => start.getTime() > Date.now() && end.getTime() - start.getTime() >= 120000,
-  );
+  .transform((input) => ({ ...input, ...callingWindow(input) }));
 const identifier = z.string().min(1).max(256);
 const cohort = z.object({
   cohort_id: identifier,
@@ -80,8 +75,25 @@ export function campaignClient(env: NodeJS.ProcessEnv, send: Send = fetch) {
     if (!response.ok) throw new Error("Campaign request failed");
     return response.json();
   }
+  // Tie review to the actual outbound route even across deployments.
+  const binding = digest(
+    JSON.stringify([
+      config.SARVAM_ORG_ID,
+      config.SARVAM_WORKSPACE_ID,
+      config.SARVAM_APP_ID,
+      config.SARVAM_APP_VERSION,
+      config.SARVAM_CONNECTION_ID,
+      config.SARVAM_AGENT_PHONE,
+    ]),
+  );
   return {
-    async create({ name, start, end, from, to }: z.infer<typeof schedule>, token: string) {
+    agent: { phone: config.SARVAM_AGENT_PHONE, version: config.SARVAM_APP_VERSION, binding },
+    async create(
+      { name, start, end, from, to, timezone }: z.infer<typeof schedule>,
+      token: string,
+    ) {
+      // Internal errors otherwise trigger independent retries, even with max_retries set to zero.
+      const disabled = { enabled: false, max_retries: 1, retry_interval_minutes: 5 };
       return campaign.parse(
         await request("", {
           name,
@@ -89,14 +101,17 @@ export function campaignClient(env: NodeJS.ProcessEnv, send: Send = fetch) {
             app_id: config.SARVAM_APP_ID,
             app_type: "agent",
             app_version: config.SARVAM_APP_VERSION,
-            attempts_per_second: 1,
+            attempts_per_second: attemptsPerSecond,
             connection_configs: [
               {
                 connection_id: config.SARVAM_CONNECTION_ID,
                 agent_phone_number: config.SARVAM_AGENT_PHONE,
               },
             ],
-            retry_config: { max_retries: 0 },
+            retry_config: {
+              max_retries: 0,
+              retry_on: { provider_error: disabled, internal_error: disabled },
+            },
             webhook_config: {
               url: `${config.PUBLIC_URL}/api/sarvam/campaign`,
               metadata: { token },
@@ -107,9 +122,9 @@ export function campaignClient(env: NodeJS.ProcessEnv, send: Send = fetch) {
           allowed_schedule: {
             allowed_start_time: from,
             allowed_end_time: to,
-            timezone: "Asia/Kolkata",
+            timezone,
             allowed_days: [
-              start.toLocaleDateString("en-US", { weekday: "long", timeZone: "Asia/Kolkata" }),
+              start.toLocaleDateString("en-US", { weekday: "long", timeZone: timezone }),
             ],
           },
         }),
@@ -138,7 +153,11 @@ export function campaignClient(env: NodeJS.ProcessEnv, send: Send = fetch) {
         request(path),
         request(`${path}/cohorts/${encodeURIComponent(cohortId)}`),
       ]);
-      return describe(campaign.parse(state).status, cohort.parse(group));
+      const current = campaign.parse(state);
+      const imported = cohort.parse(group);
+      if (current.campaign_id !== providerId || imported.cohort_id !== cohortId)
+        throw new Error("Mismatched campaign details");
+      return describe(current.status, imported);
     },
   };
 }
@@ -164,6 +183,7 @@ export function campaignRoutes(
     await next();
   });
   api.get(path, async (c) => {
+    c.header("Cache-Control", "private, no-store");
     const list = await db
       .select({
         id: table.id,
@@ -172,10 +192,18 @@ export function campaignRoutes(
         start: table.start,
         end: table.end,
         recipients: table.recipients,
+        attempts: sql<number>`count(${calls.id})::int`.as("attempts"),
+        connected:
+          sql<number>`count(${calls.id}) filter (where ${calls.status} = 'connected')::int`.as(
+            "connected",
+          ),
       })
       .from(table)
+      .leftJoin(calls, and(eq(calls.campaignId, table.id), eq(calls.surveyId, table.surveyId)))
       .where(eq(table.surveyId, c.get("survey").id))
+      .groupBy(table.id)
       .orderBy(desc(table.createdAt));
+    if (c.req.query("details") === "true") return c.json({ agent: client?.agent, campaigns: list });
     return c.json(list);
   });
   api.post(path, async (c) => {
@@ -196,6 +224,8 @@ export function campaignRoutes(
         return c.json({ error: "Could not refresh campaign status." }, 502);
       }
     }
+    if (!hasCalling(survey.language))
+      return c.json({ error: "Sarvam Voice Agents cannot call in this survey language." }, 400);
     if (!phoneCompatible(survey.fields))
       return c.json({ error: "Device inputs cannot be collected over the phone." }, 400);
     const parsed = schedule.safeParse(body);
@@ -203,11 +233,22 @@ export function campaignRoutes(
       return c.json(
         {
           error:
-            "Check consent, unique international numbers and a future window of at least two minutes on the same day.",
+            "Check the campaign name, date, time zone, consent and up to 1,000 unique international numbers.",
         },
         400,
       );
+    const reviewed = z.object({ agentBinding: z.literal(client.agent.binding) }).safeParse(body);
+    if (!reviewed.success)
+      return c.json(
+        {
+          error:
+            "The calling setup changed. Reopen Call campaigns and review the caller and agent again.",
+        },
+        409,
+      );
     const { id, name, start, end, phones } = parsed.data;
+    const timingError = windowError(start, end, phones.length);
+    if (timingError) return c.json({ error: timingError }, 400);
     const token = randomBytes(32).toString("hex");
     const reserved = await db
       .insert(table)

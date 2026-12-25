@@ -3,10 +3,12 @@ import { type ReactNode, useEffect, useRef } from "react";
 export function Dialog({
   title,
   close,
+  pending = false,
   children,
 }: {
   title: string;
   close: () => void;
+  pending?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -16,10 +18,24 @@ export function Dialog({
     return () => dialog?.close();
   }, []);
   return (
-    <dialog ref={ref} className="builder-dialog" onCancel={close} aria-labelledby="dialog-heading">
+    <dialog
+      ref={ref}
+      className="builder-dialog"
+      onCancel={(e) => {
+        if (pending) e.preventDefault();
+        else close();
+      }}
+      aria-labelledby="dialog-heading"
+    >
       <div className="row">
         <h2 id="dialog-heading">{title}</h2>
-        <button className="icon" type="button" aria-label="Close" onClick={close}>
+        <button
+          className="icon"
+          type="button"
+          aria-label="Close"
+          disabled={pending}
+          onClick={close}
+        >
           <X />
         </button>
       </div>

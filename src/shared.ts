@@ -28,6 +28,9 @@ export const languages = [
   "Urdu",
 ] as const;
 export type Language = (typeof languages)[number];
+export function hasCalling(language: Language) {
+  return templateLanguages.some((l) => l === language);
+}
 export function hasVoice(language: Language) {
   return bulbulLanguages.some((l) => l === language);
 }
@@ -77,4 +80,12 @@ export type Workspace = {
   calls: Call[];
   live: boolean;
   assistant?: "Sarvam" | "OpenAI";
+  draftDefault?: string;
+  draftModel?: {
+    id: string;
+    name: string;
+    baseUrl: string;
+    provider: "sarvam" | "custom";
+    model: string;
+  };
 };

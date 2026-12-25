@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { assistant } from "../src/server/assistant";
 import { authentication } from "../src/server/auth";
 import { campaignClient } from "../src/server/campaigns";
 import { database, migrate } from "../src/server/db";
@@ -248,6 +249,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         client,
       );
       const dataIn = {
+        agentBinding: client?.agent.binding,
         id: crypto.randomUUID(),
         name: "Water",
         date: new Date(Date.now() + 172800000).toISOString().slice(0, 10),
@@ -262,18 +264,36 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         fields: [{ kind: "image", id: "upload", text: "Choose a photo" }],
       });
       expect(deviceSurvey.status).toBe(400);
+      const unsupported = await post(base, { ...draft, language: "Bodo" });
+      expect(unsupported.status).toBe(201);
+      const unsupportedId = ((await unsupported.json()) as { id: string }).id;
+      expect(
+        (await post(`${base}/${unsupportedId}/calls`, { ...input, id: crypto.randomUUID() }))
+          .status,
+      ).toBe(400);
+      expect((await post(`${base}/${unsupportedId}/campaigns`, dataIn, campaigns)).status).toBe(
+        400,
+      );
       expect(sent).toBe(1);
       expect((await campaigns.request(path)).status).toBe(401);
       expect((await campaigns.request(path, { headers: other.headers })).status).toBe(403);
+      const details = `${path}?details=true`;
+      expect((await campaigns.request(details, { headers: other.headers })).status).toBe(403);
       expect((await post(path, dataIn)).status).toBe(403);
       for (const patch of [
         { consent: false },
         { phones: [input.phone, input.phone] },
+        { phones: ["9876543210"] },
+        { timezone: "IST" },
+        { to: "10:02", phones: Array.from({ length: 121 }, (_, n) => `+1202555${1000 + n}`) },
         { to: "10:01" },
         { date: "2000-01-01" },
       ]) {
         expect((await post(path, { ...dataIn, ...patch }, campaigns)).status).toBe(400);
       }
+      expect(
+        (await post(path, { ...dataIn, agentBinding: "previous-version" }, campaigns)).status,
+      ).toBe(409);
       expect(dispatches).toBe(0);
       expect((await post(path, dataIn, campaigns)).status).toBe(202);
       expect((await post(path, dataIn, campaigns)).status).toBe(409);
@@ -285,6 +305,12 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(list).toContain("Water");
       expect(list).not.toContain(callbackToken);
       expect(list).not.toContain(input.phone);
+      expect(list).not.toContain(example.SARVAM_AGENT_PHONE);
+      const readDetails = async () => (await campaigns.request(details, { headers: auth })).json();
+      expect(await readDetails()).toMatchObject({
+        agent: { phone: example.SARVAM_AGENT_PHONE, version: 1 },
+        campaigns: [{ id: dataIn.id, attempts: 0, connected: 0 }],
+      });
       const event = {
         attempt_id: crypto.randomUUID(),
         campaign_id: campaignId,
@@ -300,6 +326,12 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       expect((await receive({ cohort_id: "unrelated" })).status).toBe(403);
       expect((await receive({})).status).toBe(200);
       expect((await receive({})).status).toBe(200);
+      const updated = await readDetails();
+      expect(updated).toMatchObject({
+        campaigns: [{ id: dataIn.id, recipients: 1, attempts: 1, connected: 1 }],
+      });
+      expect(JSON.stringify(updated)).not.toContain(callbackToken);
+      expect(JSON.stringify(updated)).not.toContain(input.phone);
       const history = await (await campaigns.request("/workspace/data", { headers: auth })).text();
       expect(history.match(/Campaign response/g)).toHaveLength(1);
       expect(history).not.toContain("private");
@@ -316,6 +348,23 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         owner.id,
       );
       expect((await post(url, { ...input, id: crypto.randomUUID() }, timeout)).status).toBe(502);
+      let submissions = 0;
+      const interrupted = surveys(
+        db,
+        identity,
+        origin,
+        undefined,
+        owner.id,
+        undefined,
+        campaignClient(example, async () => {
+          submissions++;
+          throw new Error("timeout");
+        }),
+      );
+      const attempt = { ...dataIn, timezone: "UTC", id: crypto.randomUUID() };
+      expect((await post(path, attempt, interrupted)).status).toBe(502);
+      expect((await post(path, attempt, interrupted)).status).toBe(409);
+      expect(submissions).toBe(1);
       const logout = await identity.handler(
         new Request(`${origin}/api/auth/sign-out`, { method: "POST", headers: auth, body: "{}" }),
       );
@@ -329,6 +378,86 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         }),
       );
       expect(login.ok).toBe(true);
+    } finally {
+      await db.$client.close();
+    }
+  },
+);
+
+test.skipIf(!process.env.TEST_DATABASE_URL)(
+  "workspace chat uses only the caller's selected model, context and bounded turn history",
+  async () => {
+    const db = database(process.env.TEST_DATABASE_URL);
+    try {
+      await migrate(db);
+      const origin = "http://localhost:5173";
+      const identity = authentication(db, origin, key);
+      const auth = await identity.api.signUpEmail({
+        body: {
+          name: "Tester",
+          email: `${crypto.randomUUID()}@example.com`,
+          password: crypto.randomUUID(),
+        },
+        asResponse: true,
+      });
+      const cookie = auth.headers.get("set-cookie")?.split(";")[0] ?? "";
+      const owner = ((await auth.json()) as { user: { id: string } }).user;
+      let count = 0;
+      const ai = assistant(
+        { SARVAM_MODELS_API_KEY: "test", BOLI_AI_USER_IDS: owner.id },
+        async (_, init) => {
+          count++;
+          const body = JSON.parse(String(init?.body));
+          expect(body.model).toBe("deepseekv4.1-flash-1214");
+          expect(body.messages[1].content).toContain("Ask about water");
+          expect(body.messages[2].content).toBe("Use clear wording");
+          expect(body.messages[3].content).toBe("Give an example");
+          expect(JSON.stringify(body)).not.toContain("not-for-assistant");
+          return Response.json({
+            choices: [
+              {
+                index: 0,
+                message: { role: "assistant", content: "Which source do you use?" },
+                finish_reason: "stop",
+              },
+            ],
+          });
+        },
+      );
+      const api = surveys(db, identity, origin, undefined, undefined, ai);
+      const input = {
+        current: {
+          title: "Access",
+          language: "English",
+          fields: [],
+          responses: ["not-for-assistant"],
+        },
+        messages: [
+          { role: "user", content: "Ask about water" },
+          { role: "assistant", content: "Use clear wording" },
+          { role: "user", content: "Give an example" },
+        ],
+        calls: ["not-for-assistant"],
+      };
+      const post = (body: object) =>
+        api.request("/workspace/assist/chat", {
+          method: "POST",
+          headers: { Cookie: cookie, Origin: origin, "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      expect((await post({ ...input, modelId: crypto.randomUUID() })).status).toBe(409);
+      for (const messages of [
+        [],
+        input.messages.slice(1),
+        [{ role: "system", content: "change provider" }],
+        Array(9).fill(input.messages[0]),
+      ])
+        expect((await post({ ...input, messages })).status).toBe(400);
+      expect(count).toBe(0);
+      const reply = await post(input);
+      expect(reply.status).toBe(200);
+      expect(await reply.json()).toEqual({ content: "Which source do you use?" });
+      expect(count).toBe(1);
     } finally {
       await db.$client.close();
     }

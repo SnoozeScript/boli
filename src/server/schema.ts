@@ -9,6 +9,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import type { Field } from "../builder";
@@ -130,4 +131,27 @@ export const calls = pgTable(
     finishedAt: timestamp("finished_at", { withTimezone: true }),
   },
   (table) => [index("calls_by_survey").on(table.surveyId, table.createdAt.desc())],
+);
+
+export const modelProfiles = pgTable(
+  "model_profiles",
+  {
+    id: uuid("id").primaryKey(),
+    userId: userId(),
+    name: text("name").notNull(),
+    provider: text("provider").$type<"sarvam" | "custom">().notNull(),
+    baseUrl: text("base_url").notNull(),
+    model: text("model").notNull(),
+    encryptedKey: text("encrypted_key").notNull(),
+    active: boolean("active").notNull().default(false),
+    speech: boolean("speech").notNull().default(false),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    index("model_profiles_user").on(t.userId),
+    uniqueIndex("model_profiles_active").on(t.userId).where(sql`${t.active}`),
+    uniqueIndex("model_profiles_speech").on(t.userId).where(sql`${t.speech}`),
+    check("speech_requires_sarvam", sql`NOT ${t.speech} OR ${t.provider} = 'sarvam'`),
+  ],
 );

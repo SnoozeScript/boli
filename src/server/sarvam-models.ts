@@ -1,8 +1,7 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { generateText, Output } from "ai";
 import { z } from "zod";
-import { instructions, type ProposalRequest } from "../assistant";
-import { answerError, arrayAnswer, type Form, formSchema } from "../builder";
+import { answerError, arrayAnswer, type Form } from "../builder";
 import { hasVoice, type Language } from "../shared";
 import {
   languageCode,
@@ -73,11 +72,6 @@ export function sarvamModels(key: string, send: Send) {
     return output;
   }
   return {
-    async propose(input: ProposalRequest) {
-      const form = formSchema.parse(await json(instructions, input, new AbortController().signal));
-      if (form.language !== input.current.language) throw new Error("Language changed.");
-      return form;
-    },
     translate(form: Form, target: Language, signal: AbortSignal) {
       const deadline = AbortSignal.any([signal, AbortSignal.timeout(60000)]);
       return translateForm(form, target, (body) => post("/translate", body, deadline));

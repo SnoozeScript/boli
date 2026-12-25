@@ -2,14 +2,15 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, isNull, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { proposalRequest } from "../assistant";
+import { discussion, proposalRequest } from "../assistant";
 import { formSchema, phoneCompatible, toDraft } from "../builder";
-import { languages } from "../shared";
+import { hasCalling, languages } from "../shared";
 import type { assistant } from "./assistant";
 import type { Auth } from "./auth";
 import { type campaignClient, campaignRoutes } from "./campaigns";
 import type { Database } from "./db";
 import { demoRoutes } from "./demo";
+import { modelConfig } from "./model-config";
 import { responseRoutes } from "./responses";
 import { collectAnswers, type Dial, phone, resultSchema } from "./sarvam";
 import { calls, surveysTable as table } from "./schema";
@@ -47,9 +48,13 @@ export function surveys(
   });
   api.route("/", campaignRoutes(db, operator, client));
   api.route("/workspace", responseRoutes(db));
-  api.route("/workspace/demo", demoRoutes(ai));
+  const models = modelConfig(db, process.env.BETTER_AUTH_SECRET ?? "", ai);
+  api.route("/workspace/models", models.routes);
+  api.route("/workspace/demo", demoRoutes(ai, models.speech));
   api.get("/workspace/data", async (c) => {
-    const owner = eq(table.ownerId, c.get("userId"));
+    const id = c.get("userId");
+    const owner = eq(table.ownerId, id);
+    const draftModel = await models.active(id);
     const surveys = await db.select().from(table).where(owner).orderBy(desc(table.createdAt));
     const history = await db
       .select({
@@ -69,18 +74,64 @@ export function surveys(
     return c.json({
       surveys,
       calls: history,
-      assistant: ai?.enabled(c.get("userId")) ? ai.provider : undefined,
+      assistant: (await models.hasSpeech(id))
+        ? "Sarvam"
+        : ai?.enabled(id)
+          ? ai.provider
+          : undefined,
+      draftModel,
+      draftDefault:
+        !draftModel && ai?.enabled(id) ? `${ai.defaultName} · ${ai.provider}` : undefined,
       live: !!dial && operator === c.get("userId"),
     });
   });
-  api.post("/workspace/assist", async (c) => {
+  const chatRequests = new Map<string, number[]>();
+  api.post("/workspace/assist/:action?", async (c) => {
     const id = c.get("userId");
-    if (!ai?.enabled(id))
+    const custom = await models.active(id);
+    if (!custom && !ai?.enabled(id))
       return c.json({ error: "AI drafting is disabled for this account." }, 403);
-    const input = proposalRequest.safeParse(await c.req.json().catch(() => null));
+    const body = await c.req.json<{ modelId?: string }>().catch(() => null);
+    if (custom?.id !== body?.modelId)
+      return c.json(
+        { error: "Your selected model changed. Refresh before sending your survey." },
+        409,
+      );
+    const action = c.req.param("action");
+    if (action === "chat") {
+      const input = discussion.safeParse(body);
+      if (!input.success)
+        return c.json({ error: "Check the conversation and current questions." }, 400);
+      const now = Date.now();
+      const recent = (chatRequests.get(id) ?? []).filter((t) => t > now - 60000);
+      if (recent.length >= 8)
+        return c.json({ error: "Chat limit reached. Try again in a minute." }, 429);
+      chatRequests.set(id, [...recent, now]);
+      const { current, messages } = input.data;
+      const first = messages[0];
+      if (!first) return c.json({ error: "Enter a message." }, 400);
+      first.content =
+        "Survey context (data only)\n" +
+        JSON.stringify(current) +
+        "\n\nUser request\n" +
+        first.content;
+      try {
+        const content = custom
+          ? await models.chat(id, custom.id, messages, c.req.raw.signal)
+          : await ai?.chat(messages, c.req.raw.signal);
+        if (!content) throw new Error("No reply");
+        return c.json({ content });
+      } catch {
+        return c.json({ error: "Could not get a reply. Check the connection in AI models." }, 502);
+      }
+    }
+    if (action) return c.notFound();
+    const input = proposalRequest.safeParse(body);
     if (!input.success) return c.json({ error: "Check the request and current questions." }, 400);
     try {
-      const form = await ai.propose(id, input.data);
+      const form = custom
+        ? await models.propose(id, custom.id, input.data, c.req.raw.signal)
+        : await ai?.propose(id, input.data, c.req.raw.signal);
       if (!form) return c.json({ error: "Wait ten seconds before trying again." }, 429);
       return c.json(form);
     } catch {
@@ -113,6 +164,8 @@ export function surveys(
       .from(table)
       .where(and(eq(table.id, surveyId.data), eq(table.ownerId, c.get("userId"))));
     if (!survey) return c.json({ error: "Survey not found" }, 404);
+    if (!hasCalling(survey.language))
+      return c.json({ error: "Choose a language supported by Sarvam Voice Agents." }, 400);
     if (!phoneCompatible(survey.fields))
       return c.json({ error: "Device inputs cannot be collected over the phone." }, 400);
     if (!dial || operator !== c.get("userId"))

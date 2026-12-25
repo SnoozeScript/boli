@@ -1475,3 +1475,109 @@ body:has(.builder-dialog[open]) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.assist-modes {
+  display: inline-flex;
+  padding: 3px;
+  gap: 3px;
+  margin-top: 14px;
+  background: var(--tint);
+  border-radius: 8px;
+}
+.assist-modes button {
+  border: 0;
+  background: transparent;
+  padding: 5px 14px;
+  font-size: 13px;
+}
+.assist-modes button[aria-pressed="true"] {
+  color: var(--green);
+  background: white;
+  box-shadow: 0 1px 3px #122b1a18;
+}
+.design-chat {
+  margin: 14px 0 6px;
+  max-height: 32dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--line);
+  white-space: pre-wrap;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.design-chat div {
+  padding: 10px 12px;
+}
+.design-chat div:nth-child(odd) {
+  background: var(--tint);
+}
+.builder-dialog .design-chat strong {
+  display: block;
+  font-size: 12px;
+  color: var(--green);
+}
+.builder-dialog .assist-destination {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.language-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.more-languages {
+  margin-top: 14px;
+  font-size: 13px;
+}
+.more-languages summary {
+  cursor: pointer;
+  color: var(--green);
+  font-weight: 600;
+}
+.more-languages fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 5px;
+  border: 0;
+  padding: 8px 0;
+}
+.more-languages legend {
+  color: var(--green);
+  font-weight: 600;
+}
+.more-languages fieldset label {
+  margin: 0;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 450;
+  font-size: 13px;
+  padding-block: 3px;
+}
+.more-languages input[type="checkbox"] {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+}
+.builder-dialog .agent-setup details {
+  border-top: 1px solid var(--line);
+  padding-block: 14px;
+  font-size: 14px;
+}
+.agent-setup summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.agent-setup .setup-snippet {
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: var(--tint);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.agent-setup textarea {
+  width: 100%;
+  line-height: 1.45;
+  font-size: 13px;
+  resize: vertical;
+}

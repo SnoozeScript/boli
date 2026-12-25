@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { agentQuestions } from "../agent-script";
 import {
   type Answer,
   answerError,
@@ -6,11 +7,12 @@ import {
   choices,
   displayAnswer,
   type Field,
-  mapRules,
   numeric,
   walk,
 } from "../builder";
 import type { Survey } from "../shared";
+
+export { agentQuestions };
 
 export const phone = z.string().regex(/^\+[1-9]\d{7,14}$/);
 export const settings = z.object({
@@ -30,79 +32,6 @@ export const resultSchema = z.object({
   webhook_config: z.object({ metadata: z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) }) }),
   final_agent_variables: z.record(z.string(), z.unknown()).nullish(),
 });
-
-export function agentQuestions(survey: Survey) {
-  const fields = survey.fields;
-  if (
-    !fields ||
-    fields.every(
-      (f) =>
-        f.kind === "text" &&
-        !f.required &&
-        !f.rules.length &&
-        !f.groups?.length &&
-        !f.routes?.length &&
-        !f.checks?.length &&
-        !f.requiredIf &&
-        !f.sectionIf &&
-        !f.hint &&
-        !f.guidance &&
-        !f.section &&
-        !f.defaultValue,
-    )
-  )
-    return survey.questions;
-  const slot = (id: string) =>
-    id === "@end" ? "end" : `answer_${fields.findIndex((f) => f.id === id) + 1}`;
-  return fields.map((f, i) => {
-    const mapped = mapRules(f, (r) => ({
-      ...r,
-      source: slot(r.source),
-      reference: r.reference && slot(r.reference),
-    }));
-    const encode = (r: Field["rules"][number]) => {
-      const { source, ...rest } = r;
-      return { slot: source, ...rest };
-    };
-    const group = (g: { rules: Field["rules"]; match: Field["match"] }) => ({
-      match: g.match,
-      rules: g.rules.map(encode),
-    });
-    return {
-      slot: `answer_${i + 1}`,
-      question: f.text,
-      type: f.kind,
-      required: f.required,
-      spokenOptions: f.spokenOptions,
-      options: f.options.length ? f.options : undefined,
-      min: f.min,
-      max: f.max,
-      step: f.step,
-      rows: f.rows,
-      other: f.other,
-      section: f.section,
-      hint: f.hint,
-      guidance: f.guidance,
-      defaultValue: f.defaultValue,
-      requiredMessage: f.requiredMessage,
-      invalidMessage: f.invalidMessage,
-      calculation: f.calculation && { ...f.calculation, sources: f.calculation.sources.map(slot) },
-      sectionIf: mapped.sectionIf && group(mapped.sectionIf),
-      requiredIf: mapped.requiredIf && group(mapped.requiredIf),
-      checks: mapped.checks?.map(encode),
-      checkMatch: f.checkMatch,
-      askIf:
-        f.rules.length || f.groups?.length
-          ? { ...group(mapped), groups: mapped.groups?.map(group) }
-          : undefined,
-      routes: mapped.routes?.map((r) => ({
-        ...group(r),
-        groups: r.groups?.map(group),
-        to: slot(r.to),
-      })),
-    };
-  });
-}
 
 function selectedAnswers(text: string) {
   try {
