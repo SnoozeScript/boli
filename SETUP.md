@@ -23,6 +23,10 @@ Open [localhost:5173](http://localhost:5173). Vite forwards `/api` to Bun on por
 2. Choose **Use template** on an empty dashboard or **New survey** for a blank questionnaire. Add up to ten questions.
 3. Save the survey, return to **Dashboard** and reopen it. Sign out and sign back in to check persistence.
 
+Better Auth stores accounts and sessions in PostgreSQL. Open **Account** to edit your name or change your password. Changing the password signs out other sessions. Email verification and password recovery emails are not configured.
+
+The dashboard searches saved surveys by title or language. **Save as copy** keeps the original questions and responses together. Recent calls shows up to 100 calls for your account. Recent responses counts calls in that list with at least one answer.
+
 The [drinking water template](src/web/example.ts) includes English, Hindi, Tamil, Telugu, Bengali, Marathi, Gujarati, Kannada, Malayalam, Punjabi, Odia and Assamese. Changing languages switches the unedited template. Write custom questions in the intended language and review them with a local speaker.
 
 ### Run the production image locally

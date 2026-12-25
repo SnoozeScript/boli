@@ -50,8 +50,10 @@ test("signed-in users return to their workspace from the homepage", () => {
   expect(html).not.toContain("Sign out");
 });
 
-test("the workspace keeps its sign-out control", () => {
+test("the workspace links to the dashboard, account settings and sign-out control", () => {
   const html = renderToStaticMarkup(<Header home={false} user="Sam" logout={() => {}} />);
+  expect(html).toContain('href="#dashboard"');
+  expect(html).toContain('href="#account"');
   expect(html).toContain("Sign out");
 });
 
