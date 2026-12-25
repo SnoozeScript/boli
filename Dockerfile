@@ -20,7 +20,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/REVISION ./REVISION
 COPY src/server ./src/server
-COPY src/shared.ts ./src/shared.ts
+COPY src/*.ts ./src/
 COPY db ./db
 USER bun
 EXPOSE 3000
