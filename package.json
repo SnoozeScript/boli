@@ -1,0 +1,34 @@
+{
+  "name": "boli",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.5.0",
+  "scripts": {
+    "dev": "bun run --parallel dev:api dev:web",
+    "dev:api": "bun --watch src/server/index.ts",
+    "dev:web": "bun --bun vite",
+    "build": "bun --bun vite build",
+    "start": "bun src/server/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "db:migrate": "bun src/server/db.ts",
+    "check": "bun run lint && bun run typecheck && bun test && bun run build",
+    "lint": "biome ci ."
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^6.0.0",
+    "hono": "^5.0.5",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@types/bun": "^1.5.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "5.9.3",
+    "vite": "^8.4.6"
+  }
+}

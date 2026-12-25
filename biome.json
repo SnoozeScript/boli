@@ -1,0 +1,5 @@
+{
+  "files": { "includes": ["src/**", "tests/**", "vite.config.ts"] },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "linter": { "enabled": true }
+}

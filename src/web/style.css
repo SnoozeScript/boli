@@ -1,0 +1,23 @@
+body {
+  margin: 0;
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  background: #f7f7f1;
+  color: #142f27;
+  font:
+    18px "DM Sans Variable",
+    sans-serif;
+  text-align: center;
+}
+h1 {
+  margin: 8px 0;
+  font-size: 64px;
+  letter-spacing: -4px;
+}
+p {
+  margin: 0 0 30px;
+}
+small {
+  color: #287458;
+}

@@ -1,0 +1,31 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: boli
+      POSTGRES_USER: boli
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [private]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U boli -d boli"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://boli:${POSTGRES_PASSWORD:?}@db:5432/boli
+      BOLI_ADMIN_TOKEN: ${BOLI_ADMIN_TOKEN:?Set BOLI_ADMIN_TOKEN}
+    networks: [private, default]
+networks:
+  private:
+    internal: true
+volumes:
+  pgdata:

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export POSTGRES_PASSWORD=ci-only BOLI_ADMIN_TOKEN=isolated-test-token-for-boli-only
+export LIVE_CALLS=false DB_PORT=55438 WEB_PORT=3308
+export TEST_DATABASE_URL="postgres://boli:$POSTGRES_PASSWORD@127.0.0.1:$DB_PORT/boli"
+stack=(docker compose --project-name "boli-check-$$" -f compose.yml -f compose.local.yml)
+cleanup() {
+  if [[ $? -ne 0 ]]; then "${stack[@]}" logs --tail 40; fi
+  "${stack[@]}" down --volumes
+}
+trap cleanup EXIT
+"${stack[@]}" up -d --wait --wait-timeout 90 db
+bun run check
+"${stack[@]}" up --build -d --wait --wait-timeout 120
+base="http://127.0.0.1:$WEB_PORT"
+curl -fsS "$base/api/health" | grep -q '"ready"'
+page=$(curl -fsS "$base/")
+asset=$(echo "$page" | grep -Eo '/assets/[^"]+\.js')
+curl -fsS "$base$asset" -o /dev/null
+test "$(curl -s -o /dev/null -w '%{http_code}' "$base/.env")" = 404
