@@ -1,4 +1,4 @@
-# Boli
+# <img src="docs/boli-logo.png" width="64" alt="" align="center"> Boli · बोली · বলি · બોલી
 
 **Multilingual surveys over ordinary phone calls.** A rider can describe a late bus in their own language. The survey team gets an answer tied to the exact question it asked.
 

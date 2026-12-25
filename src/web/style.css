@@ -85,9 +85,6 @@ nav {
   font-size: 31px;
   letter-spacing: -1.7px;
 }
-.brand svg {
-  color: #e65e26;
-}
 .heading {
   margin: 52px 0 30px;
 }
@@ -523,5 +520,73 @@ em {
   }
   .history .row {
     flex-wrap: wrap;
+  }
+}
+.brand {
+  position: relative;
+  display: inline-flex;
+  gap: 5px;
+  letter-spacing: -1.9px;
+  padding-right: 85px;
+  line-height: 1;
+}
+.brand img {
+  width: 58px;
+  height: 58px;
+}
+.brand b {
+  font-weight: 780;
+}
+.brand .scripts {
+  position: absolute;
+  display: block;
+  left: 123px;
+  top: 50%;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0;
+  color: #bd4d21;
+  white-space: nowrap;
+}
+.scripts span {
+  position: absolute;
+}
+.scripts [lang="hi"] {
+  transform: translate(0, -20px) rotate(-12deg);
+  font-size: 15px;
+}
+.scripts [lang="bn"] {
+  transform: translate(8px, 4px) rotate(9deg);
+  color: #377563;
+  font-size: 14px;
+}
+.scripts [lang="gu"] {
+  transform: translate(37px, -9px) rotate(-8deg);
+  color: #238165;
+  font-size: 13px;
+}
+@media (max-width: 560px) {
+  .brand {
+    padding-right: 0;
+    gap: 3px;
+    font-size: 28px;
+  }
+  .brand img {
+    height: 42px;
+    width: 42px;
+  }
+  .brand .scripts {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  nav .cta svg {
+    display: none;
+  }
+  .links button {
+    padding: 9px;
+  }
+  .links {
+    font-size: 13px;
   }
 }

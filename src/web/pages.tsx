@@ -11,14 +11,20 @@ import {
 import { useState } from "react";
 import type { Survey, Workspace } from "../shared";
 import illustration from "./boli.webp";
+import mark from "./mark.webp";
 
 export function Header({ user, logout }: { user?: string; logout: () => void }) {
   return (
     <header>
       <nav>
         <a href="#home" className="brand">
-          <AudioLines size={31} strokeWidth={2.7} />
-          Boli
+          <img src={mark} alt="" />
+          <b>Boli</b>
+          <span className="scripts" aria-hidden="true">
+            <span lang="hi">बोली</span>
+            <span lang="bn">বলি</span>
+            <span lang="gu">બોલી</span>
+          </span>
         </a>
         {user ? (
           <div className="links">
