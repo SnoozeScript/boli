@@ -5,6 +5,7 @@ import { Agent } from "../src/web/builder/Agent";
 import { LogicEditor } from "../src/web/builder/Logic";
 import { Panel } from "../src/web/builder/Panel";
 import { FieldPicker, Question, withType } from "../src/web/builder/Question";
+import { Translation } from "../src/web/builder/SurveyTools";
 
 test("the field picker offers every type and clears incompatible settings", () => {
   const html = renderToStaticMarkup(<FieldPicker insert={() => {}} disabled={false} />);
@@ -83,4 +84,21 @@ test("a fallback link can be retargeted, but cannot accidentally gain a conditio
   expect(html).toContain("Otherwise");
   expect(html).not.toContain("Add condition");
   expect(html).toContain("Add check");
+});
+
+test("language changes on completed forms offer Sarvam review or require confirmation of manual wording", () => {
+  const props = {
+    form: { language: "English" as const, title: "Test", fields: [blank("First?")] },
+    initialTarget: "Hindi" as const,
+    close: () => {},
+    apply: () => {},
+    manual: () => {},
+  };
+  const disabled = renderToStaticMarkup(<Translation {...props} enabled={false} />);
+  expect(disabled).toContain("Sarvam translation is unavailable");
+  expect(disabled).toContain("Already written in Hindi");
+  expect(disabled).not.toContain("Translate survey");
+  const ready = renderToStaticMarkup(<Translation {...props} enabled />);
+  expect(ready).toContain("Translate survey");
+  expect(ready).toContain("Translate to");
 });

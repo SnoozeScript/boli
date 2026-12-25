@@ -112,7 +112,16 @@ function Turn({
       )}
       {error && <p className="voice-note">{error}</p>}
       <fieldset disabled={busy}>
-        <Responses f={f} values={values} labels={labels} answer={answer} set={setAnswer} />
+        <Responses
+          f={f}
+          values={values}
+          labels={labels}
+          answer={answer}
+          set={(value) => {
+            setAnswer(value);
+            setMessage("");
+          }}
+        />
       </fieldset>
       <div aria-live="polite">
         {listening && (

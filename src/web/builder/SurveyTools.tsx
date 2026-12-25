@@ -34,9 +34,11 @@ export function Translation({
   close,
   apply,
   initialTarget,
+  enabled,
   manual,
 }: Props & {
   apply: (form: Form) => void;
+  enabled: boolean;
   initialTarget?: Language;
   manual?: (language: Language) => void;
 }) {
@@ -46,6 +48,25 @@ export function Translation({
   );
   const [result, setResult] = useState<Form>();
   const { busy, run, alert } = useJob();
+  if (!enabled)
+    return (
+      <Dialog title="Change call language" close={close}>
+        <p>
+          Sarvam translation is unavailable for this account. Only change the call language if your
+          questions are already written in {target}.
+        </p>
+        <div className="dialog-actions">
+          <button type="button" onClick={close}>
+            Cancel
+          </button>
+          {manual && (
+            <button type="button" className="cta" onClick={() => manual(target)}>
+              Already written in {target}
+            </button>
+          )}
+        </div>
+      </Dialog>
+    );
   return (
     <Dialog title="Translate survey" close={close}>
       <p>

@@ -456,8 +456,8 @@ export default function Studio({
                     value={form.language}
                     onChange={(e) => {
                       const language = e.target.value as Form["language"];
-                      if (assistant === "Sarvam" && fields.some((f) => f.text.trim())) {
-                        if (!valid)
+                      if (fields.some((f) => f.text.trim())) {
+                        if (!valid && assistant === "Sarvam")
                           return setError(`Finish the survey before translating it. ${reason}`);
                         setTranslationTarget(language);
                         setDialog("translate");
@@ -467,10 +467,6 @@ export default function Studio({
                         language,
                         fields: fields.map((f) => ({ ...f, spokenOptions: undefined })),
                       });
-                      if (fields.some((f) => f.text))
-                        setNotice(
-                          "Language set for manually written questions. Sarvam translation is unavailable for this account.",
-                        );
                     }}
                   >
                     {languages.map((l) => (
@@ -754,8 +750,9 @@ export default function Studio({
       {dialog === "campaigns" && live && callable && saved && (
         <Campaigns id={saved} request={request} close={() => setDialog(undefined)} />
       )}
-      {dialog === "translate" && valid && (
+      {dialog === "translate" && (
         <Translation
+          enabled={assistant === "Sarvam" && !!valid}
           initialTarget={translationTarget}
           manual={
             translationTarget
@@ -768,7 +765,7 @@ export default function Studio({
                 }
               : undefined
           }
-          form={valid}
+          form={valid ?? form}
           close={() => setDialog(undefined)}
           apply={(proposal) => {
             change(proposal);
