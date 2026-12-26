@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import type { Form } from "../builder";
 import type { Workspace } from "../shared";
 import { authClient } from "./auth";
 import { Dashboard } from "./Dashboard";
@@ -20,7 +21,7 @@ async function request<T>(path: string, body?: unknown, signal?: AbortSignal): P
   return response.json();
 }
 
-export function WorkspacePage({ page }: { page: string }) {
+export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
   const [workspace, setWorkspace] = useState<Workspace>();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -94,8 +95,7 @@ export function WorkspacePage({ page }: { page: string }) {
           <Studio
             request={request}
             assistant={workspace.assistant}
-            draftModel={workspace.draftModel}
-            draftDefault={workspace.draftDefault}
+            seed={seed}
             onCopy={(survey) =>
               setWorkspace(
                 (current) => current && { ...current, surveys: [survey, ...current.surveys] },

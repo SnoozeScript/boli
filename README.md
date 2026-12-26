@@ -36,7 +36,7 @@ A field team writes the questions. [Sarvam Voice Agents](https://docs.sarvam.ai/
 
 1. [Create an account](https://boli.snoozescript.dev/#signup) and choose **New survey**.
 2. Name your survey, choose a language and add questions using the field picker.
-3. Select **Test** and **Start demo** to rehearse the conversation without placing a call. Save the survey and reopen it from **Surveys**.
+3. Select **Test** and **Start voice test** or **Test with text** to rehearse the conversation without placing a call. Save the survey and reopen it from **Surveys**.
 
 The [survey builder](SETUP.md#survey-builder) has 26 phone-compatible field types, a searchable palette and an interactive flow diagram. Link answers to later questions, apply conditions and test a branch with the agent in the same window. Open [Responses](SETUP.md#responses) to review answered calls or explicitly saved test runs. [AI drafting](SETUP.md#ai-drafting) can propose a survey for review using a compatible browser or a configured AI provider. Connect [personal models](SETUP.md#personal-models) to chat with DeepSeek through Sarvam Token Factory or switch between custom endpoints. [Enable Sarvam](SETUP.md#enable-sarvam-drafting-and-speech) to draft and translate questions, generate MP3 prompts, rehearse with spoken answers and review findings linked to individual responses.
 

@@ -1,0 +1,62 @@
+export const pages = {
+  Dashboard: {
+    description:
+      "Dashboard shows saved survey and language counts, recent responses, surveys and calls. New survey opens the builder.",
+    suggestions: [
+      "How do I start a survey?",
+      "What should I check before calling?",
+      "Draft a short feedback survey",
+    ],
+  },
+  Surveys: {
+    description:
+      "Surveys lists saved questionnaires. Search by title or language. Open one to edit it or try the agent. Saving a changed survey makes a separate copy.",
+    suggestions: [
+      "How do I add skip logic?",
+      "How do I translate a survey?",
+      "Draft a customer satisfaction survey",
+    ],
+  },
+  Responses: {
+    description:
+      "Responses shows saved answers. Switch between Calls and Test runs and filter by survey. Open a row to see the answers or return to its survey.",
+    suggestions: [
+      "Where are my test responses?",
+      "How can I review a single survey?",
+      "How do I collect more responses?",
+    ],
+  },
+  "Call history": {
+    description:
+      "Call history lists the latest 100 phone attempts. Open a row to check its outcome and reported answers. Test runs are under Responses.",
+    suggestions: [
+      "How do I schedule calls?",
+      "Where do I see answers?",
+      "How do I check a campaign?",
+    ],
+  },
+  "AI models": {
+    description:
+      "AI models lets you save Sarvam Token Factory and OpenAI-compatible endpoints. Choose the assistant and the Sarvam speech key separately. Testing a connection can incur charges.",
+    suggestions: [
+      "How do I connect DeepSeek?",
+      "Can I add a custom endpoint?",
+      "How do I turn on voice and translation?",
+    ],
+  },
+  Account: {
+    description:
+      "Account shows your Boli account ID and settings for name and password. Changing your password signs out other sessions.",
+    suggestions: [
+      "Where is my account ID?",
+      "How do I set up voice?",
+      "How do I change my password?",
+    ],
+  },
+  Builder: {
+    description:
+      "The survey builder has a field palette on the left, questions in the middle, and Test, Logic and Tools in the inspector. Flow shows links. Review AI drafts before applying them and save a copy to keep changes.",
+    suggestions: ["Review my survey", "How do I add skip logic?", "How do I test the call?"],
+  },
+} as const;
+export type Screen = keyof typeof pages;

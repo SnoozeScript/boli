@@ -157,10 +157,10 @@ export function modelConfig(
       await change(tx);
     });
   }
-  async function connection(uid: string, id: string) {
+  async function connection(uid: string, id: string, explicit = false) {
     if (!available) throw missing();
     const [profile] = await db.select().from(profiles).where(byId(uid, id));
-    if (!profile?.active) throw missing();
+    if (!profile || (!profile.active && !explicit)) throw missing();
     const url = canonicalUrl(profile.baseUrl, profile.provider);
     return compatibleAssistant(profile, keys.decrypt(profile), modelTransport(url, network));
   }
@@ -319,16 +319,23 @@ export function modelConfig(
       if (!profile) return;
       return sarvamModels(keys.decrypt(profile), network.send);
     },
-    async chat(uid: string, id: string, messages: ChatMessage[], signal: AbortSignal) {
-      return (await connection(uid, id)).chat(messages, signal);
+    async chat(
+      uid: string,
+      id: string,
+      messages: ChatMessage[],
+      signal: AbortSignal,
+      explicit = false,
+    ) {
+      return (await connection(uid, id, explicit)).chat(messages, signal);
     },
     async propose(
       uid: string,
       id: string,
       input: ProposalRequest,
       signal = new AbortController().signal,
+      explicit = false,
     ) {
-      const client = await connection(uid, id);
+      const client = await connection(uid, id, explicit);
       const now = Date.now();
       if (now - (lastDraft.get(uid) ?? 0) < 10000) return null;
       lastDraft.set(uid, now);

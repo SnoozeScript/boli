@@ -1,0 +1,77 @@
+.assistant-dock {
+  color: inherit;
+  padding: 7px;
+  background: #f6f7f8;
+  border: 0;
+  margin: 0;
+  box-sizing: border-box;
+  inset: auto;
+  overflow: hidden;
+  max-width: none;
+  max-height: none;
+  min-height: 0;
+}
+.assistant-dock:not(:modal) {
+  position: sticky;
+  top: var(--bar);
+  height: calc(100dvh - var(--bar));
+  min-width: 0;
+  align-self: start;
+  width: 100%;
+  z-index: 5;
+}
+:where(.studio-body) > .assistant-dock:not(:modal) {
+  position: relative;
+  top: 0;
+  height: 100%;
+  width: clamp(345px, 31vw, 440px);
+  flex: none;
+}
+.assistant-dock:modal {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  margin-left: auto;
+}
+.assistant-dock[data-expanded="true"]:modal {
+  width: min(880px, 100%);
+  height: min(940px, 100dvh);
+  margin: auto;
+  border-radius: 22px;
+}
+.assistant-dock::backdrop {
+  background: #16272140;
+}
+body:has(.assistant-dock:modal) {
+  overflow: hidden;
+}
+.assistant-status {
+  padding: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.shell .icon.assistant-trigger {
+  color: var(--green);
+  border-radius: 8px;
+}
+.shell .icon.assistant-trigger[aria-expanded="true"] {
+  background: var(--tint);
+}
+.shell .icon.assistant-trigger svg {
+  width: 17px;
+  height: 17px;
+}
+@media (max-width: 440px) {
+  .assistant-dock:modal {
+    padding: 0;
+  }
+  .assistant-dock:modal .survey-assistant {
+    border: 0;
+    border-radius: 0;
+  }
+  .shell .app-bar .toolbar-slot .cta {
+    padding-inline: 7px;
+  }
+}

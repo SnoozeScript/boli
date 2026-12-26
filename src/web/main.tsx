@@ -7,6 +7,7 @@ import "./home.css";
 import "./workspace.css";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import type { Form } from "../builder";
 import { Account, authClient, Login } from "./auth";
 import { ModelsPage } from "./Models";
 import { Footer, Header, Home } from "./pages";
@@ -14,6 +15,7 @@ import { Sidebar } from "./Sidebar";
 import { WorkspacePage } from "./Workspace";
 
 function App() {
+  const [seed, setSeed] = useState<{ owner: string; form: Form }>();
   const [page, setPage] = useState(location.hash);
   const { data, isPending, error, refetch } = authClient.useSession();
   const [signingOut, setSigningOut] = useState(false);
@@ -37,6 +39,7 @@ function App() {
         history.replaceState(null, "", e.oldURL);
         return;
       }
+      if (location.hash !== "#studio") setSeed(undefined);
       setPage(location.hash);
       setLogoutError("");
       window.scrollTo(0, 0);
@@ -62,7 +65,7 @@ function App() {
   }
   function content() {
     if (home) return <Home signedIn={!!user} />;
-    if (isPending || signingOut || (user && authPage))
+    if ((isPending && !user) || signingOut || (user && authPage))
       return <main className="waiting">Loading…</main>;
     if (error && !user && error.status !== 401)
       return (
@@ -76,13 +79,28 @@ function App() {
     if (!user) return <Login key={page} signup={page === "#signup"} />;
     if (page === "#account") return <Account key={user.id} user={user} />;
     if (page === "#models") return <ModelsPage key={user.id} />;
-    return <WorkspacePage key={user.id} page={page} />;
+    return (
+      <WorkspacePage
+        key={user.id}
+        page={page}
+        seed={seed?.owner === user.id ? seed.form : undefined}
+      />
+    );
   }
   if (user && (page === "#studio" || page.startsWith("#studio/")))
     return <div className="shell studio-page">{content()}</div>;
   if (user && !home && !authPage)
     return (
-      <Sidebar user={user} page={page} logout={logout}>
+      <Sidebar
+        key={user.id}
+        onDraft={(form) => {
+          setSeed({ owner: user.id, form });
+          location.hash = "#studio";
+        }}
+        user={user}
+        page={page}
+        logout={logout}
+      >
         {logoutError && <p role="alert">{logoutError}</p>}
         {content()}
       </Sidebar>

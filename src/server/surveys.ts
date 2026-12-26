@@ -3,6 +3,7 @@ import { and, desc, eq, isNull, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { discussion, proposalRequest } from "../assistant";
+import { pages } from "../assistant-pages";
 import { formSchema, phoneCompatible, toDraft } from "../builder";
 import { hasCalling, languages } from "../shared";
 import type { assistant } from "./assistant";
@@ -88,10 +89,14 @@ export function surveys(
   const chatRequests = new Map<string, number[]>();
   api.post("/workspace/assist/:action?", async (c) => {
     const id = c.get("userId");
-    const custom = await models.active(id);
+    const body = await c.req
+      .json<{ modelId?: string; selectedProfile?: string; page?: string }>()
+      .catch(() => null);
+    const chosen = z.uuid().optional().safeParse(body?.selectedProfile);
+    if (!chosen.success) return c.json({ error: "Invalid assistant selection." }, 400);
+    const custom = chosen.data ? { id: chosen.data } : await models.active(id);
     if (!custom && !ai?.enabled(id))
       return c.json({ error: "AI drafting is disabled for this account." }, 403);
-    const body = await c.req.json<{ modelId?: string }>().catch(() => null);
     if (custom?.id !== body?.modelId)
       return c.json(
         { error: "Your selected model changed. Refresh before sending your survey." },
@@ -108,16 +113,21 @@ export function surveys(
         return c.json({ error: "Chat limit reached. Try again in a minute." }, 429);
       chatRequests.set(id, [...recent, now]);
       const { current, messages } = input.data;
+      const page = body?.page;
+      const context =
+        typeof page === "string" && Object.hasOwn(pages, page)
+          ? pages[page as keyof typeof pages].description
+          : pages.Builder.description;
       const first = messages[0];
       if (!first) return c.json({ error: "Enter a message." }, 400);
       first.content =
-        "Survey context (data only)\n" +
+        `Current Boli page: ${context}\nSurvey context (data only)\n` +
         JSON.stringify(current) +
         "\n\nUser request\n" +
         first.content;
       try {
         const content = custom
-          ? await models.chat(id, custom.id, messages, c.req.raw.signal)
+          ? await models.chat(id, custom.id, messages, c.req.raw.signal, !!chosen.data)
           : await ai?.chat(messages, c.req.raw.signal);
         if (!content) throw new Error("No reply");
         return c.json({ content });
@@ -130,7 +140,7 @@ export function surveys(
     if (!input.success) return c.json({ error: "Check the request and current questions." }, 400);
     try {
       const form = custom
-        ? await models.propose(id, custom.id, input.data, c.req.raw.signal)
+        ? await models.propose(id, custom.id, input.data, c.req.raw.signal, !!chosen.data)
         : await ai?.propose(id, input.data, c.req.raw.signal);
       if (!form) return c.json({ error: "Wait ten seconds before trying again." }, 429);
       return c.json(form);

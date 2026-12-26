@@ -258,6 +258,9 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       await request(`/${sarvam.id}/speech`, {});
       expect(await config.speech(uid)).toBeDefined();
       await expect(config.chat(uid, custom.id, messages, signal)).rejects.toThrow();
+      expect(await config.chat(uid, custom.id, messages, signal, true)).toBe("OK");
+      await expect(config.chat(other, custom.id, messages, signal, true)).rejects.toThrow();
+      expect((await config.active(uid))?.id).toBe(sarvam.id);
       expect(await config.chat(uid, sarvam.id, messages, signal)).toBe("OK");
       await request("/reset", {});
       expect(await config.active(uid)).toBeUndefined();

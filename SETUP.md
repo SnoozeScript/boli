@@ -36,7 +36,7 @@ Open **New survey** or select a saved survey. The builder has its own page. Name
 - In **Flow**, drag an answer dot to a later question or **End survey**. For example, link No on “Do you take the bus?” directly to Q3 to skip Q2 about wait time. Drag the bottom dot to change the default path. **Logic** offers the same controls by keyboard. The first matching link wins, followed by **Otherwise** or the next question in order.
 - Select **Logic** on a question to control when it appears, when it is required and what counts as a valid answer. Compare a value with a constant or another eligible answer. Use **All** or **Any** with up to eight rules per group. Visibility and links can include up to four subgroups, one level deep. A jump still respects the destination’s conditions. Dependencies must stay before their follow-ups.
 - **Group questions** applies a section name and optional condition to a range. Repetitions create editable copies. Set a fixed count or use an earlier integer or counter and a maximum. Copies, notes, hidden values and calculations all count toward the ten available slots. A calculation reads earlier fields. Missing inputs and division by zero yield a blank result. The count operation uses nonempty answers.
-- Use **Test** on the right to rehearse the draft. On a small screen open **Try the agent**. Select **Start demo**, respond by voice, typing or selecting an option, then check the answer before pressing **Continue**. Use **Previous question** to try a different branch. Changes to the draft, leaving the test panel or restarting clear demo progress. The demo never dials a number or writes to survey results.
+- Use **Test** on the right to rehearse the draft. On a small screen open **Try the agent**. Choose **Start voice test** to hear the agent and allow microphone access after each question, or **Test with text** to type replies. The transcript advances as answers pass validation. Use **Previous question** to try a different branch. Switching panels pauses voice and retains the transcript until you edit the draft, leave the builder or end the test. The demo never dials a number or writes to survey results.
 - **Tools** opens drafting, translation, audio, insights and calling options as available for your account. On desktop, drag either panel edge to resize it. On narrow screens the panels open over the editor.
 
 The picker omits GPS and bearing capture, scans, photos, recordings, videos, attachments, signatures and drawings. Older surveys that include these fields still open. Replace those questions with spoken alternatives before saving a copy.
@@ -48,6 +48,10 @@ The picker omits GPS and bearing capture, scans, photos, recordings, videos, att
 To keep a rehearsal, save the survey first. Run the agent demo to completion, choose **Save test response**, then open **Responses → Test runs**. These samples stay separate from real calls and their insights. Use synthetic answers. Only the survey owner can access its results.
 
 ### AI drafting
+
+Use the chat icon in the toolbar. The assistant opens beside your work on desktop. Closing it keeps the chat in memory on that page. Use **New chat** to clear it. **Auto** chooses between help and drafting. Select **Chat** or **Draft** to override it. Add a short text or Markdown brief, or dictate a message if your browser supports it. The built-in guide works without a model and explains the current page.
+
+With an assistant model connected, chat shares your message, any attached brief, a description of the page and the current questionnaire in the builder. Response records, account details and campaign contacts are excluded. Keep personal data and keys out of messages. If you have multiple profiles, switching models in the composer starts a new chat without changing the workspace default. A draft from the dashboard opens as an unsaved survey.
 
 **Draft with AI** accepts a description or an edit request. Choose the survey language first. Try “Ask about water access. If collecting water takes over 30 minutes, ask what causes the delay.” Review the proposed questions and conditions, then apply or discard the proposal. **Undo** reverses an applied proposal in one step. Save separately to persist the draft.
 
@@ -78,12 +82,12 @@ To supply shared server defaults for selected accounts, follow these steps. User
    LIVE_CALLS=false
    ```
 
-3. Restart the API or redeploy and reload the page. **Draft with AI** should name Sarvam. **Try the agent** should offer **Use Sarvam speech**. Clear it to use browser speech for that demo.
+3. Restart the API or redeploy and reload the page. **Draft with AI** should name Sarvam. **Try the agent** should offer **Use Sarvam**. Clear it to use browser speech for that demo.
 4. Test a short synthetic survey. Press **Speak**, allow microphone access, then **Stop**. A clip stops automatically after 25 seconds. Review the transcript or selected option before continuing. Replay reuses the audio for the current question. Use HTTPS or localhost for microphone access.
 
 The [AI SDK provider](https://ai-sdk.dev/providers/openai-compatible-providers) sends the prompt and current form to [Sarvam V2 chat completions](https://docs.sarvam.ai/api/token-factory/chat-completions) using `deepseekv4.1-flash-1214` by default. Boli validates the returned JSON, language and branching rules before displaying a proposal. The request excludes account details and call history.
 
-**Try the agent** uses a turn-based conversation. [Saaras v4](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/rest-api) receives WebM, MP4 or Ogg audio up to 1 MiB with `language_code=unknown`. Boli displays the detected language when available. The AI SDK sends the transcript and current question to `sarvam-105b-conversations` for an answer suggestion, clarification, repeat or skip. Review suggestions before continuing. Boli does not store demo recordings. Demo answers stay temporary unless you choose **Save test response**.
+**Try the agent** uses a turn-based conversation. [Saaras v4](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/rest-api) receives WebM, MP4 or Ogg audio up to 1 MiB with `language_code=unknown`. Boli displays the detected language when available. The AI SDK sends the transcript and current question to `sarvam-105b-conversations` for an answer suggestion, clarification, repeat or skip. The builder validates the interpreted answer against the current question and follows its skip rules. Boli does not store demo recordings. Demo answers stay temporary unless you choose **Save test response**.
 
 [Bulbul v4 Flash](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/rest-api) reads questions and replies in English, Hindi, Bengali, Tamil, Telugu, Gujarati, Kannada, Malayalam, Marathi, Punjabi and Odia. Other survey languages use browser playback where available. Typed answers work without speech support.
 

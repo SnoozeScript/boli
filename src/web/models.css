@@ -189,7 +189,7 @@ body:has(.models dialog[open]) {
   color: white;
   background: #87251e;
 }
-@media (max-width: 650px) {
+@container workspace (max-width: 650px) {
   .model-default {
     grid-template-columns: minmax(0, 1fr);
     gap: 7px;

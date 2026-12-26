@@ -1,13 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import type { Field } from "../../builder";
-import { type Draft, hasVoice, speechLocales } from "../../shared";
-import type { TurnResult } from "../../voice-survey";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { hasVoice, type Language, speechLocales } from "../../shared";
 
-type Language = Draft["language"];
-type Player = { stop: () => void; play: () => void };
 type Recognition = {
   lang: string;
   start: () => void;
+  stop: () => void;
   abort: () => void;
   onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
   onend: () => void;
@@ -36,76 +33,85 @@ export function usePlayback(
   language: Language,
   prompt: string,
   sarvam: boolean,
-  turn?: TurnResult,
+  enabled: boolean,
+  onEnd: () => void,
 ) {
-  const player = useRef<Player | null>(null);
-  const [state, setState] = useState<"loading" | "playing" | "idle">("loading");
+  const notify = useEffectEvent(onEnd);
+  const player = useRef<{ stop: () => void; play: () => void } | null>(null);
+  const [state, setState] = useState<"loading" | "playing" | "idle">("idle");
   const [error, setError] = useState("");
   useEffect(() => {
-    const text = turn?.action === "repeat" ? prompt : turn?.reply || prompt;
+    setError("");
+    setState("idle");
+    if (!enabled || !prompt) return;
     const controller = new AbortController();
     const signal = controller.signal;
-    const idle = () => {
+    let playing = false;
+    const end = () => {
+      if (signal.aborted || !playing) return;
+      playing = false;
+      setState("idle");
+      notify();
+    };
+    const stop = () => {
+      playing = false;
       if (!signal.aborted) setState("idle");
     };
     const fail = (message: string) => {
       if (signal.aborted) return;
       setError(message);
-      idle();
+      stop();
     };
     const start = () => {
+      playing = true;
       setError("");
       setState("playing");
     };
     let url: string | undefined;
     async function load() {
       setState("loading");
-      setError("");
       if (!sarvam || !hasVoice(language)) {
         const synth = window.speechSynthesis;
-        if (!synth) return fail("Voice playback is unavailable. Read the question below.");
+        if (!synth) return fail("Voice playback is unavailable. You can still type.");
         player.current = {
           play() {
-            synth.cancel();
             start();
-            const utterance = new SpeechSynthesisUtterance(text);
+            const utterance = new SpeechSynthesisUtterance(prompt);
             utterance.lang = speechLocales[language];
             utterance.rate = 0.94;
-            utterance.onend = idle;
+            utterance.onend = end;
             utterance.onerror = (e) => {
               if (!["canceled", "interrupted"].includes(e.error))
-                fail("Browser voice unavailable. You can still answer below.");
+                fail("Browser voice unavailable. You can still type.");
             };
             synth.speak(utterance);
           },
           stop() {
-            synth.cancel();
-            idle();
+            if (playing) {
+              stop();
+              synth.cancel();
+            }
           },
         };
       } else {
-        const response = await demo("speak", JSON.stringify({ language, text }), signal);
+        const response = await demo("speak", JSON.stringify({ language, text: prompt }), signal);
         const blob = await response.blob();
         if (signal.aborted) return;
         url = URL.createObjectURL(blob);
         const audio = new Audio(url);
-        audio.onended = idle;
+        audio.onended = end;
+        audio.onerror = () => fail("Audio unavailable. You can still type.");
         player.current = {
           play() {
             start();
             audio.currentTime = 0;
             audio.play().catch((e) => {
-              if (e.name !== "AbortError")
-                fail(
-                  e.name === "NotAllowedError"
-                    ? "Tap Replay to hear the question."
-                    : "Could not play this question. You can still answer below.",
-                );
+              if (e.name !== "AbortError") fail("Tap Replay to hear the question.");
             });
           },
           stop() {
+            stop();
             audio.pause();
-            idle();
           },
         };
       }
@@ -118,41 +124,99 @@ export function usePlayback(
       player.current = null;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [language, prompt, sarvam, turn]);
+  }, [language, prompt, sarvam, enabled]);
   return { state, error, player: player.current };
 }
 
 const formats = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus", "audio/webm"];
+function format() {
+  return typeof MediaRecorder !== "undefined" &&
+    typeof navigator.mediaDevices?.getUserMedia === "function"
+    ? formats.find((m) => MediaRecorder.isTypeSupported(m))
+    : undefined;
+}
+function recognizer() {
+  const speech: SpeechWindow = typeof window === "undefined" ? {} : (window as SpeechWindow);
+  return speech.SpeechRecognition ?? speech.webkitSpeechRecognition;
+}
+export function canListen(sarvam: boolean) {
+  return sarvam ? !!format() : !!recognizer();
+}
+
+// Require more than a transient click before a pause can end an utterance.
+export function speechBoundary() {
+  let hits = 0;
+  let last = 0;
+  return (rms: number, now: number) => {
+    if (rms > 0.018) {
+      hits = now - last > 350 && hits < 2 ? 1 : hits + 1;
+      last = now;
+    }
+    return hits >= 2 && now - last >= 1150;
+  };
+}
+
+function meter(
+  stream: MediaStream,
+  end: () => void,
+  level: (v: number) => void,
+  signal: AbortSignal,
+) {
+  if (typeof AudioContext === "undefined") return;
+  const context = new AudioContext();
+  signal.addEventListener("abort", () => void context.close(), { once: true });
+  const analyser = context.createAnalyser();
+  context.createMediaStreamSource(stream).connect(analyser);
+  const samples = new Float32Array(analyser.fftSize);
+  const done = speechBoundary();
+  const timer = setInterval(() => {
+    analyser.getFloatTimeDomainData(samples);
+    let sum = 0;
+    for (const value of samples) sum += value * value;
+    const rms = Math.sqrt(sum / samples.length);
+    level(Math.min(1, rms * 10));
+    if (done(rms, performance.now())) end();
+  }, 80);
+  signal.addEventListener(
+    "abort",
+    () => {
+      clearInterval(timer);
+    },
+    { once: true },
+  );
+  void context.resume().catch(() => {});
+}
+
 export function useMicrophone(
   language: Language,
   sarvam: boolean,
-  question: Field,
-  onAnswer: (text: string, turn?: TurnResult) => void,
+  enabled: boolean,
+  onAnswer: (text: string, detected?: Language) => void,
 ) {
-  const speech = window as SpeechWindow;
-  const Recognizer = speech.SpeechRecognition ?? speech.webkitSpeechRecognition;
-  const format =
-    typeof MediaRecorder !== "undefined" &&
-    typeof navigator.mediaDevices?.getUserMedia === "function"
-      ? formats.find((m) => MediaRecorder.isTypeSupported(m))
-      : undefined;
   const [status, setStatus] = useState<"ready" | "requesting" | "listening" | "transcribing">(
     "ready",
   );
+  const [level, setLevel] = useState(0);
   const [error, setError] = useState("");
-  const [heard, setHeard] = useState<{
-    transcript: string;
-    detected?: Language;
-    turn?: TurnResult;
-  }>();
   const active = useRef<AbortController | null>(null);
-  const stop = useRef<() => void>(() => {});
-  useEffect(() => () => active.current?.abort(), []);
+  const complete = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!enabled) {
+      setStatus("ready");
+      setLevel(0);
+    }
+    return () => active.current?.abort();
+  }, [enabled]);
+
+  function cancel() {
+    active.current?.abort();
+    setStatus("ready");
+    setError("");
+    setLevel(0);
+  }
 
   async function record() {
-    if (status === "listening") return stop.current();
-    if (status !== "ready") return;
-    active.current?.abort();
+    if (active.current && !active.current.signal.aborted) return;
     const controller = new AbortController();
     active.current = controller;
     const { signal } = controller;
@@ -161,15 +225,17 @@ export function useMicrophone(
       if (signal.aborted) return;
       controller.abort();
       setStatus("ready");
+      setLevel(0);
       setError(message);
     }
-    function accept(text: string) {
+    function accept(text: string, detected?: Language) {
       if (signal.aborted) return;
-      if (!text.trim()) return finish("No speech detected. Try again or type your answer.");
-      onAnswer(text.trim());
+      if (!text.trim()) return finish("No speech detected. Try again or type a reply.");
       finish();
+      onAnswer(text.trim(), detected);
     }
     try {
+      const Recognizer = recognizer();
       if (!sarvam && Recognizer) {
         const rec = new Recognizer();
         rec.lang = speechLocales[language];
@@ -177,20 +243,27 @@ export function useMicrophone(
         rec.onend = () => finish();
         rec.onerror = () => finish("Could not hear an answer. Try again or type it.");
         signal.addEventListener("abort", () => rec.abort(), { once: true });
-        stop.current = () => finish();
+        complete.current = () => rec.stop();
         setStatus("listening");
         rec.start();
+        const timeout = setTimeout(() => finish(), 25000);
+        signal.addEventListener("abort", () => clearTimeout(timeout), { once: true });
         return;
       }
-      if (!sarvam || !format) return;
+      const mime = format();
+      if (!sarvam || !mime) return finish("Voice input is unavailable. Type a reply.");
       setStatus("requesting");
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true },
+      });
+      const monitoring = new AbortController();
       const release = () => {
+        monitoring.abort();
         for (const track of stream.getTracks()) track.stop();
       };
       if (signal.aborted) return release();
       signal.addEventListener("abort", release, { once: true });
-      const recorder = new MediaRecorder(stream, { mimeType: format, audioBitsPerSecond: 48000 });
+      const recorder = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 48000 });
       const chunks: Blob[] = [];
       recorder.ondataavailable = (e) => {
         if (e.data.size) chunks.push(e.data);
@@ -200,54 +273,32 @@ export function useMicrophone(
         release();
         if (signal.aborted) return;
         setStatus("transcribing");
-        clearTimeout(timeout);
-        const clip = new Blob(chunks, { type: format.split(";")[0] });
+        setLevel(0);
+        const clip = new Blob(chunks, { type: mime.split(";")[0] });
         if (!clip.size || clip.size > 1024 * 1024) return finish("Try recording a shorter answer.");
         try {
           const response = await demo(`transcribe/${language}`, clip, signal);
           const result = await response.json();
-          if (signal.aborted) return;
-          let turn: TurnResult | undefined;
-          try {
-            const response = await demo(
-              "turn",
-              JSON.stringify({
-                language,
-                question,
-                transcript: result.transcript,
-                detected: result.detected,
-              }),
-              signal,
-            );
-            turn = await response.json();
-          } catch {
-            // Keep the raw transcript usable during a reasoning outage.
-          }
-          if (signal.aborted) return;
-          setHeard({ ...result, turn });
-          onAnswer(result.transcript, turn);
-          finish(turn ? "" : "Review the transcript. The agent could not interpret it.");
+          accept(result.transcript, result.detected);
         } catch (e) {
           finish(e instanceof Error ? e.message : "Could not transcribe the recording.");
         }
       };
-      stop.current = () => {
+      complete.current = () => {
         if (recorder.state === "recording") recorder.stop();
       };
-      const timeout = setTimeout(stop.current, 25000);
-      signal.addEventListener(
-        "abort",
-        () => {
-          clearTimeout(timeout);
-          stop.current();
-        },
-        { once: true },
-      );
+      const timeout = setTimeout(complete.current, 25000);
+      monitoring.signal.addEventListener("abort", () => clearTimeout(timeout), { once: true });
       recorder.start();
       setStatus("listening");
+      try {
+        meter(stream, complete.current, setLevel, monitoring.signal);
+      } catch {
+        // Browsers without Web Audio can still stop the recording manually.
+      }
     } catch {
-      finish("Microphone unavailable. Check browser permissions or type your answer.");
+      finish("Microphone unavailable. Check permissions or type your answer.");
     }
   }
-  return { supported: sarvam ? !!format : !!Recognizer, status, error, record, heard };
+  return { status, error, level, record, cancel, send: () => complete.current() };
 }

@@ -1,0 +1,143 @@
+import { useEffect, useRef, useState } from "react";
+import { pages, type Screen } from "../assistant-pages";
+import type { Form } from "../builder";
+import { Assist } from "./builder/Assist";
+import { useNarrow } from "./builder/Panel";
+import { guide } from "./guide";
+import "./assistant-dock.css";
+
+const empty: Form = { language: "English", fields: [], title: "" };
+type Directory = {
+  models: { id: string; name: string; model: string; baseUrl: string; active: boolean }[];
+  defaultName?: string;
+};
+async function assistantRequest<T>(path: string, signal: AbortSignal, params?: object): Promise<T> {
+  const response = await fetch(`/api/workspace/${path}`, {
+    method: params ? "POST" : "GET",
+    headers: { "Content-Type": "application/json" },
+    body: params && JSON.stringify(params),
+    signal,
+    redirect: "error",
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result) throw new Error(result?.error || "Could not reach Boli. Try again.");
+  return result;
+}
+export default function AssistantDock({
+  open,
+  form = empty,
+  screen,
+  apply,
+  close,
+  initialMode,
+}: {
+  open: boolean;
+  form?: Form;
+  screen: Screen;
+  apply: (draft: Form) => void;
+  close: () => void;
+  initialMode?: "draft" | "chat";
+}) {
+  const [expanded, expand] = useState(false);
+  const [directory, setDirectory] = useState<Directory>();
+  const [error, setError] = useState(false);
+  const [selection, choose] = useState<string>();
+  const ref = useRef<HTMLDialogElement>(null);
+  const small = useNarrow(screen === "Builder" ? "(max-width: 769px)" : "(max-width: 800px)");
+  const modal = small || expanded;
+  useEffect(() => {
+    const el = ref.current;
+    if (!open) {
+      expand(false);
+      return;
+    }
+    if (!el) return;
+    if (modal) el.showModal();
+    else el.show();
+    return () => el.close();
+  }, [modal, open]);
+  useEffect(() => {
+    if (!open) return;
+    setError(false);
+    const abort = new AbortController();
+    assistantRequest<Directory>("models", abort.signal)
+      .then(setDirectory)
+      .catch(() => {
+        if (!abort.signal.aborted) setError(true);
+      });
+    return () => abort.abort();
+  }, [open]);
+  const active = directory?.models.find((m) => m.active);
+  const model = selection ? directory?.models.find((m) => m.id === selection) : active;
+  const remote = model ? `${model.model} · ${new URL(model.baseUrl).host}` : directory?.defaultName;
+  const selectedModel = model?.id ?? "";
+  const modelChoices = directory?.models.map((m) => ({ id: m.id, name: m.name })) ?? [];
+  if (!active && modelChoices.length)
+    modelChoices.unshift({ id: "", name: directory?.defaultName ?? "Built-in guide" });
+  const binding = { modelId: model?.id, selectedProfile: selection || undefined };
+  function change(id: string) {
+    if (
+      id !== selectedModel &&
+      window.confirm(
+        "Switch models and start a new chat? This clears the current conversation and attachments.",
+      )
+    )
+      choose(id);
+  }
+  return (
+    <dialog
+      ref={ref}
+      className="assistant-dock"
+      data-expanded={expanded}
+      aria-label="Assistant"
+      onCancel={close}
+      onKeyDown={(event) => {
+        if (!modal && event.key === "Escape") close();
+      }}
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget && modal) close();
+      }}
+    >
+      {directory ? (
+        <Assist
+          key={JSON.stringify([selectedModel, remote])}
+          open={open}
+          expanded={expanded}
+          onExpand={() => expand((v) => !v)}
+          initialMode={initialMode}
+          form={form}
+          remote={remote}
+          pageLabel={screen === "Builder" ? undefined : screen}
+          suggestions={[...pages[screen].suggestions]}
+          modelChoices={modelChoices}
+          selectedModel={selectedModel}
+          onModelChange={change}
+          localHelp={(message) => guide(screen, form, message)}
+          chat={(input, signal) =>
+            assistantRequest<{ content: string }>("assist/chat", signal, {
+              ...input,
+              ...binding,
+              page: screen,
+            })
+          }
+          generate={(input, signal) =>
+            assistantRequest<Form>("assist", signal, { ...input, ...binding })
+          }
+          close={close}
+          apply={apply}
+        />
+      ) : (
+        <div className="assistant-status">
+          <p role="status">
+            {error
+              ? "Could not load AI settings. Reopen the assistant to retry."
+              : "Loading assistant…"}
+          </p>
+          <button type="button" onClick={close}>
+            Close
+          </button>
+        </div>
+      )}
+    </dialog>
+  );
+}

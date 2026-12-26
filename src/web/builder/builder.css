@@ -1495,31 +1495,6 @@ body:has(.builder-dialog[open]) {
   background: white;
   box-shadow: 0 1px 3px #122b1a18;
 }
-.design-chat {
-  margin: 14px 0 6px;
-  max-height: 32dvh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border-block: 1px solid var(--line);
-  white-space: pre-wrap;
-  font-size: 14px;
-  line-height: 1.55;
-}
-.design-chat div {
-  padding: 10px 12px;
-}
-.design-chat div:nth-child(odd) {
-  background: var(--tint);
-}
-.builder-dialog .design-chat strong {
-  display: block;
-  font-size: 12px;
-  color: var(--green);
-}
-.builder-dialog .assist-destination {
-  font-size: 12px;
-  line-height: 1.5;
-}
 .language-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -1580,4 +1555,28 @@ body:has(.builder-dialog[open]) {
   line-height: 1.45;
   font-size: 13px;
   resize: vertical;
+}
+
+@media (max-width: 1190px) {
+  .builder-bar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+}
+@media (max-width: 430px) {
+  .builder-bar .builder-tools button[aria-label="Redo"]:disabled {
+    display: none;
+  }
+}
+@media (max-width: 365px) {
+  .builder-tools .cta svg {
+    display: none;
+  }
+  .builder-tools button[aria-label="Undo"]:disabled {
+    display: none;
+  }
+  .builder-id .icon,
+  .builder-tools .icon {
+    min-width: 22px;
+    padding-inline: 2px;
+  }
 }

@@ -12,6 +12,7 @@ import {
   Languages,
   LayoutGrid,
   List,
+  MessageCircle,
   Network,
   PanelLeft,
   PanelRight,
@@ -24,7 +25,7 @@ import {
   SquareStack,
   Undo2,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   automatic,
   blank,
@@ -41,10 +42,10 @@ import {
   toForm,
 } from "../../builder";
 import { hasCalling, hasVoice, languages, type Survey, type Workspace } from "../../shared";
+import AssistantDock from "../AssistantDock";
 import { authClient } from "../auth";
-import { Agent } from "./Agent";
+import { Agent, type Rehearsal } from "./Agent";
 import { AgentSetup } from "./AgentSetup";
-import { Assist } from "./Assist";
 import { Campaigns } from "./Campaigns";
 import { Dialog } from "./Dialog";
 import { LogicEditor, questionName } from "./Logic";
@@ -59,8 +60,7 @@ export default function Studio({
   rows,
   live,
   assistant,
-  draftModel,
-  draftDefault,
+  seed,
   onCopy,
   onSave,
   refresh,
@@ -70,8 +70,7 @@ export default function Studio({
   rows: Rows;
   live: boolean;
   assistant: Workspace["assistant"];
-  draftModel: Workspace["draftModel"];
-  draftDefault: Workspace["draftDefault"];
+  seed?: Form;
   onCopy: (survey: Survey) => void;
   onSave: (survey: Survey) => void;
   refresh: () => Promise<void>;
@@ -80,11 +79,16 @@ export default function Studio({
   const [initial] = useState(() =>
     existing ? toForm(existing) : toForm({ title: "", language: "English", questions: [""] }),
   );
-  const [form, setForm] = useState(initial);
+  const [form, setForm] = useState(seed ?? initial);
+  const [assistantPanel, setAssistantPanel] = useState<"auto" | "draft" | false>();
+  function openAssistant(mode: "auto" | "draft") {
+    setSheet(undefined);
+    setAssistantPanel(mode);
+  }
   const [history, setHistory] = useState<Form[]>([]);
   const [future, setFuture] = useState<Form[]>([]);
   const [dialog, setDialog] = useState<
-    "ai" | "translate" | "audio" | "insights" | "campaigns" | "setup" | "section"
+    "translate" | "audio" | "insights" | "campaigns" | "setup" | "section"
   >();
   const narrowLeft = useNarrow("(max-width: 1020px)");
   const narrowRight = useNarrow("(max-width: 769px)");
@@ -92,18 +96,20 @@ export default function Studio({
   const [right, setRight] = useState(true);
   const [sheet, setSheet] = useState<"left" | "right">();
   const [leftWidth, setLeftWidth] = useState(222);
-  const [rightWidth, setRightWidth] = useState(324);
+  const [rightWidth, setRightWidth] = useState(366);
   const showLeft = narrowLeft ? sheet === "left" : left;
-  const showRight = narrowRight ? sheet === "right" : right;
+  const showRight = !assistantPanel && (narrowRight ? sheet === "right" : right);
   const [translationTarget, setTranslationTarget] = useState<Form["language"]>();
   const [tree, setTree] = useState(false);
   const [tab, setTab] = useState<"logic" | "test" | "tools">("test");
-  const [selected, select] = useState(initial.fields[0]?.id);
+  const [selected, select] = useState(form.fields[0]?.id);
+  const [rehearsal, setRun] = useState<Rehearsal>();
   const [step, setStep] = useState<string>();
   useEffect(() => {
     if (!narrowLeft && !narrowRight) setSheet(undefined);
   }, [narrowLeft, narrowRight]);
   function openRight(view: typeof tab) {
+    setAssistantPanel(false);
     setTab(view);
     if (narrowRight) setSheet("right");
     else setRight(true);
@@ -150,7 +156,7 @@ export default function Studio({
     if (!step || flow || narrowRight) return;
     document.getElementById(`field-${step}`)?.scrollIntoView({ block: "nearest" });
   }, [step, flow, narrowRight]);
-  const validation = formSchema.safeParse(form);
+  const validation = useMemo(() => formSchema.safeParse(form), [form]);
   const valid = validation.data;
   const invalid = validation.error?.issues[0];
   const reason = !form.title.trim()
@@ -167,6 +173,7 @@ export default function Studio({
   function change(patch: Partial<Form>) {
     setHistory([...history.slice(-49), form]);
     setFuture([]);
+    setRun(undefined);
     setForm({ ...form, ...patch });
     setError("");
     setNotice("");
@@ -177,6 +184,7 @@ export default function Studio({
     if (!next) return;
     setHistory(undo ? history.slice(0, -1) : [...history, form]);
     setFuture(undo ? [...future, form] : future.slice(0, -1));
+    setRun(undefined);
     setForm(next);
     setError("");
     setNotice("");
@@ -326,6 +334,17 @@ export default function Studio({
             <Redo2 />
           </button>
 
+          <button
+            type="button"
+            title="Assistant"
+            className="icon assistant-trigger"
+            aria-label="Assistant"
+            aria-expanded={!!assistantPanel}
+            disabled={busy}
+            onClick={() => (assistantPanel ? setAssistantPanel(false) : openAssistant("auto"))}
+          >
+            <MessageCircle />
+          </button>
           {(!showRight || tab === "test") && (
             <button
               type="button"
@@ -501,7 +520,7 @@ export default function Studio({
                   className="assist"
                   type="button"
                   disabled={busy || !readyForAI}
-                  onClick={() => setDialog("ai")}
+                  onClick={() => openAssistant("draft")}
                 >
                   <Sparkles />
                   Draft with AI
@@ -554,6 +573,22 @@ export default function Studio({
             </fieldset>
           )}
         </div>
+        {assistantPanel !== undefined && (
+          <AssistantDock
+            open={!!assistantPanel}
+            form={form}
+            screen="Builder"
+            initialMode={assistantPanel === "draft" ? "draft" : undefined}
+            close={() => setAssistantPanel(false)}
+            apply={(proposal) => {
+              change(proposal);
+              select(proposal.fields[0]?.id);
+              setAssistantPanel(undefined);
+              setOutline(false);
+              setFlow(false);
+            }}
+          />
+        )}
         {showRight && (
           <Panel
             side="right"
@@ -583,6 +618,8 @@ export default function Studio({
                   form={valid ?? form}
                   reason={valid ? undefined : reason}
                   sarvam={assistant === "Sarvam"}
+                  run={rehearsal}
+                  setRun={setRun}
                   onStep={setStep}
                   saveTest={
                     saved
@@ -640,7 +677,7 @@ export default function Studio({
                     <button
                       type="button"
                       disabled={busy || !readyForAI}
-                      onClick={() => setDialog("ai")}
+                      onClick={() => openAssistant("draft")}
                     >
                       <Sparkles />
                       Draft with AI
@@ -848,29 +885,6 @@ export default function Studio({
         <Dialog title="Recent response insights" close={() => setDialog(undefined)}>
           <Insights form={valid} rows={rows} />
         </Dialog>
-      )}
-      {dialog === "ai" && (
-        <Assist
-          form={form}
-          remote={
-            draftModel ? `${draftModel.model} · ${new URL(draftModel.baseUrl).host}` : draftDefault
-          }
-          chat={(input, signal) =>
-            request<{ content: string }>(
-              "assist/chat",
-              { ...input, modelId: draftModel?.id },
-              signal,
-            )
-          }
-          generate={(input, signal) =>
-            request<Form>("assist", { ...input, modelId: draftModel?.id }, signal)
-          }
-          close={() => setDialog(undefined)}
-          apply={(proposal) => {
-            change(proposal);
-            setDialog(undefined);
-          }}
-        />
       )}
     </main>
   );

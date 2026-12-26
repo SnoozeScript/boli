@@ -4,17 +4,29 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageCircle,
   MessageSquareText,
   PanelLeft,
   PhoneCall,
   Settings2,
   X,
 } from "lucide-react";
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
+import type { Form } from "../builder";
 import type { Member } from "./auth";
 import { Brand } from "./pages";
 
+const AssistantDock = lazy(() => import("./AssistantDock"));
 const Actions = createContext<HTMLDivElement | null>(null);
 export function Toolbar({ children }: { children: ReactNode }) {
   const slot = useContext(Actions);
@@ -34,11 +46,13 @@ export function Sidebar({
   user,
   page,
   logout,
+  onDraft,
   children,
 }: {
   user: Member;
   page: string;
   logout: () => void;
+  onDraft: (form: Form) => void;
   children: ReactNode;
 }) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
@@ -48,8 +62,10 @@ export function Sidebar({
     window.addEventListener("hashchange", close);
     return () => window.removeEventListener("hashchange", close);
   }, []);
+  const [assistant, showAssistant] = useState<boolean>();
   const [compact, setCompact] = useState(false);
   const active = page.split("/")[0];
+  const screen = items.find(([href]) => href === active)?.[1] ?? "Dashboard";
   const name = user.name || user.email;
   const menu = (
     <div className="rail">
@@ -125,11 +141,36 @@ export function Sidebar({
             <Menu />
           </button>
           <div className="breadcrumbs">
-            <h1>{items.find(([href]) => href === active)?.[1]}</h1>
+            <h1>{screen}</h1>
           </div>
           <div ref={setSlot} className="toolbar-slot" />
+          <button
+            type="button"
+            className="icon assistant-trigger"
+            title="Assistant"
+            aria-label="Assistant"
+            aria-expanded={!!assistant}
+            onClick={() => showAssistant((v) => !v)}
+          >
+            <MessageCircle />
+          </button>
         </div>
-        <Actions.Provider value={slot}>{children}</Actions.Provider>
+        <div className="workspace-split">
+          <div className="workspace-pane">
+            <Actions.Provider value={slot}>{children}</Actions.Provider>
+          </div>
+          {assistant !== undefined && (
+            <Suspense fallback={null}>
+              <AssistantDock
+                key={page}
+                open={assistant}
+                screen={screen}
+                close={() => showAssistant(false)}
+                apply={onDraft}
+              />
+            </Suspense>
+          )}
+        </div>
       </div>
     </div>
   );

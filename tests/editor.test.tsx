@@ -65,12 +65,14 @@ test("the test inspector stays inline and explains what blocks an incomplete dra
         form={{ title: "", language: "English", fields: [blank()] }}
         sarvam={false}
         reason="Enter a survey name."
+        setRun={() => {}}
         onStep={() => {}}
       />
     </Panel>,
   );
   expect(html).toContain("Resize Inspector");
-  expect(html).toContain("Start demo");
+  expect(html).toContain("Start voice test");
+  expect(html).toContain("Test with text");
   expect(html).toContain("disabled");
   expect(html).toContain("Enter a survey name.");
   expect(html).not.toContain("<dialog");
