@@ -15,8 +15,11 @@ bun run check
 base="http://127.0.0.1:$WEB_PORT"
 curl -fsS "$base/api/health" | grep -q '"ready"'
 page=$(curl -fsS "$base/")
-asset=$(echo "$page" | grep -Eo '/assets/[^"]+\.js')
-curl -fsS "$base$asset" -o /dev/null
+# Vite emits an entry script and may preload several shared chunks.
+scripts=$(grep -Eo '/assets/[^"]+\.js' <<< "$page")
+while IFS= read -r asset; do
+  curl -fsS "$base$asset" -o /dev/null
+done <<< "$scripts"
 curl -fsS "$base/demo/" | grep -q '<video'
 test "$(curl -fsS -r 0-1 -o /dev/null -w '%{http_code} %{content_type} %{size_download}' "$base/demo/boli-demo.mp4")" = "206 video/mp4 2"
 checkpoint=$(curl -fsSL "$base/checkpoint2")
