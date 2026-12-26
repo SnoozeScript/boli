@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { discussion } from "../src/assistant";
+import { discussion, parseProposal } from "../src/assistant";
 import { blank, formSchema } from "../src/builder";
 import { assistantTurn, editDraft } from "../src/server/assistant-actions";
 import { assistantContext } from "../src/server/assistant-context";
@@ -152,4 +152,19 @@ test("a draft review reports unreachable questions but allows a path past a cond
   const result = inspectSurvey({ ...current, fields });
   expect(result.warnings.join(" ")).toContain("Q2 cannot be reached");
   expect(inspectSurvey(current).warnings).toEqual([]);
+});
+
+test("the assistant rejects answer-presence rules that pretend to check for Yes", () => {
+  const proposal = (op: string, value: string) => ({
+    language: "English",
+    title: "Visit",
+    fields: [
+      { id: "visited", kind: "yesno", text: "Did you visit?" },
+      { id: "why", text: "Why?", kind: "text", rules: [{ source: "visited", op, value }] },
+    ],
+  });
+  expect(() => parseProposal(proposal("answered", "Yes"), "English")).toThrow();
+  expect(() => parseProposal(proposal("empty", "No"), "English")).toThrow();
+  expect(parseProposal(proposal("answered", ""), "English").fields).toHaveLength(2);
+  expect(parseProposal(proposal("equals", "Yes"), "English").fields).toHaveLength(2);
 });

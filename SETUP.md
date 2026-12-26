@@ -52,7 +52,11 @@ To keep a practice test, save the survey first. Run the practice conversation to
 
 ### AI drafting
 
-Open **Assistant** in the toolbar. Connect a model in **AI models** or use a server default enabled for your account. You can type a question, attach a document, or dictate in a supported browser. The panel opens beside your work on desktop. Closing it keeps the chat in memory on that page. **New chat** clears the conversation and attachments.
+Open **Assistant** in the toolbar. Connect a model in **AI models** or use a server default enabled for your account. You can type a question, attach a document, or dictate in a supported browser. The panel opens beside your work on desktop. Your current chat follows you between workspace pages and surveys. Open **Chat history** to resume or delete a conversation. **New chat** starts a separate conversation and clears attachments. The previous chat stays in history until you delete it.
+
+Boli saves up to 40 completed exchanges per chat on your account, including your messages, visible replies, page and survey references, tool names, redacted wording changes and the latest proposed survey. Replies and drafts may quote information from attachments or answers. Boli leaves the original uploads, extracted document body and raw tool results out of chat storage. The browser remembers the current chat ID, mode and model preferences for your account. Attachments and permission to use individual answers reset on page changes.
+
+Use the model button beside **Auto** to select a saved profile. **Browse models** loads the active profile’s catalog. This choice applies to this conversation across modes. **Thinking** appears for supported models. Changing the level keeps the conversation. Higher levels can take longer and use more tokens. Switching models starts a separate chat. If the previous connection changes or disappears, you can still read or delete the original chat.
 
 - **Auto** can look up workspace data, propose a survey and test its branches with sample answers. **Draft with AI** starts here when an Auto model is configured. Try “Ask whether the caller attended the workshop. Only ask attendees for a rating. Test both paths.”
 - **Chat** can look up the same data and answer questions. Survey editing tools are disabled in this mode.
@@ -64,9 +68,9 @@ From a workspace page, choose **Open in builder** to review an unsaved copy. In 
 
 Auto and Chat receive the current page and relevant filters with each message. In the builder, they use your latest unsaved questions, selection, layout and last inspector tab. Response lookups use the saved survey. On Responses, they default to the current survey, source and campaign filters. On Dashboard and Surveys, survey searches default to your search text. Start a new chat to clear earlier conversation context.
 
-The selected provider receives your message, attached brief and a summary of the current questionnaire when available. Boli omits hidden defaults and masks common contact details in survey context. Auto and Chat also send recent conversation and can request survey definitions, workspace totals, response summaries, call outcomes, campaign details and saved test results. The assistant shows tool activity as it works. It cannot place calls, schedule campaigns or save changes. See the [assistant tool audit](docs/assistant-audit.md) for implementation details and limits.
+The selected provider receives your message, attached brief and a summary of the current questionnaire when available. Boli omits hidden defaults and masks common contact details in survey context. All three modes include relevant recent chat history. Auto and Chat can request survey definitions, workspace totals, response summaries, call outcomes, campaign details and saved test results. The assistant shows tool activity as it works. It cannot place calls, schedule campaigns or save changes. See the [assistant tool audit](docs/assistant-audit.md) for implementation details and limits.
 
-Individual answers are off by default. **Share individual answers with this model** lets the model request excerpts for this chat. The lookup tools omit contact lists, keys and answers to phone, email and hidden fields. Free text can still contain personal details. Use only providers you trust and keep sensitive content out of messages and survey drafts. Starting a new chat or switching models resets answer sharing.
+Individual answers are off by default. In the model picker, **Data access → Include individual answers** allows the model to request excerpts on the current page. The lookup tools omit contact lists, keys and answers to phone, email and hidden fields. Free text can still contain personal details. Use only providers you trust and keep sensitive content out of messages and survey drafts. Starting a new chat or switching models resets answer sharing.
 
 Manual editing and typed demos work without a key. Use sample data because [browser speech recognition can send audio to a service](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition).
 
@@ -76,11 +80,11 @@ Use the paperclip in **Assistant**, or drop or paste one file into the message b
 
 Use **Auto** or **Draft** to create the survey. Send the suggested request or add instructions such as “Ask about bus use and only ask riders how long they waited.” **Chat** can summarize the document. Check the proposed wording, conditions and omissions before saving. A single survey supports ten fields.
 
-The browser extracts text locally. Only the extracted text accompanies your message to the provider while the document is attached. The original file stays on your device. Remove personal data first. Workspace lookup tools are disabled during document messages. Remove the document to resume lookups. Start a new chat to clear the transcript and attachment.
+The browser extracts text locally. Only the extracted text accompanies your message to the provider while the document is attached. The original file stays on your device. Remove personal data first. Workspace lookup tools are disabled during document messages. Remove the document to resume lookups. Choose **New chat** to start fresh. Use **Chat history** to delete saved messages.
 
 ### Personal models
 
-Open **AI models** in the sidebar. Each account can save up to 20 profiles. Add **Sarvam Token Factory** with a Models subscription key to use [DeepSeek V4.1 Flash 1214](https://docs.sarvam.ai/api/token-factory/models/deepseek-v4.1-flash-1214). The preset sends the model ID `deepseekv4.1-flash-1214` to `https://api.sarvam.ai/v2/chat/completions` and sets reasoning effort to `none`.
+Open **AI models** in the sidebar. Each account can save up to 20 profiles. Add **Sarvam Token Factory** with a Models subscription key to use [DeepSeek V4.1 Flash 1214](https://docs.sarvam.ai/api/token-factory/models/deepseek-v4.1-flash-1214). The preset sends the model ID `deepseekv4.1-flash-1214` to `https://api.sarvam.ai/v2/chat/completions` and defaults to **Off**. You can choose **Low**, **High** or **Max** in the assistant.
 
 For **Custom endpoint**, enter a public HTTPS base URL such as `https://provider.example/v1`, a bearer key and an OpenAI-compatible Chat Completions model ID. **Load models** queries the provider’s `/models` list. Manual entry also works. Auto and Chat require function calling. Draft requires JSON object support. **Test connection** sends a small chat completion that may incur charges. Test the full draft separately. Boli blocks local and private addresses and redirects. Only use providers you trust with your survey content.
 

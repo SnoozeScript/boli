@@ -44,6 +44,7 @@ import {
 } from "../../builder";
 import { hasCalling, hasVoice, languages, type Survey, type Workspace } from "../../shared";
 import AssistantDock from "../AssistantDock";
+import { useAssistantSession } from "../AssistantSession";
 import { authClient } from "../auth";
 import { Agent, type Rehearsal } from "./Agent";
 import { AgentSetup } from "./AgentSetup";
@@ -83,7 +84,7 @@ export default function Studio({
     existing ? toForm(existing) : toForm({ title: "", language: "English", questions: [""] }),
   );
   const [form, setForm] = useState(seed ?? initial);
-  const [assistantPanel, setAssistantPanel] = useState<"auto" | "draft" | false>();
+  const { panel: assistantPanel, setPanel: setAssistantPanel } = useAssistantSession();
   function openAssistant(mode: "auto" | "draft") {
     setSheet(undefined);
     setAssistantPanel(mode);
@@ -598,7 +599,7 @@ export default function Studio({
             apply={(proposal) => {
               change(proposal);
               select(proposal.fields[0]?.id);
-              setAssistantPanel(undefined);
+              if (narrowRight) setAssistantPanel(false);
               setOutline(false);
               setFlow(false);
             }}

@@ -3,7 +3,15 @@ import { field, formSchema, types } from "./builder";
 
 // Do not silently drop a provider's misspelled condition. In particular, a
 // route with no rules left would become an unconditional jump or early exit.
-const rule = field.shape.rules.unwrap().element.strict();
+const rule = field.shape.rules
+  .unwrap()
+  .element.strict()
+  .refine(
+    (r) =>
+      (r.op !== "answered" && r.op !== "empty") ||
+      !(r.value || r.values?.length || r.reference || r.upper),
+    "Use equals to test an answer value. The answered and empty operators take no value.",
+  );
 const rules = z.array(rule).max(8);
 const group = field.shape.requiredIf
   .unwrap()

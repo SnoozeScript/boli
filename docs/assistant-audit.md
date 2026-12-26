@@ -1,6 +1,6 @@
 # Survey assistant audit
 
-The comparison covered Cacheforms’ builder request, graph digest, assistant agent, mutation guards, builder tools, workspace tools and assistant UI. Boli uses an ordered questionnaire with up to ten fields. Its existing field rules, forward routes, calculations and participation flag provide the building blocks for the same editing workflow.
+The comparison covered Cacheforms’ builder request, graph digest, assistant agent, mutation guards, builder tools, workspace tools, assistant UI, saved threads and model picker. Boli uses an ordered questionnaire with up to ten fields. Its existing field rules, forward routes, calculations and participation flag provide the building blocks for the same editing workflow.
 
 | Area | Gap found in Boli | Implementation |
 | --- | --- | --- |
@@ -22,6 +22,12 @@ The comparison covered Cacheforms’ builder request, graph digest, assistant ag
 
 A simulation covers only the supplied examples. Warnings do not prove that every possible answer sequence is reachable. The model decides when to use additional tools. A proposal must pass structural validation even if the model skips simulation. Document turns disable workspace lookups. Workspace imports initially expose only creation, and the resulting proposal can be refined locally. Redaction cannot identify every personal detail in free text.
 
-Boli keeps conversation state in the current panel. Persistent cross-page threads, a general graph editor and analytics layout tools are outside this survey workflow.
+### Conversation continuity
+
+The [workspace session](../src/web/AssistantSession.tsx) tracks the open panel and account-specific chat pointer. During navigation, the next page waits for an in-flight reply to finish against the original page. The user can stop it. A [saved chat](../src/server/assistant-threads.ts) stores up to 40 exchanges. The server rebuilds the provider history from recent complete pairs within 40,000 characters. It labels earlier page and survey references as historical and resolves the current view separately on each request. Saved proposals are historical and never apply automatically. Wording edits retain redacted before and after text for matching question IDs, even after another proposal replaces the previous draft. The assistant can refer to earlier edits after a saved copy takes the same title as its source.
+
+The history API scopes list, read, update and delete operations to the signed-in account. A version check prevents concurrent replies from overwriting each other or restoring a deleted chat. Uploaded files, extracted source documents and raw tool results are excluded. Visible replies and the latest proposed questionnaire can contain details derived from them. Document turns are isolated from ordinary prompts. Answer-enabled turns are excluded when individual answer sharing is off.
+
+The [composer picker](../src/web/AssistantPicker.tsx) supports saved profiles and model discovery on user-owned connections. The server verifies the profile, provider, endpoint, model ID and supported thinking level before replaying history. Switching the model starts a new thread. Thinking changes stay in the same thread. The [model options](../src/assistant-history.ts) use the [Sarvam chat model catalog](https://docs.sarvam.ai/api/token-factory/models) and the OpenAI [GPT-5.1](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-5.1) and [GPT-5.4](https://developers.openai.com/api/docs/models/gpt-5.4) specifications. Custom endpoints may implement fewer options. Unknown models use their own defaults.
 
 Run `bun run check` with `TEST_DATABASE_URL` pointing to a disposable PostgreSQL database for owner, campaign and response integration tests. AI tests use scripted provider replies. The browser smoke test uses an isolated mock workspace.

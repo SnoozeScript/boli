@@ -1,0 +1,65 @@
+.sa-history-button {
+  anchor-name: --assistant-history;
+}
+.sa-header .sa-history {
+  transform-origin: 80% top;
+  width: min(320px, calc(100vw - 28px));
+  max-height: min(480px, 70dvh);
+  padding: 12px;
+  top: calc(var(--bar) + var(--panel-header) + var(--frame));
+  right: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@supports (position-anchor: --assistant-history) {
+  .sa-header .sa-history {
+    position-anchor: --assistant-history;
+    top: calc(anchor(bottom) + 6px);
+    left: clamp(12px, calc(anchor(right) - 260px), max(12px, 100vw - 332px));
+    right: auto;
+  }
+}
+.sa-history > b,
+.sa-history > p,
+.sa-history > small {
+  display: block;
+  margin: 4px 8px 10px;
+  font-weight: 500;
+}
+.sa-history-row {
+  display: flex;
+  align-items: center;
+}
+.sa-history-row button:first-child {
+  display: block;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 8px;
+  min-width: 0;
+  flex: 1;
+}
+.sa-history-row button:first-child:where([aria-current], :hover) {
+  background: var(--tint);
+  color: var(--green);
+}
+.sa-history-row span,
+.sa-history-row small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sa-history-row small,
+.sa-location {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 12px;
+}
+.sa-location {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.sa-history .sa-row {
+  justify-content: space-between;
+}

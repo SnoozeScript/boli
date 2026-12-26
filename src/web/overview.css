@@ -91,6 +91,7 @@
 }
 #survey-overview,
 .account-menu,
+.sa-history,
 .sa-settings {
   position: fixed;
   inset: auto;

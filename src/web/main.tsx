@@ -17,6 +17,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Form } from "../builder";
 import { AppearanceProvider } from "./Appearance";
+import { AssistantSession } from "./AssistantSession";
 import { Account, authClient, Login } from "./auth";
 import { ModelsPage } from "./Models";
 import { Footer, Header, Home } from "./pages";
@@ -96,23 +97,27 @@ function App() {
       />
     );
   }
-  if (user && (page === "#studio" || page.startsWith("#studio/")))
-    return <div className="shell studio-page">{content()}</div>;
   if (user && !home && !authPage)
     return (
-      <Sidebar
-        key={user.id}
-        onDraft={(form) => {
-          setSeed({ owner: user.id, form });
-          location.hash = "#studio";
-        }}
-        user={user}
-        page={page}
-        logout={logout}
-      >
-        {logoutError && <p role="alert">{logoutError}</p>}
-        {content()}
-      </Sidebar>
+      <AssistantSession key={user.id} owner={user.id}>
+        {page === "#studio" || page.startsWith("#studio/") ? (
+          <div className="shell studio-page">{content()}</div>
+        ) : (
+          <Sidebar
+            key={user.id}
+            onDraft={(form) => {
+              setSeed({ owner: user.id, form });
+              location.hash = "#studio";
+            }}
+            user={user}
+            page={page}
+            logout={logout}
+          >
+            {logoutError && <p role="alert">{logoutError}</p>}
+            {content()}
+          </Sidebar>
+        )}
+      </AssistantSession>
     );
   return (
     <>

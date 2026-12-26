@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { and, eq } from "drizzle-orm";
 import type { Discussion } from "../assistant";
+import type { ChatLocation } from "../assistant-history";
 import { pages, type Screen } from "../assistant-pages";
 import { toForm } from "../builder";
 import { safeText, surveyContext, type WorkspaceScope } from "./assistant-tools";
@@ -82,6 +83,18 @@ export async function assistantContext(
   };
   const last = input.messages.at(-1);
   if (!last) return;
+  const selection = snapshot.builder?.selectedQuestionId;
+  const location: ChatLocation = {
+    page: screen as Screen,
+    surveyId: savedSurvey?.surveyId,
+    title: snapshot.builder?.current.title || savedSurvey?.title,
+    question: selection ? current.fields.findIndex((f) => f.id === selection) + 1 : undefined,
+    selectedQuestionId: selection,
+    pageNumber: snapshot.responses?.pageNumber,
+    search: snapshot.search,
+    source: scope.mode,
+    campaign,
+  };
   const messages = [
     ...input.messages.slice(0, -1),
     {
@@ -95,5 +108,5 @@ export async function assistantContext(
       ].join("\n"),
     },
   ];
-  return { messages, builder, scope };
+  return { messages, builder, scope, location };
 }

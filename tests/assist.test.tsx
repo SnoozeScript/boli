@@ -44,51 +44,93 @@ test("survey assistant is an inline panel with composer and disclosed model", ()
     selectedModel: "chat",
   });
   expect(html).not.toContain("<dialog");
-  expect(html).toContain("Water access");
+  expect(html).not.toContain("Untitled survey");
   for (const label of [
     "New chat",
     "Expand assistant",
     "Close assistant",
     "Attach survey brief",
     "Assistant mode",
-    "Assistant model",
+    "Choose model and thinking level",
     "Message assistant",
   ]) {
     expect(html).toContain(`aria-label="${label}"`);
   }
   expect(html).toContain('value="auto" selected=""');
   expect(html).toContain("Question writer");
-  expect(html).toContain("Messages and workspace data go to assistant · models.example.com");
+  expect(html).toContain("assistant · models.example.com");
   expect(html).toContain('href="#models"');
 });
 
-test("assistant keeps model and sharing controls in the header menu, outside the composer", () => {
+test("the composer combines model and thinking controls with optional data access", () => {
+  const target = {
+    profile: null,
+    model: "deepseekv4.1-flash-1214",
+    provider: "sarvam",
+    endpoint: null,
+  } as const;
+  const route = { remote: target.model, target, binding: {} };
   const html = render({
-    remote: "Workspace model",
     pageLabel: "Dashboard",
+    routes: { auto: route, chat: route, draft: route },
     modelChoices: [
       { id: "one", name: "Primary" },
       { id: "two", name: "Secondary" },
     ],
+    effort: "high",
+    onEffortChange: () => {},
     onModelChange: () => {},
   });
   const [header, conversation] = html.split('role="log"');
-  expect(header).toContain('aria-label="Assistant settings"');
-  expect(header).toContain('popover="auto"');
-  expect(header).toContain('aria-label="Assistant model"');
-  expect(header).toContain("Share individual answers");
-  expect(header).toContain("Messages and workspace data go to Workspace model");
+  expect(header).not.toContain("Assistant settings");
+  expect(header).not.toContain("Assistant model");
+  expect(html).not.toContain("Messages and workspace data go to");
   expect(conversation).toContain("What’s on your mind?");
   expect(conversation).toContain('aria-label="Message assistant"');
   expect(conversation).toContain('aria-label="Assistant mode"');
-  expect(conversation).not.toContain("Workspace model");
-  expect(conversation).not.toContain("Share individual answers");
+  expect(conversation).toContain('aria-label="Choose model and thinking level"');
+  expect(conversation).toContain("<legend>Thinking</legend>");
+  expect(conversation).toContain('aria-pressed="true">High');
+  expect(conversation).toContain(">Max</button>");
+  expect(conversation).toContain("<summary>Data access</summary>");
   expect(conversation).not.toContain("Sharing answers");
+});
+
+test("saved chats render historical survey context and become read-only if the model is missing", () => {
+  const saved = {
+    id: "one",
+    title: "First",
+    version: 1,
+    mode: "chat" as const,
+    selection: null,
+    target: { profile: null, model: "old", provider: "default" as const, endpoint: null },
+    updatedAt: "2026-01-01",
+    turns: [
+      {
+        prompt: "My earlier prompt",
+        content: "**Earlier reply** <tag>",
+        location: { page: "Builder" as const, title: "Water access", question: 2 },
+      },
+    ],
+  };
+  const html = render({
+    pageLabel: "Responses",
+    saved,
+    activeChat: saved.id,
+    loadChat: () => {},
+    locked: true,
+  });
+  expect(html).toContain("Builder · Water access · Q2");
+  expect(html).toContain("<b>Earlier reply</b> &lt;tag&gt;");
+  expect(html).toContain("Now · Responses");
+  expect(html).toContain("Chat history");
+  expect(html).toContain("New chat");
+  expect(html).not.toContain("Send message");
 });
 
 test("a configured model is required and model selection is available even without a default", () => {
   const html = render({ pageLabel: "Responses", expanded: true });
-  expect(html).toContain("On Responses");
+  expect(html).not.toContain("Untitled survey");
   expect(html).toContain("Set up AI models");
   expect(html).toContain("Collapse assistant");
   expect(html).not.toContain("Message assistant");
@@ -110,7 +152,7 @@ test("response detail sharing is off by default and a full-screen panel cannot e
     suggestions: ["Summarize recent tests"],
   });
   expect(html).toContain("Summarize recent tests");
-  expect(html).toContain("Share individual answers");
+  expect(html).toContain("Include individual answers");
   expect(html).not.toContain("checked");
   expect(html).not.toContain("Expand assistant");
 });
@@ -180,7 +222,7 @@ test("suggestions respect the assistant mode and the open questionnaire", () => 
     initialMode: "draft",
     form: { language: "English", title: "", fields: [blank()] },
   });
-  expect(fresh).toContain("Untitled survey");
+  expect(fresh).not.toContain("Untitled survey");
   expect(fresh).toContain("Plan a community digital skills program");
 });
 

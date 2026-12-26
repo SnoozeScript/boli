@@ -3,6 +3,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { ProposalRequest } from "../assistant";
+import type { ChatTarget, Effort } from "../assistant-history";
 import {
   type AssistantTask,
   assistantModel,
@@ -32,6 +33,7 @@ import {
 import { sarvamModels } from "./sarvam-models";
 import { modelProfiles as profiles, user } from "./schema";
 
+type ChatOptions = { target: ChatTarget; effort?: Effort };
 const credentials = z
   .object({
     id: z.uuid().optional(),
@@ -46,7 +48,7 @@ const credentials = z
       .optional(),
   })
   .transform((input) => ({ ...input, baseUrl: canonicalUrl(input.baseUrl, input.provider) }));
-const modelId = z
+export const modelId = z
   .string()
   .trim()
   .min(1)
@@ -212,6 +214,7 @@ export function modelConfig(
       models,
       available,
       defaultName: ai?.enabled(uid) ? ai.defaultName : undefined,
+      defaultConnection: ai?.enabled(uid) ? ai.connection : undefined,
       speechDefault: !!(ai?.enabled(uid) && ai.speech),
     };
   }
@@ -249,11 +252,22 @@ export function modelConfig(
     explicit: boolean,
     task: AssistantTask,
     expected?: string,
+    target?: ChatTarget,
   ) {
     if (!available) throw missing();
     const rows = await db.select().from(profiles).where(owned(uid));
     const profile = rows.find((row) => row.id === id);
-    if (!profile) throw missing();
+    if (
+      !profile ||
+      (target &&
+        (profile.baseUrl !== target.endpoint ||
+          profile.provider !== target.provider ||
+          profile.id !== target.profile ||
+          target.model !== expected))
+    )
+      throw missing();
+    if (explicit && target?.override) return client(profile, target.model);
+    if (explicit && expected !== undefined && profile.model !== expected) throw missing();
     if (explicit) return client(profile, profile.model);
     const chosen = assistantModel(rows, task);
     if (chosen?.id !== id || (expected ?? profile.model) !== chosen.model) throw missing();
@@ -461,12 +475,18 @@ export function modelConfig(
       explicit = false,
       turn?: AssistantTurn,
       expected?: string,
+      options?: ChatOptions,
     ) {
-      return (await connection(uid, id, explicit, turn?.chatMode ? "chat" : "auto", expected)).chat(
-        messages,
-        signal,
-        turn,
-      );
+      return (
+        await connection(
+          uid,
+          id,
+          explicit,
+          turn?.chatMode ? "chat" : "auto",
+          expected,
+          options?.target,
+        )
+      ).chat(messages, signal, turn, options?.effort);
     },
     async propose(
       uid: string,
@@ -475,15 +495,16 @@ export function modelConfig(
       signal = new AbortController().signal,
       explicit = false,
       expected?: string,
+      options?: ChatOptions,
     ) {
-      const client = await connection(uid, id, explicit, "draft", expected);
+      const client = await connection(uid, id, explicit, "draft", expected, options?.target);
       const now = Date.now();
       if (now - (lastDraft.get(uid) ?? 0) < 10000) return null;
       lastDraft.set(uid, now);
       setTimeout(() => {
         if (lastDraft.get(uid) === now) lastDraft.delete(uid);
       }, 10000).unref();
-      return client.propose(input, signal);
+      return client.propose(input, signal, options?.effort);
     },
   };
 }

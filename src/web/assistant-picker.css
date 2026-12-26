@@ -1,0 +1,142 @@
+.sa-permission {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.sa-permission input {
+  margin: 0;
+  accent-color: var(--green);
+}
+.sa-box .sa-picker {
+  anchor-name: --assistant-model;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 5px;
+  overflow: hidden;
+  padding: 5px 6px;
+  background: transparent;
+  border: 0;
+  font-size: 12px;
+  font-weight: 500;
+}
+.sa-picker span,
+.sa-option span {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+@container (max-width: 365px) {
+  .sa-box .sa-picker {
+    padding-inline: 2px;
+    gap: 3px;
+  }
+  .sa-box .sa-row {
+    gap: 1px;
+  }
+}
+.sa-option svg,
+.sa-box .sa-picker svg {
+  flex: none;
+  height: 14px;
+  width: 14px;
+  color: var(--muted);
+}
+.sa-picker small,
+.sa-option small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.sa-option small {
+  display: block;
+}
+.sa-box .sa-picker-menu {
+  right: 14px;
+  bottom: 78px;
+  transform-origin: left bottom;
+  max-height: min(430px, calc(100dvh - 160px));
+  overscroll-behavior: contain;
+}
+@supports (position-anchor: --assistant-model) {
+  .sa-box .sa-picker-menu {
+    position-anchor: --assistant-model;
+    bottom: calc(anchor(top) + 6px);
+    left: clamp(12px, anchor(left), max(12px, 100vw - 300px));
+    right: auto;
+  }
+}
+.sa-picker-menu .sa-option,
+.sa-picker-menu .sa-models-link,
+.sa-access summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 450;
+  cursor: pointer;
+}
+.sa-access summary {
+  display: list-item;
+}
+.sa-picker-menu input[type="search"] {
+  margin: 4px 0;
+  font-size: 14px;
+  width: 100%;
+}
+.sa-access {
+  margin-top: 6px;
+  padding-top: 4px;
+  font-size: 13px;
+}
+.sa-access .sa-permission,
+.sa-picker-menu p {
+  margin: 8px 10px;
+}
+.sa-picker-menu .sa-models-link {
+  color: var(--green);
+}
+.sa-effort {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: 8px 0 4px;
+  padding: 6px;
+  border: 0;
+  min-width: 0;
+}
+.sa-effort legend {
+  color: var(--muted);
+  font-size: 12px;
+  padding-inline: 4px;
+}
+.sa-effort button {
+  flex: auto;
+  padding: 4px 6px;
+  border: 0;
+  font-size: 12px;
+  min-height: 28px;
+}
+.sa-picker-menu button[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--green);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sa-box .sa-picker:hover,
+  .sa-picker-menu .sa-option:hover,
+  .sa-access summary:hover,
+  .sa-picker-menu .sa-models-link:hover {
+    background: var(--hover);
+  }
+}

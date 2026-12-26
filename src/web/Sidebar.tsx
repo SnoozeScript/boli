@@ -27,6 +27,7 @@ import { createPortal } from "react-dom";
 import type { AssistantView } from "../assistant";
 import type { Form } from "../builder";
 import { ThemePicker } from "./Appearance";
+import { useAssistantSession } from "./AssistantSession";
 import type { Member } from "./auth";
 import { Brand } from "./pages";
 
@@ -122,7 +123,7 @@ export function Sidebar({
   children: ReactNode;
 }) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
-  const [assistant, showAssistant] = useState<boolean>();
+  const { panel: assistant, setPanel: showAssistant } = useAssistantSession();
   const [view, setView] = useState<AssistantView>();
   const [scrolled, setScrolled] = useState(false);
   const pane = useRef<HTMLDivElement>(null);
@@ -131,7 +132,6 @@ export function Sidebar({
     const onNavigate = () => {
       pane.current?.scrollTo(0, 0);
       drawer.current?.close();
-      if (location.hash === "#models") showAssistant(false);
     };
     window.addEventListener("hashchange", onNavigate);
     return () => window.removeEventListener("hashchange", onNavigate);
@@ -213,7 +213,7 @@ export function Sidebar({
             title="Assistant"
             aria-label="Assistant"
             aria-expanded={!!assistant}
-            onClick={() => showAssistant((v) => !v)}
+            onClick={() => showAssistant((v) => (v ? false : "auto"))}
           >
             <MessageCircle />
           </button>
@@ -234,7 +234,7 @@ export function Sidebar({
             <Suspense fallback={null}>
               <AssistantDock
                 key={page}
-                open={assistant}
+                open={!!assistant}
                 screen={screen}
                 view={view?.page === screen ? view : undefined}
                 close={() => showAssistant(false)}

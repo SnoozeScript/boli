@@ -12,8 +12,9 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { ChatTarget, Exchange } from "../assistant-history";
 import type { Field } from "../builder";
-import type { TaskModels } from "../model-tasks";
+import type { AssistantTask, TaskModels } from "../model-tasks";
 import { languages } from "../shared";
 
 export * from "./dispatch-schema";
@@ -204,4 +205,20 @@ export const modelProfiles = pgTable(
     uniqueIndex("model_profiles_speech").on(t.userId).where(sql`${t.speech}`),
     check("speech_requires_sarvam", sql`NOT ${t.speech} OR ${t.provider} = 'sarvam'`),
   ],
+);
+
+export const assistantThreads = pgTable(
+  "assistant_threads",
+  {
+    id: uuid("id").primaryKey(),
+    userId: userId(),
+    title: text("title").notNull(),
+    version: integer("version").notNull(),
+    mode: text("mode").$type<AssistantTask>().notNull(),
+    selection: uuid("selection"),
+    target: jsonb("target").$type<ChatTarget>().notNull(),
+    turns: jsonb("turns").$type<Exchange[]>().notNull(),
+    updatedAt: updated(),
+  },
+  (t) => [index("assistant_threads_owner_updated").on(t.userId, t.updatedAt)],
 );

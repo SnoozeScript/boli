@@ -50,6 +50,13 @@
       "when": 1798292922138,
       "tag": "0006_model_tasks",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798298837320,
+      "tag": "0007_assistant_threads",
+      "breakpoints": true
     }
   ]
 }

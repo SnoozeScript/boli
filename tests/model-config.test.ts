@@ -212,6 +212,10 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
             ],
           });
         const body = JSON.parse(String(init?.body));
+        if (body.model === "gpt-5.1") {
+          expect(body.reasoning_effort).toBe("medium");
+          return reply("Catalog model");
+        }
         expect(body.model).toBe(model);
         return reply(body.response_format ? JSON.stringify(form) : "OK");
       },
@@ -246,6 +250,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         speechDefault: true,
         models: [],
         defaultName: "DeepSeek V4.1 Flash 1214",
+        defaultConnection: { provider: "sarvam", model: tokenModel, baseUrl: tokenBase },
       });
       expect(await request("", undefined, 200, other)).toEqual({
         available: true,
@@ -280,6 +285,21 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         modelConfig(db, crypto.randomUUID(), ai, network).chat(uid, custom.id, messages, signal),
       ).rejects.toThrow();
       expect(calls.length).toBe(4);
+      const target = {
+        profile: custom.id,
+        endpoint: baseUrl,
+        provider: "custom",
+        model: "gpt-5.1",
+        override: true,
+      } as const;
+      const chatWith = (endpoint: string) =>
+        config.chat(uid, custom.id, messages, signal, true, undefined, target.model, {
+          target: { ...target, endpoint },
+          effort: "medium",
+        });
+      expect(await chatWith(baseUrl)).toBe("Catalog model");
+      await expect(chatWith("https://other.example.com")).rejects.toThrow();
+      expect((await config.active(uid))?.model).toBe(model);
       fail = true;
       await request("/test", custom, 502);
       fail = false;

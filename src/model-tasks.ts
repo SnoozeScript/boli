@@ -29,6 +29,7 @@ export type Directory = {
   models: ModelProfile[];
   available: boolean;
   defaultName?: string;
+  defaultConnection?: Pick<ModelProfile, "provider" | "model" | "baseUrl">;
   speechDefault: boolean;
 };
 

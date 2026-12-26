@@ -4,18 +4,26 @@ import { type Context, Hono } from "hono";
 import { stream } from "hono/streaming";
 import { z } from "zod";
 import { discussion, proposalRequest } from "../assistant";
+import { chatTarget } from "../assistant-history";
 import { formSchema, phoneCompatible, toDraft } from "../builder";
 import { assignedModel, assistantModel } from "../model-tasks";
 import { hasCalling, languages } from "../shared";
 import type { assistant } from "./assistant";
 import { assistantTurn } from "./assistant-actions";
 import { assistantContext } from "./assistant-context";
+import {
+  type ChatRun,
+  proposalHistory,
+  resumeThread,
+  threadRequest,
+  threadRoutes,
+} from "./assistant-threads";
 import type { Auth } from "./auth";
 import { type campaignClient, campaignRoutes } from "./campaigns";
 import type { Database } from "./db";
 import { demoRoutes } from "./demo";
 import { type DispatchConfig, dispatchRoutes, queueDirect, suppressRun } from "./dispatch";
-import { modelConfig } from "./model-config";
+import { modelConfig, modelId } from "./model-config";
 import { rehearsalRoutes } from "./rehearsal";
 import { responseRoutes } from "./responses";
 import { resultRoutes } from "./results";
@@ -120,6 +128,7 @@ export function surveys(
   api.route("/workspace", responseRoutes(db));
   const models = modelConfig(db, process.env.BETTER_AUTH_SECRET ?? "", ai);
   api.route("/workspace/models", models.routes);
+  api.route("/workspace/threads", threadRoutes(db));
   api.route("/workspace/demo", demoRoutes(ai, models.speech, models.analysis));
   const summary = {
     reason: dispatchJobs.reason,
@@ -202,6 +211,10 @@ export function surveys(
         page?: string;
         mode?: string;
         taskModel?: string;
+        thread?: unknown;
+        view?: unknown;
+        includeAnswers?: boolean;
+        document?: string;
       }>()
       .catch(() => null);
     const chosen = z.uuid().optional().safeParse(body?.selectedProfile);
@@ -221,10 +234,50 @@ export function surveys(
         { error: "Your selected model changed. Refresh before sending your survey." },
         409,
       );
+    const ref = threadRequest.optional().safeParse(body?.thread);
+    if (!ref.success) return c.json({ error: "Invalid chat reference." }, 400);
+    const conflict = {
+      error: "This chat or its model changed. Reopen it from Chat history or start a new chat.",
+    };
+    let run: ChatRun | undefined;
+    const effort = ref.data?.effort;
+    if (ref.data) {
+      let override: string | undefined;
+      if (ref.data.target.override) {
+        const selected = modelId.safeParse(body?.taskModel);
+        if (!chosen.data || !selected.success) return c.json(conflict, 409);
+        override = selected.data;
+      }
+      const target = chatTarget(await models.directory(id), task, chosen.data, override);
+      if (
+        !target ||
+        target.profile !== (custom?.id ?? null) ||
+        (target.profile && target.model !== body?.taskModel)
+      )
+        return c.json(conflict, 409);
+      run = await resumeThread(
+        db,
+        id,
+        ref.data,
+        task,
+        target,
+        chosen.data ?? null,
+        body?.document
+          ? "document"
+          : action === "chat" && body?.includeAnswers === true
+            ? "answers"
+            : undefined,
+      );
+      if (!run) return c.json(conflict, 409);
+    }
     if (action === "chat") {
       const input = discussion.safeParse(body);
       if (!input.success)
         return c.json({ error: "Check the conversation and current questions." }, 400);
+      const latest = input.data.messages.at(-1);
+      if (latest?.role !== "user") return c.json({ error: "Enter a message." }, 400);
+      // Persistent history is server-owned. Only the latest request comes from the browser.
+      if (run) input.data.messages = [...run.history, latest];
       const now = Date.now();
       const recent = (chatRequests.get(id) ?? []).filter((t) => t > now - 60000);
       if (recent.length >= 8)
@@ -249,15 +302,28 @@ export function surveys(
                 !!chosen.data,
                 turn,
                 body?.taskModel,
+                ref.data,
               )
-            : await ai?.chat(messages, signal, turn);
+            : await ai?.chat(messages, signal, turn, effort);
           if (!content) throw new Error("No reply");
-          return Response.json({
+          const reply = {
             content,
             choices: turn.clarification?.choices,
             proposal: turn.proposal,
             activity: turn.activity.length ? turn.activity : undefined,
+          };
+          if (!run) return Response.json(reply);
+          if (signal.aborted) return new Response(null, { status: 499 });
+          const thread = await run.save(context.location, {
+            prompt: latest.content,
+            content,
+            choices: reply.choices,
+            activity: reply.activity,
+            ...(turn.proposal && proposalHistory(turn.proposal.draft, turn.proposal.source)),
           });
+          return thread
+            ? Response.json({ ...reply, thread })
+            : Response.json(conflict, { status: 409 });
         } catch {
           return Response.json(
             { error: "Could not get a reply. Check the connection in AI models." },
@@ -271,12 +337,46 @@ export function surveys(
     if (!input.success) return c.json({ error: "Check the request and current questions." }, 400);
     return assistantResponse(c, async (signal) => {
       try {
+        const context =
+          run &&
+          discussion.safeParse({
+            current: input.data.current,
+            view: body?.view,
+            document: input.data.document,
+            messages: [{ role: "user", content: input.data.prompt }],
+          });
+        const resolved = context?.success
+          ? await assistantContext(db, id, context.data, body?.page)
+          : undefined;
+        if (run && !resolved)
+          return Response.json({ error: "Check the current survey." }, { status: 400 });
+        const request =
+          run && resolved
+            ? { ...input.data, previous: run.history, location: resolved.location }
+            : input.data;
         const form = custom
-          ? await models.propose(id, custom.id, input.data, signal, !!chosen.data, body?.taskModel)
-          : await ai?.propose(id, input.data, signal);
+          ? await models.propose(
+              id,
+              custom.id,
+              request,
+              signal,
+              !!chosen.data,
+              body?.taskModel,
+              ref.data,
+            )
+          : await ai?.propose(id, request, signal, effort);
         if (!form)
           return Response.json({ error: "Wait ten seconds before trying again." }, { status: 429 });
-        return Response.json(form);
+        if (!run || !resolved) return Response.json(form);
+        if (signal.aborted) return new Response(null, { status: 499 });
+        const thread = await run.save(resolved.location, {
+          prompt: input.data.prompt,
+          content: "Prepared a survey for review.",
+          ...proposalHistory(form, input.data.current),
+        });
+        return thread
+          ? Response.json({ draft: form, thread })
+          : Response.json(conflict, { status: 409 });
       } catch {
         return Response.json(
           {

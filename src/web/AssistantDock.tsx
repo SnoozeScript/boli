@@ -1,9 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import type { AssistantReply, AssistantView } from "../assistant";
+import {
+  type ChatRef,
+  type ChatTarget,
+  chatTarget,
+  type SavedChat,
+  sameTarget,
+  thinkingLevels,
+} from "../assistant-history";
 import { pages, type Screen } from "../assistant-pages";
 import type { Form } from "../builder";
-import { type AssistantTask, assistantModel, type Directory } from "../model-tasks";
-import { Assist } from "./builder/Assist";
+import type { AssistantTask, Directory } from "../model-tasks";
+import { type Preferences, useAssistantSession } from "./AssistantSession";
+import { Assist, Thinking } from "./builder/Assist";
 import { useNarrow } from "./builder/Panel";
 import "./assistant-dock.css";
 
@@ -77,9 +86,50 @@ export default function AssistantDock({
   initialMode?: "draft" | "chat";
 }) {
   const [expanded, expand] = useState(false);
-  const [directory, setDirectory] = useState<Directory>();
+  const [directoryState, setDirectory] = useState<{ generation: number; data: Directory }>();
   const [error, setError] = useState(false);
-  const [selection, choose] = useState<string>();
+  const { session } = useAssistantSession();
+  const [generation, reload] = useState(0);
+  const directory = directoryState?.generation === generation ? directoryState.data : undefined;
+  const [loaded, setLoaded] = useState<
+    Preferences & {
+      saved?: SavedChat;
+      generation: number;
+    }
+  >();
+  const [loadError, setLoadError] = useState("");
+  const cursor = useRef<ChatRef | undefined>(undefined);
+  const [active, setActive] = useState<string>();
+  const [target, setTarget] = useState<ChatTarget>();
+  const since = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const abort = new AbortController();
+    const signal = abort.signal;
+    async function restore() {
+      await session.pending?.settled;
+      if (signal.aborted) return;
+      const { id, mode, selection, override, effort } = session.prefs;
+      const saved = id ? await assistantRequest<SavedChat>(`threads/${id}`, signal) : undefined;
+      if (signal.aborted) return;
+      cursor.current = saved ? { id: saved.id, version: saved.version } : undefined;
+      since.current = undefined;
+      setActive(id);
+      setTarget(saved?.target);
+      const next = {
+        id,
+        mode: mode ?? saved?.mode,
+        selection: saved ? (saved.selection ?? undefined) : selection,
+        override: saved ? (saved.target.override ? saved.target.model : undefined) : override,
+        effort: effort === undefined ? saved?.turns.at(-1)?.effort : effort,
+      };
+      session.remember(next);
+      setLoaded({ ...next, saved, generation });
+    }
+    restore().catch(() => {
+      if (!signal.aborted) setLoadError("This chat could not be loaded. Retry or start a new one.");
+    });
+    return () => abort.abort();
+  }, [session, generation]);
   const ref = useRef<HTMLDialogElement>(null);
   const small = useNarrow(screen === "Builder" ? "(max-width: 769px)" : "(max-width: 1120px)");
   useEffect(() => {
@@ -99,7 +149,9 @@ export default function AssistantDock({
     const abort = new AbortController();
     const refresh = () =>
       assistantRequest<Directory>("models", abort.signal)
-        .then(setDirectory)
+        .then((data) => {
+          if (!abort.signal.aborted) setDirectory({ generation, data });
+        })
         .catch(() => {
           if (!abort.signal.aborted) setError(true);
         });
@@ -111,30 +163,121 @@ export default function AssistantDock({
       window.removeEventListener("boli:models", refresh);
       abort.abort();
     };
-  }, [open]);
+  }, [open, generation]);
   const models = directory?.models ?? [];
-  const selected = models.find((m) => m.id === selection);
+  const selection = loaded?.selection;
   function route(task: AssistantTask) {
-    const model = selected ?? assistantModel(models, task);
+    const dest = directory && chatTarget(directory, task, selection, loaded?.override);
     return {
-      remote: model ? `${model.model} · ${new URL(model.baseUrl).host}` : directory?.defaultName,
-      binding: { modelId: model?.id, taskModel: model?.model, selectedProfile: selected?.id },
+      target: dest,
+      remote: dest?.endpoint ? `${dest.model} · ${new URL(dest.endpoint).host}` : dest?.model,
+      binding: {
+        modelId: dest?.profile ?? undefined,
+        taskModel: dest?.profile ? dest.model : undefined,
+        selectedProfile: selection,
+      },
     };
   }
   const routes = { auto: route("auto"), chat: route("chat"), draft: route("draft") };
+  const mode =
+    loaded?.mode ??
+    (initialMode === "draft" && routes.auto.remote ? "auto" : initialMode) ??
+    "auto";
   const modelChoices = models.map((m) => ({ id: m.id, name: m.name }));
-  if (
-    models.some((m) => m.active || m.tasks?.auto || m.tasks?.chat || m.tasks?.draft) ||
-    directory?.defaultName
-  )
-    modelChoices.unshift({ id: "", name: "Task default" });
-  function change(id: string) {
-    if (
-      window.confirm(
-        "Switch models and start a new chat? This clears the current conversation and attachments.",
-      )
-    )
-      choose(id);
+  const taskDefault = directory && chatTarget(directory, mode);
+  if (taskDefault) modelChoices.unshift({ id: "", name: "Task default" });
+  const selected = models.find((m) => m.id === selection);
+  const effort =
+    loaded?.effort && thinkingLevels(routes[mode].target).includes(loaded.effort)
+      ? loaded.effort
+      : undefined;
+  function loadChat(id?: string) {
+    session.remember(
+      id
+        ? { id }
+        : {
+            selection: selected?.id,
+            override: selected ? loaded?.override : undefined,
+            effort,
+            mode: session.prefs.mode,
+          },
+    );
+    setLoaded(undefined);
+    setLoadError("");
+    reload((n) => n + 1);
+  }
+  function change(id: string, override?: string) {
+    const next = { selection: id || undefined, override, mode };
+    session.remember(next);
+    cursor.current = undefined;
+    since.current = undefined;
+    setTarget(undefined);
+    setActive(undefined);
+    setLoaded({ ...next, generation });
+  }
+  function switchMode(next: AssistantTask, different: boolean) {
+    setLoaded((old) => old && { ...old, mode: next, effort: different ? undefined : effort });
+    if (different) {
+      cursor.current = undefined;
+      since.current = undefined;
+      setActive(undefined);
+      setTarget(undefined);
+    }
+    session.remember({
+      id: cursor.current?.id,
+      selection,
+      override: loaded?.override,
+      mode: next,
+      effort: different ? undefined : (effort ?? null),
+    });
+  }
+  function send<T>(
+    task: AssistantTask,
+    input: object,
+    parent: AbortSignal,
+    progress?: (name: string) => void,
+  ) {
+    const route = routes[task];
+    if (!route.target || (target && !sameTarget(route.target, target)))
+      throw new Error("The selected model changed. Start a new chat.");
+    const stop = new AbortController();
+    const signal = AbortSignal.any([parent, stop.signal]);
+    const current = cursor.current ?? { id: crypto.randomUUID(), version: 0 };
+    const promise = assistantRequest<T & { thread: ChatRef }>(
+      task === "draft" ? "assist" : "assist/chat",
+      signal,
+      {
+        ...input,
+        ...route.binding,
+        page: screen,
+        thread: { ...current, target: route.target, since: since.current, effort },
+      },
+      progress,
+    ).then((result) => {
+      if (!result.thread)
+        throw new Error("The server did not confirm the chat was saved. Refresh and try again.");
+      if (!signal.aborted) {
+        cursor.current = result.thread;
+        setTarget(route.target);
+        setActive(result.thread.id);
+        session.remember({
+          id: result.thread.id,
+          selection,
+          override: loaded?.override,
+          mode: task,
+          effort,
+        });
+      }
+      return result;
+    });
+    // A host can unmount on navigation. Its successor waits for this response
+    // before hydrating, so an in-flight reply belongs to its original view.
+    const done = () => {
+      if (session.pending?.settled === settled) session.pending = undefined;
+    };
+    const settled = promise.then(done, done);
+    session.pending = { screen, settled, stop: () => stop.abort() };
+    return promise;
   }
   return (
     <dialog
@@ -148,46 +291,93 @@ export default function AssistantDock({
           close();
       }}
     >
-      {directory ? (
+      {loadError ? (
+        <div className="assistant-status">
+          <p role="alert">{loadError}</p>
+          <button type="button" onClick={() => loadChat(session.prefs.id)}>
+            Retry
+          </button>
+          <button type="button" onClick={() => loadChat()}>
+            New chat
+          </button>
+          <button type="button" onClick={close}>
+            Close
+          </button>
+        </div>
+      ) : directory && loaded ? (
         <Assist
-          key={JSON.stringify(routes)}
+          key={loaded.generation}
+          saved={loaded.saved}
+          activeChat={active}
+          loadChat={loadChat}
+          locked={
+            (!!target && !sameTarget(routes[mode].target, target)) ||
+            (!!selection && !models.some((m) => m.id === selection))
+          }
+          onModeChange={switchMode}
+          onBoundary={() => {
+            since.current = cursor.current?.version ?? 0;
+          }}
           open={open}
           expanded={expanded}
           onExpand={small ? undefined : () => expand((v) => !v)}
-          initialMode={initialMode === "draft" && routes.auto.remote ? "auto" : initialMode}
+          initialMode={mode}
           form={form}
           view={view}
           routes={routes}
           pageLabel={screen === "Builder" ? undefined : screen}
           suggestions={[...pages[screen].suggestions]}
           modelChoices={modelChoices}
-          selectedModel={selected?.id ?? ""}
+          profiles={models}
+          effort={effort}
+          onEffortChange={(level) => {
+            setLoaded({ ...loaded, effort: level });
+            session.remember({ ...session.prefs, effort: level ?? null });
+          }}
+          selectedModel={selection ?? ""}
           onModelChange={change}
           chat={(input, signal, progress) =>
-            assistantRequest<AssistantReply>(
-              "assist/chat",
+            send<AssistantReply>(
+              input.mode ?? "auto",
+              { ...input, messages: input.messages.slice(-1) },
               signal,
-              {
-                ...input,
-                ...routes[input.mode ?? "auto"].binding,
-                page: screen,
-              },
               progress,
             )
           }
-          generate={(input, signal) =>
-            assistantRequest<Form>("assist", signal, { ...input, ...routes.draft.binding })
+          generate={async (input, signal) =>
+            (
+              await send<{ draft: Form }>(
+                "draft",
+                {
+                  ...input,
+                  view:
+                    view?.page === "Builder"
+                      ? { ...view, selectedQuestionId: input.selectedQuestionId }
+                      : view,
+                },
+                signal,
+              )
+            ).draft
           }
           close={close}
           apply={apply}
         />
       ) : (
         <div className="assistant-status">
-          <p role="status">
-            {error
-              ? "Could not load AI settings. Reopen the assistant to retry."
-              : "Loading assistant…"}
-          </p>
+          {session.pending ? (
+            <>
+              <Thinking stage={`Finishing reply from ${session.pending.screen}…`} />
+              <button type="button" onClick={session.pending.stop}>
+                Stop
+              </button>
+            </>
+          ) : (
+            <p role="status">
+              {error
+                ? "Could not load AI settings. Reopen the assistant to retry."
+                : "Loading assistant…"}
+            </p>
+          )}
           <button type="button" onClick={close}>
             Close
           </button>
