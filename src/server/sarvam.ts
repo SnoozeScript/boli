@@ -31,6 +31,16 @@ export const settings = z.object({
 });
 
 const agentVariables = z.record(z.string(), z.unknown()).nullish();
+export const transcript = z
+  .array(
+    z.object({
+      role: z.string(),
+      en_text: z.string().nullish(),
+      text: z.string().nullish(),
+      original_text: z.string().nullish(),
+    }),
+  )
+  .nullish();
 export const resultSchema = z
   .object({
     attempt_id: z.string().min(1).max(256),
@@ -38,9 +48,7 @@ export const resultSchema = z
     app_version: z.number().int().positive().optional(),
     interaction_id: z.string().max(512).nullish(),
     duration: z.number().min(0).max(86400).nullish(),
-    interaction_transcript: z
-      .array(z.object({ role: z.string(), en_text: z.string().nullish() }))
-      .nullish(),
+    interaction_transcript: transcript,
     status: z.enum(["connected", "no_answer", "busy", "failed"]),
     webhook_config: z.object({ metadata: z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) }) }),
     final_agent_variables: agentVariables,

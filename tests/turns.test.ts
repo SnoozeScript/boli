@@ -337,7 +337,11 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       const turn = async (extra: object) => {
         const response = await post(extra);
         expect(response.status).toBe(200);
-        return (await response.json()) as TurnDecision;
+        const { next_turn, ...decision } = (await response.json()) as TurnDecision & {
+          next_turn: string;
+        };
+        expect(JSON.parse(next_turn)).toEqual(decision);
+        return decision;
       };
       expect((await post({ boli_run_id: expired })).status).toBe(404);
       const start = await turn({});

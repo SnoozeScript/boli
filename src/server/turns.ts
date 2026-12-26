@@ -124,7 +124,11 @@ export function turnRoutes(db: Database, secret?: string, onStop?: Stop) {
           }
           return next.decision;
         });
-        return result ? c.json(result) : c.json({ error: "Survey session unavailable." }, 404);
+        // Sarvam's response picker binds array members by index. A single
+        // JSON string also carries empty lists and options added by later questions.
+        return result
+          ? c.json({ ...result, next_turn: JSON.stringify(result) })
+          : c.json({ error: "Survey session unavailable." }, 404);
       } catch {
         return c.json({ error: "Survey temporarily unavailable." }, 503);
       }

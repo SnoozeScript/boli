@@ -70,7 +70,7 @@ Choose the agent mode and pin its matching version **before** sending. Both mode
 
 1. Add a string input `boli_run_id` and exclude it from the model context. Boli supplies this opaque invitation UUID per phone recipient or rehearsal. Use Sarvam's [HTTP tool configuration](https://docs.sarvam.ai/voice-agents/build/tools/https-tool) to create `survey_turn` for **During conversation**. Use POST to the public origin plus `/api/sarvam/turn`, JSON and Bearer authentication backed by a Sarvam secret matching `SARVAM_TOOL_SECRET`.
 2. Map the fields below. Use the variable picker for system values. Send only these keys, keeping the body under 16 KiB. Never pass an owner ID, phone number or API key as an argument.
-3. Expose the returned `prompt`, `language`, `source_language`, `kind`, `options`, `required`, `outcome` and `done` to the agent. Save `revision` and `slot` for the next invocation. Keep the same interaction ID throughout the call.
+3. In the builder, choose **Test → Sarvam agent → Sarvam console test** to create a practice run for 20 minutes. Test the tool using that ID and an isolated interaction ID. Select `@next_turn` as the response field. It carries the full decision as JSON, including every choice, even when a later question has a different number of options. Bind both IDs to the runtime variables before saving. Create a fresh practice run for each Test chat. Keep the same interaction ID throughout each conversation.
 
 | Request field | Source |
 | --- | --- |

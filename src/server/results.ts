@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { Database } from "./db";
 import { recoverCohort, settleDispatch } from "./dispatch";
-import { resultSchema } from "./sarvam";
+import { resultSchema, transcript } from "./sarvam";
 import {
   calls,
   campaigns,
@@ -42,7 +42,15 @@ const campaignResult = z.object({
   output_agent_variables: vars,
   final_agent_variables: vars,
   initial_agent_variables: vars,
+  interaction_transcript: transcript,
 });
+function recognized(turns: z.infer<typeof transcript>) {
+  return turns?.some(
+    (turn) =>
+      turn.role === "user" &&
+      [turn.text, turn.original_text, turn.en_text].some((value) => value?.trim()),
+  );
+}
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 
 export function signedBody(
@@ -184,6 +192,8 @@ export async function ingestResult(db: Database, ev: Event, source: Source) {
         ev.attempt,
         ev.campaign,
         ev.cohort,
+        ev.invitation,
+        ev.language,
         ev.status,
         ev.completion,
         ev.interaction,
@@ -276,8 +286,11 @@ export async function ingestResult(db: Database, ev: Event, source: Source) {
       !terminal(quality) &&
       (published(old.quality) || (!old.quality && supplied(old.answers)))
     ) {
-      if (!published(quality)) return flag("stale");
-      if (conflicts(old.answers, answers)) {
+      if (!published(quality)) {
+        if (quality !== "review" || (ev.speech !== false && !job?.turnTools)) return flag("stale");
+        await flag("conflict");
+      }
+      if (quality === "review" || conflicts(old.answers, answers)) {
         quality = "review";
         await flag("conflict");
       } else if (
@@ -367,9 +380,7 @@ export function resultRoutes(db: Database, env: NodeJS.ProcessEnv) {
           interaction: p.interaction_id,
           duration: p.duration,
           variables: p.final_agent_variables,
-          speech: p.interaction_transcript?.some(
-            (turn) => turn.role === "user" && !!turn.en_text?.trim(),
-          ),
+          speech: recognized(p.interaction_transcript),
         },
         { kind: "inline", token: p.webhook_config.metadata.token },
       ),
@@ -397,6 +408,7 @@ export function resultRoutes(db: Database, env: NodeJS.ProcessEnv) {
           attempt: p.attempt_id,
           status: p.connectivity_status,
           completion: p.completion_status,
+          speech: recognized(p.interaction_transcript),
           campaign: p.campaign_id,
           cohort: p.cohort_id,
           invitation: p.user_identifier,
