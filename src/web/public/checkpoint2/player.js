@@ -158,3 +158,70 @@ refresh();
 video.controls = false;
 controls.hidden = false;
 play.hidden = false;
+
+// All five examples use the same recording. Load it only when a step is played.
+const stepPlayer = document.createElement("video");
+stepPlayer.playsInline = true;
+stepPlayer.setAttribute("aria-hidden", "true");
+let currentStep;
+let stepEnd;
+
+function updateStep(action) {
+  if (!currentStep) return;
+  currentStep.toggleAttribute("data-playing", action === "Pause");
+  const label = currentStep.querySelector("span");
+  label.textContent = label.textContent.replace(/^\w+/, action);
+  currentStep.setAttribute(
+    "aria-label",
+    currentStep.getAttribute("aria-label").replace(/^\w+/, action),
+  );
+}
+
+function closeStep() {
+  if (!currentStep) return;
+  stepPlayer.pause();
+  stepPlayer.remove();
+  updateStep("Play");
+  currentStep = undefined;
+}
+
+for (const link of document.querySelectorAll(".replay")) {
+  link.addEventListener("click", (event) => {
+    if (!ordinaryClick(event)) return;
+    event.preventDefault();
+    if (currentStep === link && !stepPlayer.paused) {
+      stepPlayer.pause();
+      return;
+    }
+
+    video.pause();
+    stepPlayer.muted = video.muted;
+    if (link !== currentStep) {
+      closeStep();
+      currentStep = link;
+      const [from, to] = link.hash.slice(3).split(",").map(Number);
+      stepEnd = to;
+      link.prepend(stepPlayer);
+      if (!stepPlayer.src) stepPlayer.src = link.href.split("#")[0];
+      stepPlayer.currentTime = from;
+    }
+    if (
+      link.getBoundingClientRect().bottom > window.innerHeight ||
+      link.getBoundingClientRect().top < 0
+    ) {
+      link.scrollIntoView({ block: "center" });
+    }
+    stepPlayer.play().catch((error) => {
+      if (currentStep !== link || error.name === "AbortError") return;
+      closeStep();
+      window.location.href = link.href;
+    });
+  });
+}
+video.addEventListener("play", closeStep);
+stepPlayer.addEventListener("play", () => updateStep("Pause"));
+stepPlayer.addEventListener("pause", () => updateStep("Resume"));
+stepPlayer.addEventListener("timeupdate", () => {
+  if (stepPlayer.currentTime >= stepEnd) closeStep();
+});
+stepPlayer.addEventListener("ended", closeStep);

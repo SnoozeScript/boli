@@ -66,6 +66,7 @@ export function createApp(db: Database) {
   }
   for (const file of [
     "demo/boli-demo.mp4",
+    "checkpoint2/boli.mp4",
     "checkpoint2/voice-test.mp4",
     "checkpoint2/walkthrough.mp4",
   ]) {
@@ -87,6 +88,12 @@ export function createApp(db: Database) {
     "checkpoint2/player.css",
     "checkpoint2/player.js",
     "checkpoint2/poster.webp",
+    "checkpoint2/draft.webp",
+    "checkpoint2/edit.webp",
+    "checkpoint2/save.webp",
+    "checkpoint2/interview.webp",
+    "checkpoint2/answers.webp",
+    "checkpoint2/boli.vtt",
     "checkpoint2/voice-test.vtt",
     "checkpoint2/walkthrough.vtt",
   ]) {
