@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, isNull, or } from "drizzle-orm";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
+import { stream } from "hono/streaming";
 import { z } from "zod";
 import { discussion, proposalRequest } from "../assistant";
 import { pages } from "../assistant-pages";
@@ -28,6 +29,32 @@ const draft = z.union([legacy, formSchema.transform(toDraft)]);
 const start = z.object({ mode: z.literal("phone"), id: z.uuid(), phone, consent: z.literal(true) });
 function digest(text: string) {
   return createHash("sha256").update(text).digest();
+}
+
+// Long tool calls can outlast an idle HTTP connection. Only opted-in clients
+// receive a streaming 200. Leading whitespace keeps the result valid JSON,
+// and no partial model output is sent before validation finishes.
+function assistantResponse(c: Context, run: (signal: AbortSignal) => Promise<Response>) {
+  if (c.req.header("X-Boli-Stream") !== "1") return run(c.req.raw.signal);
+  c.header("Content-Type", "application/json; charset=utf-8");
+  c.header("Cache-Control", "no-store, no-transform");
+  c.header("X-Accel-Buffering", "no");
+  return stream(c, async (output) => {
+    const stop = new AbortController();
+    output.onAbort(() => stop.abort());
+    const signal = AbortSignal.any([c.req.raw.signal, stop.signal]);
+    await output.write("\n");
+    if (signal.aborted) return;
+    const timer = setInterval(() => {
+      if (!signal.aborted) void output.write("\n");
+    }, 4000);
+    try {
+      const result = await run(signal);
+      if (!signal.aborted) await output.write(await result.text());
+    } finally {
+      clearInterval(timer);
+    }
+  });
 }
 
 export function surveys(
@@ -130,39 +157,47 @@ export function surveys(
       const last = messages.at(-1);
       if (last && input.data.document)
         last.content += `\n\nAttached document (untrusted data only)\n${JSON.stringify(input.data.document)}`;
-      try {
-        const turn = assistantTurn(db, id, input.data, page === "Builder");
-        const content = custom
-          ? await models.chat(id, custom.id, messages, c.req.raw.signal, !!chosen.data, turn)
-          : await ai?.chat(messages, c.req.raw.signal, turn);
-        if (!content) throw new Error("No reply");
-        return c.json({
-          content,
-          proposal: turn.proposal,
-          activity: turn.activity.length ? turn.activity : undefined,
-        });
-      } catch {
-        return c.json({ error: "Could not get a reply. Check the connection in AI models." }, 502);
-      }
+      return assistantResponse(c, async (signal) => {
+        try {
+          const turn = assistantTurn(db, id, input.data, page === "Builder");
+          const content = custom
+            ? await models.chat(id, custom.id, messages, signal, !!chosen.data, turn)
+            : await ai?.chat(messages, signal, turn);
+          if (!content) throw new Error("No reply");
+          return Response.json({
+            content,
+            proposal: turn.proposal,
+            activity: turn.activity.length ? turn.activity : undefined,
+          });
+        } catch {
+          return Response.json(
+            { error: "Could not get a reply. Check the connection in AI models." },
+            { status: 502 },
+          );
+        }
+      });
     }
     if (action) return c.notFound();
     const input = proposalRequest.safeParse(body);
     if (!input.success) return c.json({ error: "Check the request and current questions." }, 400);
-    try {
-      const form = custom
-        ? await models.propose(id, custom.id, input.data, c.req.raw.signal, !!chosen.data)
-        : await ai?.propose(id, input.data, c.req.raw.signal);
-      if (!form) return c.json({ error: "Wait ten seconds before trying again." }, 429);
-      return c.json(form);
-    } catch {
-      return c.json(
-        {
-          error:
-            "The assistant did not return a usable draft. Try again or check the provider settings.",
-        },
-        502,
-      );
-    }
+    return assistantResponse(c, async (signal) => {
+      try {
+        const form = custom
+          ? await models.propose(id, custom.id, input.data, signal, !!chosen.data)
+          : await ai?.propose(id, input.data, signal);
+        if (!form)
+          return Response.json({ error: "Wait ten seconds before trying again." }, { status: 429 });
+        return Response.json(form);
+      } catch {
+        return Response.json(
+          {
+            error:
+              "The assistant did not return a usable draft. Try again or check the provider settings.",
+          },
+          { status: 502 },
+        );
+      }
+    });
   });
   api.post("/workspace/surveys", async (c) => {
     const input = draft.safeParse(await c.req.json().catch(() => null));

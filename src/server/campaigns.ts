@@ -106,7 +106,8 @@ export function campaignClient(env: NodeJS.ProcessEnv, send: Send = fetch) {
             connection_configs: [
               {
                 connection_id: config.SARVAM_CONNECTION_ID,
-                agent_phone_number: config.SARVAM_AGENT_PHONE,
+                // Batch outbound uses a pool. Pin it to the single caller reviewed in Boli.
+                phone_numbers: [config.SARVAM_AGENT_PHONE],
               },
             ],
             retry_config: {

@@ -14,13 +14,21 @@ type Directory = {
 async function assistantRequest<T>(path: string, signal: AbortSignal, params?: object): Promise<T> {
   const response = await fetch(`/api/workspace/${path}`, {
     method: params ? "POST" : "GET",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(params && { "X-Boli-Stream": "1" }),
+    },
     body: params && JSON.stringify(params),
     signal,
     redirect: "error",
   });
   const result = await response.json().catch(() => null);
-  if (!response.ok || !result) throw new Error(result?.error || "Could not reach Boli. Try again.");
+  if (!response.ok || !result || result.error) {
+    const message = response.ok
+      ? "The reply was interrupted. Your message is still here. Try again."
+      : `Could not reach Boli (HTTP ${response.status}). Try again.`;
+    throw new Error(result?.error || message);
+  }
   return result;
 }
 export default function AssistantDock({

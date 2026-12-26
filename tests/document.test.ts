@@ -57,12 +57,88 @@ test("extracts embedded PDF text in page order", async () => {
   );
 });
 
+const origin = "http://localhost:5173";
+const auth = { api: { getSession: async () => ({ user: { id: "local" } }) } } as unknown as Auth;
+const db = {
+  select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
+} as unknown as Database;
+const model = { SARVAM_MODELS_API_KEY: "stub", BOLI_AI_USER_IDS: "local" };
+
+for (const path of ["/workspace/assist/chat", "/workspace/assist"]) {
+  const chat = path.endsWith("/chat");
+  const current = { title: "", language: "English", fields: [] };
+  const prompt = "Ask about the bus.";
+  const body = chat
+    ? { current, mode: "chat", messages: [{ role: "user", content: prompt }] }
+    : { current, prompt };
+  const request = (
+    send: () => Promise<Response>,
+    { input = body as object, stream = true, session = auth } = {},
+  ) =>
+    surveys(db, session, origin, undefined, undefined, assistant(model, send)).request(path, {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        "Content-Type": "application/json",
+        ...(stream && { "X-Boli-Stream": "1" }),
+      },
+      body: JSON.stringify(input),
+    });
+  const completion = (content: string) =>
+    Response.json({
+      choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content } }],
+    });
+
+  test(`${path} streams JSON whitespace while the model is pending, then validated JSON`, async () => {
+    const pending = Promise.withResolvers<Response>();
+    const draft = {
+      title: "Bus travel",
+      language: "English",
+      fields: [{ id: "bus", kind: "yesno", text: "Do you take the bus?" }],
+    };
+    const content = chat ? "Ask about frequency." : JSON.stringify(draft);
+    const response = await request(() => pending.promise);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toContain("application/json");
+    const reader = response.clone().body?.getReader();
+    if (!reader) throw new Error("Expected a streamed response");
+    try {
+      const first = await reader.read();
+      expect(new TextDecoder().decode(first.value)).toMatch(/^[ \r\n\t]+$/);
+    } finally {
+      pending.resolve(completion(content));
+      void reader.cancel();
+    }
+    expect(await response.json()).toMatchObject(chat ? { content } : draft);
+  });
+
+  test(`${path} returns a JSON error without leaking rejected model text`, async () => {
+    const invalid = chat ? "private".repeat(2000) : '{"title":"private","fields":[]}';
+    const send = async () => completion(invalid);
+    const response = await request(send);
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result).toEqual({ error: expect.stringMatching(/\S/) });
+    expect(JSON.stringify(result)).not.toContain("private");
+    const legacy = await request(send, { stream: false });
+    expect(legacy.status).toBe(502);
+    expect(await legacy.json()).toEqual(result);
+  });
+
+  test(`${path} rejects invalid requests before opening the stream`, async () => {
+    let calls = 0;
+    const send = async () => {
+      calls++;
+      return completion("unexpected");
+    };
+    const signedOut = { api: { getSession: async () => null } } as unknown as Auth;
+    expect((await request(send, { input: {} })).status).toBe(400);
+    expect((await request(send, { session: signedOut })).status).toBe(401);
+    expect(calls).toBe(0);
+  });
+}
+
 test("PDF and DOCX attachments reach createSurvey and preserve both branches in the proposed draft", async () => {
-  const origin = "http://localhost:5173";
-  const auth = { api: { getSession: async () => ({ user: { id: "local" } }) } } as unknown as Auth;
-  const db = {
-    select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
-  } as unknown as Database;
   const prompt = attachmentPrompt("auto");
   for (const format of ["pdf", "docx"]) {
     const lines = [
@@ -77,26 +153,23 @@ test("PDF and DOCX attachments reach createSurvey and preserve both branches in 
     const brief = await readBrief(file);
     const requests: { messages: { content: string }[]; tools: { function: { name: string } }[] }[] =
       [];
-    const ai = assistant(
-      { SARVAM_MODELS_API_KEY: "stub", BOLI_AI_USER_IDS: "local" },
-      async (_, init) => {
-        requests.push(JSON.parse(String(init?.body)));
-        const rules = [{ source: "ride", op: "equals", value: "No" }];
-        const routes = [{ to: "@end", match: "all", rules }];
-        const fields = [
-          { id: "ride", kind: "yesno", text: lines[0], routes },
-          { id: "time", kind: "text", text: lines[2] },
-        ];
-        const draft = { title: "Transit", language: "English", fields };
-        const tool = {
-          id: "call_1",
-          type: "function",
-          function: { name: "createSurvey", arguments: JSON.stringify(draft) },
-        };
-        const message = { role: "assistant", content: null, tool_calls: [tool] };
-        return Response.json({ choices: [{ index: 0, finish_reason: "tool_calls", message }] });
-      },
-    );
+    const ai = assistant(model, async (_, init) => {
+      requests.push(JSON.parse(String(init?.body)));
+      const rules = [{ source: "ride", op: "equals", value: "No" }];
+      const routes = [{ to: "@end", match: "all", rules }];
+      const fields = [
+        { id: "ride", kind: "yesno", text: lines[0], routes },
+        { id: "time", kind: "text", text: lines[2] },
+      ];
+      const draft = { title: "Transit", language: "English", fields };
+      const tool = {
+        id: "call_1",
+        type: "function",
+        function: { name: "createSurvey", arguments: JSON.stringify(draft) },
+      };
+      const message = { role: "assistant", content: null, tool_calls: [tool] };
+      return Response.json({ choices: [{ index: 0, finish_reason: "tool_calls", message }] });
+    });
     const response = await surveys(db, auth, origin, undefined, undefined, ai).request(
       "/workspace/assist/chat",
       {

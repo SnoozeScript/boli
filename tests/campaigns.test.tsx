@@ -123,11 +123,13 @@ test("campaign requests pin an agent and caller, disable independent error retri
       }
       return Response.json({ cohort_id: "group", status: "processing" });
     }
+    expect(body.app_config.connection_configs).toEqual([
+      { connection_id: "tel", phone_numbers: [env.SARVAM_AGENT_PHONE] },
+    ]);
     expect(body.app_config).toMatchObject({
       app_id: "agent",
       app_version: 3,
       attempts_per_second: 1,
-      connection_configs: [{ connection_id: "tel", agent_phone_number: env.SARVAM_AGENT_PHONE }],
       retry_config: {
         max_retries: 0,
         retry_on: { internal_error: { enabled: false }, provider_error: { enabled: false } },
