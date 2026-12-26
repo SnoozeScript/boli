@@ -110,10 +110,28 @@ export const rehearsalWebsocket: Bun.WebSocketHandler<Stream> = {
           if (typeof data !== "string" || data.length > 512 * 1024) return socket.close(1009);
           const frame = publicFrame(data);
           if (!frame) return;
-          if (frame.type === "server.action.interaction_connected" && !session.connected) {
+          // Some managed sessions begin streaming a greeting before (or
+          // without) the SDK's connected event. Waiting for it indefinitely
+          // would play the greeting while dropping every microphone frame.
+          const acknowledged = frame.type === "server.action.interaction_connected";
+          const audio =
+            frame.type === "server.media.audio_chunk" &&
+            "audio_base64" in frame &&
+            typeof frame.audio_base64 === "string" &&
+            frame.audio_base64.length > 0;
+          if (acknowledged && session.connected) return;
+          if ((acknowledged || audio) && session.forwarded && !session.connected) {
             session.connected = true;
             clearTimeout(session.timeout);
             session.timeout = setTimeout(() => socket.close(), rehearsalLimit * 1000);
+            if (!acknowledged)
+              socket.send(
+                JSON.stringify({
+                  type: "server.action.interaction_connected",
+                  origin: "server",
+                  timestamp: Date.now() / 1000,
+                }),
+              );
           }
           socket.send(JSON.stringify(frame));
         } catch {

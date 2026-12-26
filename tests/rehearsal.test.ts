@@ -307,3 +307,24 @@ test("installed Web SDK uses the local grant and streams microphone, audio, tran
     client.terminate();
   }
 });
+
+test("a streamed greeting enables the microphone even without an explicit connection event", async () => {
+  const api = mockRehearsal();
+  const signed = await api.get(sdk, await api.issue());
+  const ticket = (await signed.json()) as { reference_id: string };
+  await api.get(`/stream/${ticket.reference_id}`, { origin, upgrade: "websocket" });
+  api.send({ type: "client.action.interaction_start" });
+  const sample = { type: "client.media.audio_chunk", audio_base64: "AAE=" };
+  api.send(sample);
+  expect(api.outgoing).toHaveLength(1);
+  api.receive({ type: "server.media.audio_chunk", audio_base64: "AAA=", status: "pending" });
+  api.receive({ type: "server.action.interaction_connected" });
+  api.send(sample);
+  expect(api.incoming.map((s) => JSON.parse(s).type)).toEqual([
+    "server.action.interaction_connected",
+    "server.media.audio_chunk",
+  ]);
+  expect(api.outgoing).toHaveLength(2);
+  expect(JSON.parse(api.outgoing[1] ?? "{}")).toMatchObject(sample);
+  api.send({ type: "client.action.interaction_end" });
+});
