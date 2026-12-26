@@ -1,16 +1,22 @@
 import {
   AudioLines,
+  Check,
+  CircleAlert,
   Keyboard,
+  Languages,
+  ListChecks,
   Mic,
+  MicOff,
   PhoneCall,
   PhoneOff,
   RotateCcw,
   Send,
+  SkipForward,
   Square,
   Undo2,
   Volume2,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import {
   type Answer,
   automatic,
@@ -58,12 +64,62 @@ function Timer({ start }: { start: number }) {
   );
 }
 
-function Line({ caller, children }: { caller?: boolean; children: ReactNode }) {
+type Phase = "idle" | "ready" | "listening" | "speaking" | "thinking" | "muted" | "complete";
+const waveform = [3, 8, 16, 9, 25, 15, 6, 13, 18, 9, 3];
+
+export function VoiceMark({ phase, level = 0 }: { phase: Phase; level?: number }) {
+  const fill = useId();
+  const amplitude = Math.max(0, Math.min(1, level));
   return (
-    <div className={caller ? "caller-message" : "agent-message"}>
-      <small>{caller ? "You" : "Boli"}</small>
-      <p dir="auto">{children}</p>
-    </div>
+    <svg
+      className="voice-mark"
+      viewBox="0 0 100 100"
+      data-phase={phase}
+      aria-hidden="true"
+      style={{ "--voice-volume": 0.54 + amplitude * 0.96 } as CSSProperties}
+    >
+      <defs>
+        <radialGradient id={fill} cx="28%" cy="10%" r="98%">
+          <stop stopColor="#66b796" />
+          <stop offset=".53" stopColor="#207b5c" />
+          <stop offset="1" stopColor="#0d493b" />
+        </radialGradient>
+      </defs>
+      <circle cx="50" cy="50" r="47" fill="#f6fbf8" stroke="#e2eee8" />
+      <circle
+        className="voice-ring"
+        cx="50"
+        cy="50"
+        r="42"
+        fill="none"
+        stroke="#78b79f"
+        strokeWidth="1.4"
+        strokeDasharray="1 4"
+      />
+      <circle cx="50" cy="50" r="36" fill={phase === "muted" ? "#747d86" : `url(#${fill})`} />
+      <g fill="none" stroke="#fff" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 44 Q29 17 56 21 M79 56 Q71 83 44 79" opacity=".25" />
+        {phase === "complete" ? (
+          <path d="m35 50 10 10 20-21" strokeWidth="5" />
+        ) : (
+          waveform.map((height, i) => {
+            const x = 25 + i * 5;
+            const bar = phase === "muted" ? 2 : height;
+            return (
+              <line
+                key={x}
+                x1={x}
+                x2={x}
+                y1={50 - bar / 2}
+                y2={50 + bar / 2}
+                strokeWidth="3.25"
+                style={{ animationDelay: `${-i * 87}ms` }}
+              />
+            );
+          })
+        )}
+      </g>
+    </svg>
   );
 }
 
@@ -81,9 +137,31 @@ export function Transcript({
   const log = useRef<HTMLDivElement>(null);
   const count = history.length + (pending ? 1 : 0);
   useEffect(() => {
-    if (log.current && count) log.current.scrollTop = log.current.scrollHeight;
+    const container = log.current;
+    if (container && count && container.lastElementChild)
+      container.scrollTop = Math.min(
+        container.scrollHeight - container.clientHeight,
+        container.scrollHeight - container.lastElementChild.clientHeight,
+      );
   }, [count]);
   const fields = new Map(form.fields.map((f) => [f.id, f]));
+  const groups: { key: string; text: string; caller: boolean; detected?: string }[] = [];
+  function line(key: string, text: string, caller = false, detected?: string) {
+    if (!text) return;
+    const last = groups.at(-1);
+    if (!caller && last && !last.caller) last.text += `\n${text}`;
+    else groups.push({ key, text, caller, detected });
+  }
+  for (const [i, item] of history.entries()) {
+    const f = fields.get(item.id);
+    if (!f) continue;
+    if (history[i - 1]?.id !== item.id) line(f.id, questionText(f, form.language));
+    line(`you-${item.key ?? item.id}`, item.text, true, item.detected);
+    line(`reply-${item.key ?? item.id}`, item.reply);
+  }
+  if (current && current.id !== history.at(-1)?.id)
+    line(current.id, questionText(current, form.language));
+  if (pending) line("pending", pending, true);
   return (
     <div
       className="agent-log"
@@ -92,24 +170,15 @@ export function Transcript({
       aria-label="Conversation"
       lang={speechLocales[form.language]}
     >
-      {history.map((item, i) => {
-        const f = fields.get(item.id);
-        if (!f) return null;
-        return (
-          <div key={item.key ?? item.id}>
-            {history[i - 1]?.id !== item.id && <Line>{questionText(f, form.language)}</Line>}
-            {item.text && <Line caller>{item.text}</Line>}
-            {item.detected && item.detected !== form.language && (
-              <small>Heard in {item.detected}</small>
-            )}
-            {item.reply && <Line>{item.reply}</Line>}
-          </div>
-        );
-      })}
-      {current && current.id !== history.at(-1)?.id && (
-        <Line>{questionText(current, form.language)}</Line>
-      )}
-      {pending && <Line caller>{pending}</Line>}
+      {groups.map(({ key, text, caller, detected }) => (
+        <div key={key} className={caller ? "caller-message" : "agent-message"}>
+          <small lang="en">
+            {caller ? "You" : "Boli"}
+            {detected && detected !== form.language ? ` · ${detected}` : ""}
+          </small>
+          <p dir="auto">{text}</p>
+        </div>
+      ))}
     </div>
   );
 }
@@ -119,17 +188,23 @@ function Conversation({
   sarvam,
   voice,
   setVoice,
+  muted,
+  setMuted,
   history,
   next,
+  previous,
   current,
   answers,
 }: Pick<Props, "form" | "sarvam"> & {
   voice: boolean;
   setVoice: (enabled: boolean) => void;
+  muted: boolean;
+  setMuted: (enabled: boolean) => void;
   current?: Field;
   answers: Map<string, Answer>;
   history: Exchange[];
   next: (exchange: Exchange) => void;
+  previous?: () => void;
 }) {
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState("");
@@ -145,7 +220,13 @@ function Conversation({
   function readNote() {
     if (current && note) next({ id: current.id, text: "", answer: "", reply: "" });
   }
-  const mic = useMicrophone(language, sarvam, voice, (text, detected) => void send(text, detected));
+  const canRecord = voice && !note && !muted && !pending && !!current;
+  const mic = useMicrophone(
+    language,
+    sarvam,
+    canRecord,
+    (text, detected) => void send(text, detected),
+  );
   const playback = usePlayback(
     language,
     announcement.length <= 2400 ? announcement : prompt,
@@ -154,9 +235,25 @@ function Conversation({
     () => {
       if (!current || document.hidden) return;
       if (note) readNote();
-      else void mic.record();
+      else if (canRecord) void mic.record();
     },
   );
+  const resume = useRef(false);
+  const resumeMicrophone = useEffectEvent(() => {
+    if (canRecord && playback.state === "idle" && !document.hidden) void mic.record();
+  });
+  useEffect(() => {
+    if (!muted && resume.current) {
+      resume.current = false;
+      resumeMicrophone();
+    }
+  }, [muted]);
+
+  function toggleMute() {
+    if (!muted) mic.cancel();
+    resume.current = muted;
+    setMuted(!muted);
+  }
 
   useEffect(() => () => active.current?.abort(), []);
   useEffect(() => {
@@ -167,6 +264,7 @@ function Conversation({
     mic.cancel();
     playback.player?.stop();
     setVoice(false);
+    setMuted(false);
   }
 
   async function send(text: string, detected?: Form["language"]) {
@@ -204,57 +302,70 @@ function Conversation({
   }
 
   const listening = mic.status === "listening";
-  const status = pending
-    ? "Thinking…"
-    : mic.status === "transcribing"
-      ? "Transcribing…"
-      : mic.status === "requesting"
-        ? "Waiting for microphone…"
-        : listening
-          ? "Listening"
-          : playback.state === "loading"
-            ? "Preparing audio…"
-            : playback.state === "playing"
-              ? "Speaking"
-              : current
-                ? "Your turn"
-                : "Demo complete";
+  function presence(): [Phase, string] {
+    if (pending) return ["thinking", "Thinking…"];
+    if (mic.status === "transcribing") return ["thinking", "Transcribing…"];
+    if (mic.status === "requesting") return ["thinking", "Mic permission…"];
+    if (listening) return ["listening", "Listening"];
+    if (playback.state === "loading") return ["thinking", "Preparing audio…"];
+    if (playback.state === "playing") return ["speaking", "Speaking"];
+    if (!current) return ["complete", "Demo complete"];
+    if (muted) return ["muted", "Mic muted"];
+    return ["ready", note ? "Note" : "Your turn"];
+  }
+  const [phase, status] = presence();
   const hint = current && replyHint(current);
   return (
     <>
-      <div className="agent-presence" data-speaking={listening || playback.state === "playing"}>
-        <div
-          className="agent-orb"
-          aria-hidden="true"
-          style={{ transform: `scale(${1 + mic.level * 0.2})` }}
-        >
-          <AudioLines />
-        </div>
+      <div className="agent-presence">
+        <VoiceMark phase={phase} level={mic.level} />
         <div>
           <strong role="status">{status}</strong>
           <small>
-            {current ? `Question ${form.fields.findIndex((f) => f.id === current.id) + 1} · ` : ""}
+            {current ? `Q${form.fields.findIndex((f) => f.id === current.id) + 1} · ` : ""}
             {language}
           </small>
         </div>
-        {current && !pending && (
-          <button
-            type="button"
-            className="plain"
-            onClick={() => (voice ? typeInstead() : setVoice(true))}
-          >
-            {voice ? (
-              <>
-                <Keyboard />
-                Text
-              </>
-            ) : (
-              <>
-                <Mic />
-                Voice
-              </>
+        {current && (
+          <div className="agent-switches">
+            {voice && !note && (
+              <button
+                type="button"
+                className="plain mute-control"
+                data-muted={muted}
+                disabled={!canListen(sarvam)}
+                title={muted ? "Unmute microphone" : "Mute microphone"}
+                aria-label={muted ? "Unmute microphone" : "Mute microphone"}
+                onClick={toggleMute}
+              >
+                {muted ? <MicOff /> : <Mic />}
+                <span>{muted ? "Unmute" : "Mute"}</span>
+              </button>
             )}
-          </button>
+            <button
+              type="button"
+              className="plain"
+              disabled={!!pending}
+              title={voice ? "Switch to text" : "Switch to voice"}
+              onClick={() => {
+                if (voice) return typeInstead();
+                setMuted(!canListen(sarvam) || !!draft.trim());
+                setVoice(true);
+              }}
+            >
+              {voice ? (
+                <>
+                  <Keyboard />
+                  Text
+                </>
+              ) : (
+                <>
+                  <Mic />
+                  Voice
+                </>
+              )}
+            </button>
+          </div>
         )}
       </div>
       <Transcript form={form} history={history} current={current} pending={pending} />
@@ -280,19 +391,21 @@ function Conversation({
                 value={draft}
                 disabled={!!pending}
                 aria-label="Reply to the agent"
+                enterKeyHint="send"
                 autoComplete="off"
                 maxLength={2000}
                 placeholder={listening ? "Type to switch to text" : "Type a reply…"}
                 onChange={(e) => {
-                  if (voice) typeInstead();
+                  if (voice && !muted) typeInstead();
                   setDraft(e.target.value);
                 }}
               />
-              {voice && !pending ? (
+              {voice && !pending && !muted ? (
                 <button
                   type="button"
                   className="cta"
                   aria-label={listening ? "Send recording" : "Speak"}
+                  title={listening ? "Stop and send recording" : "Speak"}
                   disabled={
                     mic.status === "requesting" ||
                     mic.status === "transcribing" ||
@@ -320,6 +433,18 @@ function Conversation({
             </form>
           )}
           <div className="agent-controls">
+            {previous && (
+              <button
+                type="button"
+                className="plain"
+                onClick={previous}
+                disabled={!!pending}
+                aria-label="Previous question"
+                title="Previous question"
+              >
+                <Undo2 /> Previous<span>question</span>
+              </button>
+            )}
             {voice && (
               <button
                 type="button"
@@ -347,7 +472,7 @@ function Conversation({
                   disabled={!!pending}
                   onClick={() => next({ id: current.id, text: "Skipped", reply: "", answer: "" })}
                 >
-                  Skip
+                  <SkipForward /> Skip
                 </button>
               )
             )}
@@ -361,6 +486,8 @@ function Conversation({
 function TestRun({ form, sarvam, reason, onStep, saveTest, run, setRun }: Props) {
   const [useCloud, setCloud] = useState(sarvam);
   const [voice, setVoice] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [permission, setPermission] = useState<PermissionState>("prompt");
   const cloud = run?.cloud ?? useCloud;
   const history = run?.history ?? [];
   const result = run?.result;
@@ -375,8 +502,32 @@ function TestRun({ form, sarvam, reason, onStep, saveTest, run, setRun }: Props)
     return () => onStep(undefined);
   }, [step, onStep]);
   useEffect(() => {
+    if (run || !navigator.permissions?.query) return;
+    let status: PermissionStatus | undefined;
+    let active = true;
+    const check = () => {
+      if (status) setPermission(status.state);
+    };
+    navigator.permissions
+      .query({ name: "microphone" })
+      .then((value) => {
+        if (!active) return;
+        status = value;
+        check();
+        status.addEventListener("change", check);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      status?.removeEventListener("change", check);
+    };
+  }, [run]);
+  useEffect(() => {
     const hide = () => {
-      if (document.hidden) setVoice(false);
+      if (document.hidden) {
+        setVoice(false);
+        setMuted(false);
+      }
     };
     document.addEventListener("visibilitychange", hide);
     return () => document.removeEventListener("visibilitychange", hide);
@@ -384,42 +535,84 @@ function TestRun({ form, sarvam, reason, onStep, saveTest, run, setRun }: Props)
   const reset = () => {
     setRun(undefined);
     setVoice(false);
+    setMuted(false);
   };
   const start = (speak: boolean) => {
     setRun({ id: crypto.randomUUID(), startedAt: Date.now(), cloud, history: [], result: "idle" });
     setVoice(speak);
+    setMuted(speak && textOnly);
   };
   const previous = history.findLastIndex((item) => item.answer !== undefined && item.text);
-  const skipped = form.fields.filter((f) => !answers.has(f.id) && !automatic(f.kind)).length;
+  const goBack =
+    previous >= 0 && result === "idle"
+      ? () => update({ error: undefined, history: history.slice(0, previous) })
+      : undefined;
+  const available = typeof window === "undefined" || canListen(cloud);
+  const canPlay =
+    typeof window === "undefined" || (cloud && hasVoice(form.language)) || !!window.speechSynthesis;
+  const microphone = !available
+    ? "Unavailable"
+    : permission === "denied"
+      ? "Blocked"
+      : permission === "granted"
+        ? "Allowed"
+        : "Ask on start";
+  const textOnly = !available || permission === "denied";
+  const questions = form.fields.filter((f) => !automatic(f.kind) && f.kind !== "note").length;
+  const answered = [...provided.values()].filter((a) => a.length > 0).length;
   return (
-    <div className="agent-test conversation">
+    <div
+      className="agent-test conversation"
+      data-state={!run ? "idle" : current ? "active" : "complete"}
+    >
       {!run ? (
         <div className="intro-demo">
-          <div className="agent-orb" aria-hidden="true">
-            <AudioLines />
-          </div>
+          <VoiceMark phase="idle" />
           <h2>Talk to your agent</h2>
-          <p>Try a conversation and follow the questions as your answers change the path.</p>
+          <p>Try the survey as a caller. Your answers decide which questions come next.</p>
           <div className="test-settings">
-            <div className="row">
+            <div>
+              <Languages />
               Language <b>{form.language}</b>
             </div>
-            <div className="row">
-              Questions{" "}
-              <b>{form.fields.filter((f) => !automatic(f.kind) && f.kind !== "note").length}</b>
+            <div>
+              <ListChecks />
+              Questions <b>{questions}</b>
             </div>
-            {sarvam && (
-              <label className="voice-choice row">
+            <div>
+              {textOnly ? <MicOff /> : <Mic />}Microphone <b>{microphone}</b>
+            </div>
+            {sarvam ? (
+              <label>
+                <AudioLines />
                 Use Sarvam
                 <input
                   type="checkbox"
+                  role="switch"
+                  aria-checked={cloud}
                   checked={cloud}
                   onChange={(e) => setCloud(e.target.checked)}
                 />
               </label>
+            ) : (
+              <div>
+                <AudioLines />
+                Speech <b>Browser</b>
+              </div>
             )}
           </div>
-          <button type="button" className="cta" disabled={!!reason} onClick={() => start(true)}>
+          {reason && (
+            <p className="test-issue">
+              <CircleAlert />
+              {reason}
+            </p>
+          )}
+          <button
+            type="button"
+            className="cta"
+            disabled={!!reason || (textOnly && !canPlay)}
+            onClick={() => start(true)}
+          >
             <PhoneCall /> Start voice test
           </button>
           <button
@@ -431,9 +624,11 @@ function TestRun({ form, sarvam, reason, onStep, saveTest, run, setRun }: Props)
             <Keyboard />
             Test with text
           </button>
-          {reason && <p className="test-issue">{reason}</p>}
           <small>
-            Voice mode opens your microphone after each question. Use sample data.{" "}
+            {textOnly
+              ? "Your microphone is unavailable. You can type replies."
+              : "Voice mode uses your microphone after each question."}{" "}
+            Use sample data.{" "}
             {cloud
               ? `Sarvam processes replies and audio. Charges may apply.${hasVoice(form.language) ? "" : " Your browser reads the questions."}`
               : "Your browser may use an external speech service."}
@@ -464,19 +659,16 @@ function TestRun({ form, sarvam, reason, onStep, saveTest, run, setRun }: Props)
             sarvam={cloud}
             voice={voice}
             setVoice={setVoice}
+            muted={muted}
+            setMuted={setMuted}
             history={history}
+            previous={goBack}
             next={(item) =>
               update({ history: [...history, { ...item, key: crypto.randomUUID() }] })
             }
           />
-          {previous >= 0 && result === "idle" && (
-            <button
-              className="plain previous-turn"
-              type="button"
-              onClick={() => {
-                update({ error: undefined, history: history.slice(0, previous) });
-              }}
-            >
+          {!current && goBack && (
+            <button className="plain previous-turn" type="button" onClick={goBack}>
               <Undo2 />
               Previous question
             </button>
@@ -484,7 +676,12 @@ function TestRun({ form, sarvam, reason, onStep, saveTest, run, setRun }: Props)
           {!current && (
             <div className="demo-result">
               <details>
-                <summary>Review responses · {skipped} skipped by conditions</summary>
+                <summary>
+                  Review responses{" "}
+                  <small>
+                    {answered} answered · {questions - answered} skipped
+                  </small>
+                </summary>
                 <ol className="review">
                   {form.fields
                     .filter((f) => !automatic(f.kind))
@@ -506,10 +703,10 @@ function TestRun({ form, sarvam, reason, onStep, saveTest, run, setRun }: Props)
                 </ol>
               </details>
               {saveTest &&
-                [...provided.values()].some((a) => a.length > 0) &&
+                answered > 0 &&
                 (result === "saved" ? (
                   <a className="view-all" href="#responses/tests">
-                    View saved test runs
+                    <Check /> View saved test runs
                   </a>
                 ) : (
                   <button

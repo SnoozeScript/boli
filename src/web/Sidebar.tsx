@@ -56,13 +56,16 @@ export function Sidebar({
   children: ReactNode;
 }) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const [assistant, showAssistant] = useState<boolean>();
   const drawer = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const close = () => drawer.current?.close();
+    const close = () => {
+      drawer.current?.close();
+      if (location.hash === "#models") showAssistant(false);
+    };
     window.addEventListener("hashchange", close);
     return () => window.removeEventListener("hashchange", close);
   }, []);
-  const [assistant, showAssistant] = useState<boolean>();
   const [compact, setCompact] = useState(false);
   const active = page.split("/")[0];
   const screen = items.find(([href]) => href === active)?.[1] ?? "Dashboard";

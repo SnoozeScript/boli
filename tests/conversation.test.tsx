@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { blank, type Field, type Form } from "../src/builder";
-import { Agent, Transcript } from "../src/web/builder/Agent";
+import { Agent, type Rehearsal, Transcript, VoiceMark } from "../src/web/builder/Agent";
 import { type Exchange, interpret, progress } from "../src/web/builder/conversation";
 import { speechBoundary } from "../src/web/builder/voice";
 
@@ -107,4 +107,52 @@ test("the transcript contains both speakers, normalized replies never replace wh
   expect(intro).toContain("Test with text");
   expect(intro).toContain("microphone");
   expect(intro).toContain("Charges may apply");
+});
+
+test("the waveform reflects microphone levels, mute and completion independently", () => {
+  const quiet = renderToStaticMarkup(<VoiceMark phase="listening" level={0} />);
+  const loud = renderToStaticMarkup(<VoiceMark phase="listening" level={3} />);
+  expect(quiet).toContain("--voice-volume:0.54");
+  expect(loud).toContain("--voice-volume:1.5");
+  expect(quiet.match(/<line /g)).toHaveLength(11);
+  expect(renderToStaticMarkup(<VoiceMark phase="muted" />)).toContain('data-phase="muted"');
+  expect(renderToStaticMarkup(<VoiceMark phase="complete" />)).not.toContain("<line ");
+});
+
+test("the inspector shows the real route, preserves a resumed transcript and offers a saved result", () => {
+  function render(run?: Rehearsal) {
+    return renderToStaticMarkup(
+      <Agent
+        form={form}
+        sarvam
+        run={run}
+        setRun={() => {}}
+        onStep={() => {}}
+        saveTest={async () => {}}
+      />,
+    );
+  }
+  expect(render()).toContain('role="switch"');
+  expect(render()).toContain("Microphone");
+  const active: Rehearsal = {
+    id: "test",
+    startedAt: Date.now(),
+    result: "idle",
+    cloud: false,
+    history: [{ id: "water", text: "Yes", answer: "Yes", reply: "Thanks." }],
+  };
+  const html = render(active);
+  expect(html).toContain("End test");
+  expect(html).toContain("Previous question");
+  expect(html).toContain("Reply to the agent");
+  expect(html).toContain("Thanks.\nHow many hours?");
+  expect(html).not.toContain("Save test response");
+  const complete = {
+    ...active,
+    history: [{ id: "water", text: "No", answer: "No", reply: "Thank you." }],
+  };
+  expect(render(complete)).toContain("1 answered · 1 skipped");
+  expect(render(complete)).toContain("Save test response");
+  expect(render(complete)).not.toContain("Reply to the agent");
+  expect(render({ ...complete, result: "saved" })).toContain("View saved test runs");
 });

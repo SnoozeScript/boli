@@ -73,10 +73,11 @@ export function usePlayback(
       if (!sarvam || !hasVoice(language)) {
         const synth = window.speechSynthesis;
         if (!synth) return fail("Voice playback is unavailable. You can still type.");
+        let utterance: SpeechSynthesisUtterance | undefined;
         player.current = {
           play() {
             start();
-            const utterance = new SpeechSynthesisUtterance(prompt);
+            utterance = new SpeechSynthesisUtterance(prompt);
             utterance.lang = speechLocales[language];
             utterance.rate = 0.94;
             utterance.onend = end;
@@ -88,6 +89,10 @@ export function usePlayback(
           },
           stop() {
             if (playing) {
+              if (utterance) {
+                utterance.onend = null;
+                utterance.onerror = null;
+              }
               stop();
               synth.cancel();
             }
@@ -131,6 +136,7 @@ export function usePlayback(
 const formats = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus", "audio/webm"];
 function format() {
   return typeof MediaRecorder !== "undefined" &&
+    typeof MediaRecorder.isTypeSupported === "function" &&
     typeof navigator.mediaDevices?.getUserMedia === "function"
     ? formats.find((m) => MediaRecorder.isTypeSupported(m))
     : undefined;
@@ -216,7 +222,7 @@ export function useMicrophone(
   }
 
   async function record() {
-    if (active.current && !active.current.signal.aborted) return;
+    if (!enabled || document.hidden || (active.current && !active.current.signal.aborted)) return;
     const controller = new AbortController();
     active.current = controller;
     const { signal } = controller;
@@ -230,6 +236,7 @@ export function useMicrophone(
     }
     function accept(text: string, detected?: Language) {
       if (signal.aborted) return;
+      if (document.hidden) return finish();
       if (!text.trim()) return finish("No speech detected. Try again or type a reply.");
       finish();
       onAnswer(text.trim(), detected);
@@ -261,7 +268,10 @@ export function useMicrophone(
         monitoring.abort();
         for (const track of stream.getTracks()) track.stop();
       };
-      if (signal.aborted) return release();
+      if (signal.aborted || document.hidden) {
+        release();
+        return finish();
+      }
       signal.addEventListener("abort", release, { once: true });
       const recorder = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 48000 });
       const chunks: Blob[] = [];
@@ -271,7 +281,7 @@ export function useMicrophone(
       recorder.onerror = () => finish("Recording failed. Try again or type your answer.");
       recorder.onstop = async () => {
         release();
-        if (signal.aborted) return;
+        if (signal.aborted || document.hidden) return finish();
         setStatus("transcribing");
         setLevel(0);
         const clip = new Blob(chunks, { type: mime.split(";")[0] });

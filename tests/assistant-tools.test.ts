@@ -1,0 +1,273 @@
+import { expect, test } from "bun:test";
+import { inArray } from "drizzle-orm";
+import { blank, type Field } from "../src/builder";
+import { workspaceTools } from "../src/server/assistant-tools";
+import { type Database, database, migrate } from "../src/server/db";
+import {
+  calls,
+  campaigns,
+  modelProfiles,
+  surveysTable as surveys,
+  user,
+} from "../src/server/schema";
+
+const context = { toolCallId: "unit", messages: [], context: {} };
+test("read tools reject unsafe filters and never pass database errors into model context", async () => {
+  const db = {
+    select() {
+      throw new Error("private query parameters");
+    },
+  } as unknown as Database;
+  const tools = workspaceTools(db, "one", { includeAnswers: false });
+  expect(await tools.listSurveys.execute({ page: 0 }, context)).toEqual({
+    error: "Invalid filters.",
+  });
+  expect(await tools.readSurvey.execute({ surveyId: "invalid" }, context)).toEqual({
+    error: "Invalid filters.",
+  });
+  expect(await tools.listSurveys.execute({ ownerId: "two" } as { page?: number }, context)).toEqual(
+    { error: "Invalid filters." },
+  );
+  expect(await tools.listCalls.execute({}, context)).toEqual({
+    error: "Workspace data is temporarily unavailable.",
+  });
+});
+
+test.skipIf(!process.env.TEST_DATABASE_URL)(
+  "assistant reads only owned data, paginates and keeps contacts and credentials out of tool results",
+  async () => {
+    const db = database(process.env.TEST_DATABASE_URL);
+    const uid = crypto.randomUUID();
+    const other = crypto.randomUUID();
+    const own = crypto.randomUUID();
+    const legacy = crypto.randomUUID();
+    const foreign = crypto.randomUUID();
+    const all = [own, legacy, foreign, ...Array.from({ length: 7 }, () => crypto.randomUUID())];
+    const identities = [uid, other];
+    const fields: Field[] = [
+      {
+        ...blank("Was there a delay?", "delay"),
+        kind: "yesno",
+        routes: [
+          { to: "reason", match: "all", rules: [{ source: "delay", op: "equals", value: "Yes" }] },
+        ],
+      },
+      { ...blank("Minutes waited", "minutes"), kind: "integer" },
+      {
+        ...blank("What happened?", "reason"),
+        rules: [{ source: "delay", op: "equals", value: "Yes" }],
+      },
+      { ...blank("Where can we call?", "contact"), kind: "phone" },
+      { ...blank("Where to send results?", "mail"), kind: "email" },
+      { ...blank("Internal", "meta"), kind: "hidden", defaultValue: "not-public" },
+      {
+        ...blank("Follow-up", "follow"),
+        rules: [{ source: "contact", op: "equals", value: "private-comparison" }],
+      },
+    ];
+    const createdAt = new Date();
+    const campaign = crypto.randomUUID();
+    try {
+      await migrate(db);
+      await db
+        .insert(user)
+        .values(identities.map((id) => ({ id, email: `${id}@example.com`, name: "Tester" })));
+      await db.insert(surveys).values(
+        all.map((id, i) => ({
+          id,
+          ownerId: id === foreign ? other : uid,
+          title: id === own ? "Water 100%" : id === foreign ? "Foreign survey" : `Older ${i}`,
+          language: id === legacy ? ("Hindi" as const) : ("English" as const),
+          questions: id === own ? fields.map((f) => f.text) : ["Any comments?"],
+          fields: id === own ? fields : null,
+          createdAt: new Date(createdAt.getTime() - i * 1000),
+        })),
+      );
+      await db.insert(modelProfiles).values(
+        identities.map((id) => ({
+          id: crypto.randomUUID(),
+          userId: id,
+          provider: "custom" as const,
+          model: "ignored",
+          name: "profile-private",
+          baseUrl: "https://private.example.com",
+          encryptedKey: "never-return",
+          active: true,
+        })),
+      );
+      await db.insert(campaigns).values(
+        [own, foreign].map((id) => ({
+          id: id === own ? campaign : crypto.randomUUID(),
+          surveyId: id,
+          name: id === own ? "Reminder 9876543210" : "Foreign campaign",
+          providerId: `provider-${id}`,
+          cohortId: "cohort-private",
+          callbackHash: `digest-${id}`,
+          status: "pending",
+          recipients: 3,
+          start: createdAt,
+          end: new Date(createdAt.getTime() + 300000),
+        })),
+      );
+      const activity = () => ({
+        id: crypto.randomUUID(),
+        surveyId: own,
+        mode: "phone" as const,
+        status: "connected" as const,
+      });
+      await db.insert(calls).values([
+        {
+          ...activity(),
+          campaignId: campaign,
+          attemptId: `attempt-${uid}`,
+          callbackHash: `hook-${uid}`,
+          answers: [
+            "Yes",
+            "10",
+            "Supply delayed. Call +91 90000 11111 or me@example.com",
+            "private-contact",
+            "private-mail",
+            "not-public",
+            null,
+          ],
+          createdAt,
+        },
+        { ...activity(), answers: ["No", "20", null, null, null, null, null] },
+        { ...activity(), answers: [null, null, null, null, null, "automatic-only", null] },
+        { ...activity(), status: "failed", answers: ["Yes", "800"] },
+        { ...activity(), mode: "practice", answers: ["Yes", "80", "Test text"] },
+        { ...activity(), surveyId: foreign, answers: ["Foreign answer"] },
+      ]);
+      const tools = workspaceTools(db, uid, { includeAnswers: false });
+      const withAnswers = workspaceTools(db, uid, { includeAnswers: true });
+      const outputs: unknown[] = [];
+      const inspect = async (result: unknown) => {
+        const value = await result;
+        outputs.push(value);
+        return expect(value);
+      };
+      (await inspect(tools.workspaceSummary.execute({}, context))).toMatchObject({
+        surveys: 9,
+        phoneCalls: 4,
+        responses: 2,
+        testResponses: 1,
+        campaigns: 1,
+        savedModels: 1,
+        callOutcomes: { connected: 3, failed: 1 },
+      });
+      (await inspect(tools.listSurveys.execute({}, context))).toMatchObject({
+        page: 1,
+        nextPage: 2,
+      });
+      (await inspect(tools.listSurveys.execute({ page: 2 }, context))).toMatchObject({
+        page: 2,
+        nextPage: null,
+        items: [{ title: "Older 9" }],
+      });
+      (await inspect(tools.listSurveys.execute({ search: "%" }, context))).toMatchObject({
+        items: [{ surveyId: own }],
+      });
+      (await inspect(tools.listSurveys.execute({ search: "hiNdi" }, context))).toMatchObject({
+        items: [{ surveyId: legacy }],
+      });
+      (await inspect(tools.readSurvey.execute({ surveyId: legacy }, context))).toMatchObject({
+        questions: [{ id: "q1", kind: "text" }],
+      });
+      const detail = await tools.readSurvey.execute({ surveyId: own }, context);
+      outputs.push(detail);
+      expect(detail).toMatchObject({
+        questions: expect.arrayContaining([
+          expect.objectContaining({
+            id: "delay",
+            routes: [expect.objectContaining({ to: "reason" })],
+          }),
+          expect.objectContaining({
+            id: "reason",
+            rules: [expect.objectContaining({ source: "delay", value: "Yes" })],
+          }),
+        ]),
+      });
+      (await inspect(tools.listCalls.execute({}, context))).toMatchObject({
+        items: expect.arrayContaining([
+          expect.objectContaining({ status: "failed", hasResponse: false }),
+        ]),
+      });
+      (await inspect(tools.listCampaigns.execute({}, context))).toMatchObject({
+        items: [{ recipients: 3, status: "pending" }],
+      });
+      (await inspect(tools.listResponses.execute({}, context))).toMatchObject({
+        includeAnswers: false,
+        items: [{ surveyId: own }, { surveyId: own }],
+      });
+      (await inspect(tools.responseSummary.execute({ surveyId: own }, context))).toMatchObject({
+        total: 2,
+        questions: expect.arrayContaining([
+          expect.objectContaining({
+            kind: "yesno",
+            choices: [
+              { label: "Yes", count: 1 },
+              { label: "No", count: 1 },
+            ],
+          }),
+          expect.objectContaining({ kind: "integer", average: 15, numericCount: 2 }),
+          expect.objectContaining({ kind: "phone", redacted: true }),
+        ]),
+      });
+      (
+        await inspect(tools.responseSummary.execute({ surveyId: own, mode: "practice" }, context))
+      ).toMatchObject({ total: 1 });
+      expect(JSON.stringify(outputs)).not.toContain("Supply delayed.");
+      expect(JSON.stringify(outputs)).not.toContain('"answers":');
+      const answers = await withAnswers.listResponses.execute({ surveyId: own }, context);
+      outputs.push(answers);
+      expect(JSON.stringify(answers)).toContain("Supply delayed.");
+      expect(JSON.stringify(answers)).not.toContain("Test text");
+      (
+        await inspect(withAnswers.listResponses.execute({ mode: "practice" }, context))
+      ).toMatchObject({
+        mode: "practice",
+        items: [{ answers: expect.arrayContaining(["Test text"]) }],
+      });
+      for (const lookup of [tools.readSurvey, tools.responseSummary]) {
+        (await inspect(lookup.execute({ surveyId: foreign }, context))).toEqual({
+          error: "Survey not found.",
+        });
+      }
+      for (const lookup of [tools.listCalls, tools.listCampaigns, withAnswers.listResponses]) {
+        (await inspect(lookup.execute({ surveyId: foreign }, context))).toMatchObject({
+          items: [],
+        });
+      }
+      for (const secret of [
+        ...identities,
+        foreign,
+        campaign,
+        "Foreign",
+        "attempt-",
+        "hook-",
+        "digest-",
+        "provider-",
+        "cohort-private",
+        "9876543210",
+        "90000 11111",
+        "me@example.com",
+        "private-mail",
+        "private-contact",
+        "private-comparison",
+        "automatic-only",
+        "not-public",
+        "profile-private",
+        "never-return",
+        "private.example.com",
+      ]) {
+        expect(JSON.stringify(outputs)).not.toContain(secret);
+      }
+    } finally {
+      await db.delete(calls).where(inArray(calls.surveyId, all));
+      await db.delete(campaigns).where(inArray(campaigns.surveyId, all));
+      await db.delete(surveys).where(inArray(surveys.id, all));
+      await db.delete(user).where(inArray(user.id, identities));
+      await db.$client.close();
+    }
+  },
+);

@@ -1,31 +1,28 @@
 import "./assist.css";
 import {
+  ArrowLeftFromLine,
+  ArrowRightToLine,
   ArrowUp,
   ChevronDown,
   FileText,
-  Maximize2,
   MessageCircle,
   Mic,
-  Minimize2,
   Paperclip,
   Plus,
   Square,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import {
-  type Discussion,
-  instructions,
-  type ProposalRequest,
-  parseProposal,
+import type {
+  AssistantProposal,
+  AssistantReply,
+  Discussion,
+  ProposalRequest,
 } from "../../assistant";
+import { pages } from "../../assistant-pages";
 import { comparisons, type Form, fieldNames, type Rule } from "../../builder";
 import { speechLocales } from "../../shared";
 
-type LocalModel = {
-  availability(): Promise<string>;
-  create(): Promise<{ prompt: (s: string) => Promise<string>; destroy: () => void }>;
-};
 type Dictation = {
   lang: string;
   start(): void;
@@ -36,7 +33,6 @@ type Dictation = {
   onerror: () => void;
 };
 type BrowserAI = {
-  LanguageModel?: LocalModel;
   SpeechRecognition?: new () => Dictation;
   webkitSpeechRecognition?: new () => Dictation;
 };
@@ -47,33 +43,97 @@ type Props = {
   form: Form;
   remote?: string;
   generate: (input: ProposalRequest, signal: AbortSignal) => Promise<Form>;
-  chat: (input: Discussion, signal: AbortSignal) => Promise<{ content: string }>;
+  chat: (input: Discussion, signal: AbortSignal) => Promise<AssistantReply>;
   close: () => void;
   apply: (form: Form) => void;
   expanded: boolean;
-  onExpand: () => void;
+  onExpand?: () => void;
   initialMode?: "chat" | "draft";
   pageLabel?: string;
   suggestions?: string[];
   modelChoices?: { id: string; name: string }[];
   selectedModel?: string;
   onModelChange?: (id: string) => void;
-  localHelp?: (message: string) => string;
 };
 
 const limit = 1600;
 const starters = [
   "Draft a short feedback survey",
-  "Check my questions for bias",
-  "Suggest where to add skip logic",
+  "Ask about access to drinking water",
+  "Create a follow-up survey after a visit",
 ];
-export function assistantMode(mode: Mode, input: string, hasBrief: boolean) {
-  if (mode !== "auto") return mode;
-  if (hasBrief && !input.trim()) return "draft";
-  const edit =
-    /^(?:(?:can|could|would|will) you\s+)?(?:please\s+)?(?:draft|write|build|create|generate|make|add|remove|change|edit|rewrite|revise|shorten|replace|reorder|update|design|simplify|turn)\b/i;
-  return edit.test(input.trim()) ? "draft" : "chat";
+function welcome(mode: Mode, page: string | undefined, editing: boolean, suggestions: string[]) {
+  if (mode === "draft") {
+    return editing
+      ? {
+          title: "What would you like to change?",
+          detail: "Review a proposed revision before applying it to your survey.",
+          prompts: [
+            "Shorten the questions for a phone call",
+            "Add a closing thank-you",
+            "Make the wording more neutral",
+          ],
+        }
+      : {
+          title: "What would you like to ask?",
+          detail: "Describe who you’re calling and what you want to learn.",
+          prompts: starters,
+        };
+  }
+  if (mode === "chat") {
+    return {
+      title: page ? "What would you like to know?" : "Ask about your survey",
+      detail: "Chat can look up information. Switch to Auto to propose survey changes.",
+      prompts:
+        page === "Dashboard" || page === "Surveys"
+          ? [
+              "Which surveys have responses?",
+              "Summarize my workspace",
+              "Review my latest survey for skip logic",
+            ]
+          : suggestions,
+    };
+  }
+  if (!page && !editing)
+    return {
+      title: "Start a survey",
+      detail: "Describe a topic or attach a brief to draft your first questions.",
+      prompts: starters,
+    };
+  return {
+    title: page ? "What would you like to do?" : "How can I help with this survey?",
+    detail: page
+      ? "Find a survey, explore your results or draft changes for review."
+      : "Review questions, refine wording or change how a call branches.",
+    prompts: page
+      ? suggestions
+      : ["Review my survey", "Shorten my questions", "Check my skip logic"],
+  };
 }
+const toolNames: Record<string, string> = {
+  workspaceSummary: "Workspace overview",
+  listSurveys: "Survey list",
+  readSurvey: "Survey details",
+  listResponses: "Responses",
+  responseSummary: "Response summary",
+  listCalls: "Call history",
+  listCampaigns: "Campaigns",
+  createSurvey: "Created a draft",
+  editSurvey: "Proposed edits",
+};
+
+function Activity({ steps }: { steps?: string[] }) {
+  if (!steps?.length) return null;
+  return (
+    <small className="sa-activity">
+      {steps
+        .map((step) => toolNames[step])
+        .filter(Boolean)
+        .join(" · ")}
+    </small>
+  );
+}
+
 export function withBrief(input: string, brief?: Brief) {
   return [input.trim(), brief && `Survey brief\n${brief.text}`].filter(Boolean).join("\n\n");
 }
@@ -89,40 +149,37 @@ export async function readBrief(file: File): Promise<Brief> {
   return brief;
 }
 
-async function localDraft(model: LocalModel, input: ProposalRequest, signal: AbortSignal) {
-  const session = await model.create();
-  let disposed = false;
-  const dispose = () => {
-    if (!disposed) session.destroy();
-    disposed = true;
-  };
-  signal.addEventListener("abort", dispose, { once: true });
-  try {
-    signal.throwIfAborted();
-    const raw = await session.prompt(`${instructions}\n${JSON.stringify(input)}`);
-    return parseProposal(raw, input.current.language);
-  } finally {
-    signal.removeEventListener("abort", dispose);
-    dispose();
-  }
-}
-
 export function ReviewDraft({
   draft,
+  source,
   changed,
   open,
   discard,
   apply,
 }: {
   draft: Form;
+  source?: Form;
   changed: boolean;
   open: boolean;
   discard: () => void;
   apply: (draft: Form) => void;
 }) {
+  const removed = source?.fields.filter((old) => !draft.fields.some((f) => f.id === old.id)) ?? [];
+  function changeLabel(index: number) {
+    const item = draft.fields[index];
+    if (!source || !item) return;
+    const i = source.fields.findIndex((f) => f.id === item.id);
+    if (i < 0) return "Added";
+    if (JSON.stringify(source.fields[i]) !== JSON.stringify(item)) return "Edited";
+    if (i !== index) return `Was Q${i + 1}`;
+  }
   const question = (id: string) =>
     id === "@end" ? "end" : `Q${draft.fields.findIndex((f) => f.id === id) + 1}`;
-  const describe = (rules: Rule[], match: string) =>
+  const describe = (
+    rules: Rule[],
+    match: string,
+    groups: { rules: Rule[]; match: string }[] = [],
+  ): string =>
     rules
       .map((r) =>
         [
@@ -134,45 +191,84 @@ export function ReviewDraft({
           .filter(Boolean)
           .join(" "),
       )
+      .concat(groups.map((g) => `(${describe(g.rules, g.match)})`))
       .join(match === "all" ? " and " : " or ");
   return (
     <section className="sa-review">
-      <small>Draft for review · {draft.language}</small>
+      <small>
+        {source?.title ? `Editing ${source.title}` : "Draft for review"} · {draft.language}
+      </small>
       <h3>{draft.title}</h3>
       <ol>
-        {draft.fields.map((f) => (
+        {draft.fields.map((f, index) => (
           <li key={f.id}>
             {f.text}
             <small>
               {[
+                changeLabel(index),
                 fieldNames[f.kind],
                 f.required && "Required",
                 f.options.join(", "),
+                f.other && "Other allowed",
+                f.spokenOptions?.join(", "),
+                f.rows?.join(", "),
+                f.step && `step ${f.step}`,
                 f.min !== undefined && `min ${f.min}`,
                 f.max !== undefined && `max ${f.max}`,
               ]
                 .filter(Boolean)
                 .join(" · ")}
             </small>
-            {!!f.rules.length && <small>Ask when {describe(f.rules, f.match)}</small>}
+            {f.section && <small>Section · {f.section}</small>}
+            {f.hint && <small>Hint · {f.hint}</small>}
+            {f.guidance && <small>Guidance · {f.guidance}</small>}
+            {f.requiredMessage && <small>Required message · {f.requiredMessage}</small>}
+            {f.invalidMessage && <small>Validation message · {f.invalidMessage}</small>}
+            {f.sectionIf && (
+              <small>Section when {describe(f.sectionIf.rules, f.sectionIf.match)}</small>
+            )}
+            {(!!f.rules.length || !!f.groups?.length) && (
+              <small>Ask when {describe(f.rules, f.match, f.groups)}</small>
+            )}
+            {!!f.checks?.length && (
+              <small>Validate · {describe(f.checks, f.checkMatch ?? "all")}</small>
+            )}
+            {f.calculation && (
+              <small>
+                {f.calculation.fn} · {f.calculation.sources.map(question).join(", ")}
+              </small>
+            )}
+            {f.defaultValue && <small>Default · {f.defaultValue}</small>}
             {f.requiredIf && (
               <small>Required when {describe(f.requiredIf.rules, f.requiredIf.match)}</small>
             )}
             {f.routes?.map((r, i) => (
               <small key={String(i + 1)}>
-                {r.rules.length ? `If ${describe(r.rules, r.match)}` : "Otherwise"} →{" "}
-                {question(r.to)}
+                {r.rules.length || r.groups?.length
+                  ? `If ${describe(r.rules, r.match, r.groups)}`
+                  : "Otherwise"}{" "}
+                → {question(r.to)}
               </small>
             ))}
           </li>
         ))}
       </ol>
+      {removed.length > 0 && (
+        <div className="sa-removed">
+          <b>Questions to remove</b>
+          {removed.map((f) => (
+            <p key={f.id}>{f.text}</p>
+          ))}
+        </div>
+      )}
       {changed ? (
         <p role="alert">Your survey changed. Generate a fresh draft before applying.</p>
       ) : (
         <p>
           {open
-            ? "Review and save this survey in the builder."
+            ? source
+              ? "Open the changes in the builder to save a separate copy."
+              : "Review and save this survey in the builder."
             : "Applying replaces your draft. You can undo it before saving."}
         </p>
       )}
@@ -200,21 +296,22 @@ export function Assist({
   onExpand,
   initialMode,
   pageLabel,
-  suggestions = starters,
+  suggestions = [...pages.Builder.suggestions],
   modelChoices,
   selectedModel,
   onModelChange,
-  localHelp,
 }: Props) {
   const browser = globalThis as BrowserAI;
-  const model = browser.LanguageModel;
   const Recognizer = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
-  const [local, setLocal] = useState("checking");
+  const [includeAnswers, setIncludeAnswers] = useState(false);
   const [mode, setMode] = useState<Mode>(initialMode ?? "auto");
   const [prompt, setPrompt] = useState("");
   const [brief, setBrief] = useState<Brief>();
   const [messages, setMessages] = useState<Discussion["messages"]>([]);
-  const [proposal, setProposal] = useState<{ draft: Form; request: string; basis: string }>();
+  const [proposal, setProposal] = useState<
+    AssistantProposal & { request: string; basis: string; activity?: string[] }
+  >();
+  const [activity, setActivity] = useState<Record<number, string[]>>({});
   const [busy, setBusy] = useState<"draft" | "chat" | "reading">();
   const [listening, setListening] = useState(false);
   const [error, setError] = useState("");
@@ -225,17 +322,37 @@ export function Assist({
   const picker = useRef<HTMLInputElement>(null);
   const outgoing = withBrief(prompt, brief);
   const over = outgoing.length > limit;
-  const canDraft =
-    !!remote || (!!model && ["available", "downloadable", "downloading"].includes(local));
-  const canChat = !!remote || !!localHelp;
-  const selectedMode = !canChat ? "draft" : !canDraft && mode === "draft" ? "auto" : mode;
-  const activeMode = !canDraft && canChat ? "chat" : assistantMode(selectedMode, prompt, !!brief);
-  const ready = activeMode === "draft" ? canDraft : canChat;
+  const ready = !!remote;
+  const activeMode = mode === "draft" ? "draft" : "chat";
   const basis = JSON.stringify(form);
   const pending = busy === "draft" || busy === "chat";
-  const context = pageLabel || "Survey";
+  const context = pageLabel ? `On ${pageLabel}` : form.title.trim() || "Untitled survey";
+  const greeting = welcome(
+    mode,
+    pageLabel,
+    form.fields.some((f) => f.text.trim()),
+    suggestions,
+  );
   const last = messages.at(-1)?.content;
 
+  function modelsLink(label: string, style?: string) {
+    if (pageLabel === "AI models")
+      return (
+        <button type="button" className={style} onClick={close}>
+          Back to AI models
+        </button>
+      );
+    return (
+      <a
+        className={style}
+        href="#models"
+        target={pageLabel ? undefined : "_blank"}
+        rel="noreferrer"
+      >
+        {label}
+      </a>
+    );
+  }
   function cancel() {
     job.current?.abort();
     job.current = null;
@@ -247,6 +364,8 @@ export function Assist({
     recorder.current = null;
     setListening(false);
     setMessages([]);
+    setActivity({});
+    setIncludeAnswers(false);
     setProposal(undefined);
     setError("");
     setPrompt("");
@@ -272,17 +391,6 @@ export function Assist({
       setListening(false);
     } else if (initialMode) setMode(initialMode);
   }, [open, initialMode]);
-  useEffect(() => {
-    if (remote) return;
-    if (!model) {
-      setLocal("unavailable");
-      return;
-    }
-    model
-      .availability()
-      .then(setLocal)
-      .catch(() => setLocal("unavailable"));
-  }, [remote]);
   useEffect(() => {
     const area = transcript.current;
     if (!area || (!messages.length && !proposal && !pending)) return;
@@ -353,21 +461,34 @@ export function Assist({
     setBusy(activeMode);
     setError("");
     try {
-      if (activeMode === "chat") {
-        const next: Discussion["messages"] = [...messages, { role: "user", content: outgoing }];
-        const content =
-          !remote && localHelp
-            ? localHelp(outgoing)
-            : (await chat({ current, messages: next.slice(-7) }, signal)).content;
-        if (!signal.aborted) setMessages([...next, { role: "assistant", content }]);
+      if (mode === "draft") {
+        const draft = await generate({ current, prompt: outgoing }, signal);
+        if (!signal.aborted)
+          setProposal({
+            draft,
+            source: current.fields.length ? current : undefined,
+            request: outgoing,
+            basis,
+          });
       } else {
-        const input = { current, prompt: outgoing };
-        const draft = remote
-          ? await generate(input, signal)
-          : model
-            ? await localDraft(model, input, signal)
-            : undefined;
-        if (!signal.aborted && draft) setProposal({ draft, request: outgoing, basis });
+        const next: Discussion["messages"] = [...messages, { role: "user", content: outgoing }];
+        const reply = await chat(
+          { current, messages: next.slice(-7), mode, includeAnswers },
+          signal,
+        );
+        if (signal.aborted) return;
+        if (reply.proposal) {
+          setProposal({
+            ...reply.proposal,
+            source: reply.proposal.source ?? (current.fields.length ? current : undefined),
+            activity: reply.activity,
+            request: outgoing,
+            basis,
+          });
+        } else {
+          if (reply.activity) setActivity({ ...activity, [next.length]: reply.activity });
+          setMessages([...next, { role: "assistant", content: reply.content }]);
+        }
       }
       if (!signal.aborted) {
         setBrief(undefined);
@@ -376,9 +497,7 @@ export function Assist({
     } catch (e) {
       if (!signal.aborted)
         setError(
-          remote && e instanceof Error
-            ? e.message
-            : "Could not prepare a draft. Try a shorter request.",
+          e instanceof Error ? e.message : "Could not prepare a draft. Try a shorter request.",
         );
     } finally {
       if (!signal.aborted) {
@@ -389,7 +508,7 @@ export function Assist({
   }
   const placeholder = listening
     ? "Listening…"
-    : selectedMode === "draft"
+    : mode === "draft"
       ? "Describe your survey…"
       : pageLabel
         ? "Ask about this page…"
@@ -402,26 +521,30 @@ export function Assist({
         </span>
         <div className="sa-title">
           <b>Assistant</b>
-          <small>On {context}</small>
+          <small title={context}>{context}</small>
         </div>
-        <button
-          type="button"
-          className="icon"
-          aria-label="New chat"
-          title="New chat"
-          onClick={reset}
-        >
-          <Plus />
-        </button>
-        <button
-          type="button"
-          className="icon"
-          aria-label={expanded ? "Collapse assistant" : "Expand assistant"}
-          title={expanded ? "Collapse" : "Expand"}
-          onClick={onExpand}
-        >
-          {expanded ? <Minimize2 /> : <Maximize2 />}
-        </button>
+        {ready && (
+          <button
+            type="button"
+            className="icon"
+            aria-label="New chat"
+            title="New chat"
+            onClick={reset}
+          >
+            <Plus />
+          </button>
+        )}
+        {onExpand && (
+          <button
+            type="button"
+            className="icon"
+            aria-label={expanded ? "Collapse assistant" : "Expand assistant"}
+            title={expanded ? "Collapse" : "Expand"}
+            onClick={onExpand}
+          >
+            {expanded ? <ArrowRightToLine /> : <ArrowLeftFromLine />}
+          </button>
+        )}
         <button
           type="button"
           className="icon"
@@ -432,250 +555,270 @@ export function Assist({
           <X />
         </button>
       </div>
-      <div className="sa-scroll" ref={transcript} role="log">
-        {!messages.length && !proposal && !pending && (
-          <div className="sa-empty">
-            <h3>
-              {pageLabel ? `How can I help with ${context}?` : "How can I help with this survey?"}
-            </h3>
+      {!ready ? (
+        <div className="sa-scroll">
+          <div className="sa-empty sa-connect">
+            <h3>{modelChoices?.length ? "Choose an assistant model" : "Connect a model"}</h3>
             <p>
-              {!remote && localHelp && !canDraft
-                ? "Ask the built-in guide about this page or connect a model to draft a survey."
-                : pageLabel
-                  ? "Ask about this page or describe a new survey to review in the builder."
-                  : "I can draft questions, check wording and help set up skip logic."}
+              Use Sarvam Token Factory or a custom endpoint to work with your surveys, review
+              responses and draft changes.
             </p>
-            <div>
-              {suggestions.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  disabled={!!busy || listening}
-                  onClick={() => {
-                    setPrompt(s);
-                    setError("");
-                    text.current?.focus();
-                  }}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-        {messages.map((message, i) => (
-          <div className={message.role === "user" ? "sa-user" : "sa-reply"} key={String(i + 1)}>
-            {message.content}
-            {canDraft && i === messages.length - 1 && !busy && !proposal && (
-              <button
-                className="plain"
-                type="button"
-                onClick={() => {
-                  if (!last || last.length > limit)
-                    return setError("Copy a shorter excerpt to use as draft instructions.");
-                  setPrompt(last);
-                  setMode("draft");
-                  setBrief(undefined);
-                  setError("");
-                  text.current?.focus();
-                }}
+            {!!modelChoices?.length && onModelChange && (
+              <select
+                aria-label="Assistant model"
+                value=""
+                onChange={(e) => onModelChange(e.target.value)}
               >
-                Use reply as draft instructions
-              </button>
-            )}
-          </div>
-        ))}
-        {proposal && (
-          <>
-            <div className="sa-user">{proposal.request}</div>
-            <ReviewDraft
-              draft={proposal.draft}
-              changed={proposal.basis !== basis}
-              open={!!pageLabel}
-              discard={() => {
-                setProposal(undefined);
-                setPrompt(proposal.request);
-                setMode("draft");
-              }}
-              apply={apply}
-            />
-          </>
-        )}
-        {pending && (
-          <div className="sa-pending">
-            <div className="sa-user">{outgoing}</div>
-            <p>{busy === "draft" ? "Preparing your draft…" : "Thinking…"}</p>
-          </div>
-        )}
-      </div>
-      <form
-        className="sa-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send();
-        }}
-      >
-        {(error || over) && (
-          <p role="alert">
-            {over
-              ? `Shorten your message and brief by ${outgoing.length - limit} characters.`
-              : error}
-          </p>
-        )}
-        {!proposal && (
-          <div className="sa-box">
-            <input
-              ref={picker}
-              type="file"
-              hidden
-              accept=".txt,.md"
-              aria-label="Survey brief"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (file) void attach(file);
-              }}
-            />
-            {brief && (
-              <div className="sa-brief">
-                <FileText />
-                <span>{brief.name}</span>
-                <button
-                  className="icon"
-                  type="button"
-                  disabled={!!busy}
-                  aria-label="Remove brief"
-                  onClick={() => setBrief(undefined)}
-                >
-                  <X />
-                </button>
-              </div>
-            )}
-            <textarea
-              ref={text}
-              rows={1}
-              aria-label="Message assistant"
-              placeholder={placeholder}
-              value={pending ? "" : prompt}
-              readOnly={!!busy || listening}
-              maxLength={limit}
-              onChange={(e) => {
-                setPrompt(e.target.value);
-                setError("");
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  void send();
-                }
-              }}
-            />
-            <div className="sa-row">
-              <button
-                type="button"
-                className="icon"
-                aria-label="Attach survey brief"
-                title="Attach .txt or .md"
-                disabled={!!busy || listening}
-                onClick={() => picker.current?.click()}
-              >
-                <Paperclip />
-              </button>
-              <div className="sa-mode">
-                <select
-                  aria-label="Assistant mode"
-                  value={selectedMode}
-                  disabled={!!busy || !canChat}
-                  onChange={(e) => setMode(e.target.value as Mode)}
-                >
-                  <option value="auto">Auto</option>
-                  <option value="chat">Chat</option>
-                  <option value="draft" disabled={!canDraft}>
-                    Draft
+                <option value="" disabled>
+                  Select a saved model
+                </option>
+                {modelChoices.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
                   </option>
-                </select>
-                <ChevronDown />
-              </div>
-              {modelChoices && modelChoices.length > 1 && onModelChange ? (
-                <select
-                  className="sa-model"
-                  aria-label="Assistant model"
-                  disabled={!!busy || listening}
-                  value={selectedModel ?? ""}
-                  title={remote}
-                  onChange={(e) => onModelChange(e.target.value)}
-                >
-                  {!selectedModel && !modelChoices.some((m) => !m.id) && (
-                    <option value="">{remote || "Built-in guide"}</option>
-                  )}
-                  {modelChoices.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
-              ) : null}
-              <div className="sa-spacer" />
-              {Recognizer && (
-                <button
-                  type="button"
-                  className="icon"
-                  aria-pressed={listening}
-                  aria-label={listening ? "Stop dictation" : "Dictate message"}
-                  title={`Browser dictation in ${form.language}`}
-                  disabled={!!busy}
-                  onClick={dictate}
-                >
-                  <Mic />
-                </button>
-              )}
-              {pending ? (
-                <button
-                  type="button"
-                  className="sa-send"
-                  aria-label="Stop"
-                  title="Stop"
-                  onClick={cancel}
-                >
-                  <Square fill="currentColor" />
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  className="sa-send"
-                  aria-label={activeMode === "chat" ? "Send message" : "Generate draft"}
-                  title={activeMode === "chat" ? "Send message" : "Generate draft"}
-                  disabled={!ready || !outgoing || over || listening || !!busy}
-                >
-                  <ArrowUp />
-                </button>
-              )}
-            </div>
+                ))}
+              </select>
+            )}
+            {modelChoices?.length
+              ? modelsLink("Manage models", "view-all")
+              : modelsLink("Set up AI models", "cta")}
           </div>
-        )}
-        <div className="sa-disclosure">
-          {remote ? (
-            <span
-              title={`Your survey, messages and attached brief go to ${remote}. Leave out personal data.`}
-            >
-              {pageLabel ? "Messages" : "Survey and messages"} go to {remote}
-            </span>
-          ) : localHelp && activeMode === "chat" ? (
-            <span>Built-in guide · No external model</span>
-          ) : (
-            <span>
-              {local === "checking"
-                ? "Checking for on-device AI…"
-                : !ready
-                  ? "Connect a model to get started."
-                  : local === "available"
-                    ? "Drafts run on this device."
-                    : "Drafting downloads an on-device model."}
-            </span>
-          )}
-          <a href="#models">AI models</a>
         </div>
-      </form>
+      ) : (
+        <>
+          <div className="sa-scroll" ref={transcript} role="log">
+            {!messages.length && !proposal && !pending && (
+              <div className="sa-empty">
+                <h3>{greeting.title}</h3>
+                <p>{greeting.detail}</p>
+                <div>
+                  {greeting.prompts.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      disabled={!!busy || listening}
+                      onClick={() => {
+                        setPrompt(s);
+                        setError("");
+                        text.current?.focus();
+                      }}
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {messages.map((message, i) => (
+              <div className={message.role === "user" ? "sa-user" : "sa-reply"} key={String(i + 1)}>
+                <Activity steps={activity[i]} />
+                {message.content}
+                {i === messages.length - 1 && !busy && !proposal && (
+                  <button
+                    className="plain"
+                    type="button"
+                    onClick={() => {
+                      if (!last || last.length > limit)
+                        return setError("Copy a shorter excerpt to use as draft instructions.");
+                      setPrompt(last);
+                      setMode("draft");
+                      setBrief(undefined);
+                      setError("");
+                      text.current?.focus();
+                    }}
+                  >
+                    Use reply as draft instructions
+                  </button>
+                )}
+              </div>
+            ))}
+            {proposal && (
+              <>
+                <div className="sa-user">{proposal.request}</div>
+                <Activity steps={proposal.activity} />
+                <ReviewDraft
+                  source={proposal.source}
+                  draft={proposal.draft}
+                  changed={proposal.basis !== basis}
+                  open={!!pageLabel}
+                  discard={() => {
+                    setProposal(undefined);
+                    setPrompt(proposal.request);
+                  }}
+                  apply={apply}
+                />
+              </>
+            )}
+            {pending && (
+              <div className="sa-pending">
+                <div className="sa-user">{outgoing}</div>
+                <p>{busy === "draft" ? "Preparing your draft…" : "Thinking…"}</p>
+              </div>
+            )}
+          </div>
+          <form
+            className="sa-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void send();
+            }}
+          >
+            {(error || over) && (
+              <p role="alert">
+                {over
+                  ? `Shorten your message and brief by ${outgoing.length - limit} characters.`
+                  : error}
+              </p>
+            )}
+            {!proposal && (
+              <div className="sa-box">
+                <input
+                  ref={picker}
+                  type="file"
+                  hidden
+                  accept=".txt,.md"
+                  aria-label="Survey brief"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) void attach(file);
+                  }}
+                />
+                {brief && (
+                  <div className="sa-brief">
+                    <FileText />
+                    <span>{brief.name}</span>
+                    <button
+                      className="icon"
+                      type="button"
+                      disabled={!!busy}
+                      aria-label="Remove brief"
+                      onClick={() => setBrief(undefined)}
+                    >
+                      <X />
+                    </button>
+                  </div>
+                )}
+                <textarea
+                  ref={text}
+                  rows={1}
+                  aria-label="Message assistant"
+                  placeholder={placeholder}
+                  value={pending ? "" : prompt}
+                  readOnly={!!busy || listening}
+                  maxLength={limit}
+                  onChange={(e) => {
+                    setPrompt(e.target.value);
+                    setError("");
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      void send();
+                    }
+                  }}
+                />
+                <div className="sa-row">
+                  <button
+                    type="button"
+                    className="icon"
+                    aria-label="Attach survey brief"
+                    title="Attach .txt or .md"
+                    disabled={!!busy || listening}
+                    onClick={() => picker.current?.click()}
+                  >
+                    <Paperclip />
+                  </button>
+                  <div className="sa-mode">
+                    <select
+                      aria-label="Assistant mode"
+                      value={mode}
+                      disabled={!!busy}
+                      onChange={(e) => setMode(e.target.value as Mode)}
+                    >
+                      <option value="auto">Auto</option>
+                      <option value="chat">Chat</option>
+                      <option value="draft">Draft</option>
+                    </select>
+                    <ChevronDown />
+                  </div>
+                  {modelChoices && modelChoices.length > 1 && onModelChange ? (
+                    <select
+                      className="sa-model"
+                      aria-label="Assistant model"
+                      disabled={!!busy || listening}
+                      value={selectedModel ?? ""}
+                      title={remote}
+                      onChange={(e) => onModelChange(e.target.value)}
+                    >
+                      {modelChoices.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                  <div className="sa-spacer" />
+                  {Recognizer && (
+                    <button
+                      type="button"
+                      className="icon"
+                      aria-pressed={listening}
+                      aria-label={listening ? "Stop dictation" : "Dictate message"}
+                      title={`Browser dictation in ${form.language}`}
+                      disabled={!!busy}
+                      onClick={dictate}
+                    >
+                      <Mic />
+                    </button>
+                  )}
+                  {pending ? (
+                    <button
+                      type="button"
+                      className="sa-send"
+                      aria-label="Stop"
+                      title="Stop"
+                      onClick={cancel}
+                    >
+                      <Square fill="currentColor" />
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      className="sa-send"
+                      aria-label={activeMode === "chat" ? "Send message" : "Generate draft"}
+                      title={activeMode === "chat" ? "Send message" : "Generate draft"}
+                      disabled={!ready || !outgoing || over || listening || !!busy}
+                    >
+                      <ArrowUp />
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+            {!proposal && mode !== "draft" && (
+              <label className="sa-permission">
+                <input
+                  type="checkbox"
+                  checked={includeAnswers}
+                  disabled={!!busy}
+                  onChange={(e) => setIncludeAnswers(e.target.checked)}
+                />
+                Share individual answers with this model
+              </label>
+            )}
+            <div className="sa-disclosure">
+              <span
+                title={`Messages, briefs and requested workspace data go to ${remote}. Leave out personal information.`}
+              >
+                {mode === "draft" ? "Survey and messages" : "Messages and workspace data"} go to{" "}
+                {remote}
+              </span>
+              {modelsLink("AI models")}
+            </div>
+          </form>
+        </>
+      )}
     </section>
   );
 }

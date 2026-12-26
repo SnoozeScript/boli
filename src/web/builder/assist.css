@@ -6,15 +6,8 @@
   height: 100%;
   width: 100%;
   overflow: hidden;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  color: #1d2527;
-  box-shadow: 0 2px 6px #16252205;
-  font:
-    400 14px / 1.5 "DM Sans Variable",
-    sans-serif;
-  letter-spacing: -0.012em;
+  font-size: 13px;
+  line-height: 1.5;
   overflow-wrap: anywhere;
   container-type: inline-size;
 }
@@ -27,31 +20,30 @@
   gap: 4px;
 }
 .sa-header {
-  min-height: 58px;
-  padding: 8px 10px 8px 15px;
+  flex: none;
+  height: var(--panel-header);
+  padding: 0 8px 0 16px;
   border-bottom: 1px solid var(--line);
-  flex-shrink: 0;
+  gap: 2px;
 }
 .sa-mark {
-  width: 31px;
-  height: 31px;
-  border-radius: 50%;
-  background: var(--tint);
   color: var(--green);
-  flex: none;
-  justify-content: center;
+  margin-right: 5px;
 }
 .sa-mark svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
 }
 .sa-title {
+  display: flex;
   min-width: 0;
-  margin: 0 auto 0 6px;
-  line-height: 1.26;
+  align-items: center;
+  margin-right: auto;
+  gap: 10px;
+  line-height: 1.2;
 }
 .sa-title b {
-  font-weight: 630;
+  font-weight: 610;
 }
 .sa-title small,
 .sa-brief span {
@@ -62,20 +54,12 @@
 }
 .sa-title small {
   font-size: 12px;
-  line-height: 1.3;
+  color: var(--muted);
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
 }
 .survey-assistant .icon {
-  min-height: 30px;
-  min-width: 30px;
-  padding: 6px;
   flex: none;
-  border-radius: 50%;
-  color: #4d585b;
-}
-.survey-assistant .icon svg {
-  width: 16px;
-  height: 16px;
-  stroke-width: 1.8;
 }
 .sa-scroll {
   overflow-y: auto;
@@ -86,7 +70,7 @@
   flex-direction: column;
   gap: 16px;
   min-height: 0;
-  padding: 16px 18px;
+  padding: 16px;
   scrollbar-width: thin;
 }
 .sa-scroll > * {
@@ -97,46 +81,45 @@
   margin: 0;
 }
 .survey-assistant h3 {
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 620;
   line-height: 1.32;
   letter-spacing: -0.025em;
 }
 .sa-empty {
   margin-block: auto;
-  padding: 8px 2px;
+  padding-block: 8px;
 }
 .sa-empty p {
   margin: 7px 0 17px;
-  font-size: 13.5px;
-  color: #586369;
+  font-size: 13px;
+  color: var(--muted);
   text-wrap: pretty;
 }
 .sa-empty > div {
   display: flex;
   flex-direction: column;
   align-items: start;
-  gap: 8px;
+  gap: 6px;
 }
-.sa-empty button {
+.sa-empty > div button {
   width: 100%;
   justify-content: flex-start;
   height: auto;
   min-height: 34px;
   text-align: start;
-  border-radius: 22px;
   white-space: normal;
-  padding: 7px 14px;
-  color: #2e373c;
+  padding: 7px 10px;
+  color: inherit;
   background: #fff;
-  border: 1px solid #e1e5e5;
+  border: 1px solid var(--line);
   font-size: 13px;
   font-weight: 490;
   transition:
     background-color 140ms ease,
     border-color 140ms ease;
 }
-.sa-empty button:hover:not(:disabled) {
+.sa-empty > div button:hover:not(:disabled) {
   border-color: #b4cdc5;
   background: #f6faf8;
   color: var(--green);
@@ -149,9 +132,9 @@
 .sa-user {
   margin-left: auto;
   max-width: 90%;
-  border-radius: 16px 16px 4px 16px;
+  border-radius: 8px 8px 2px 8px;
   padding: 9px 13px;
-  background: #f2f5f4;
+  background: var(--tint);
 }
 .sa-reply .plain {
   margin-top: 8px;
@@ -182,26 +165,25 @@
 }
 .sa-form {
   flex: none;
-  padding: 0 12px 10px;
+  padding: 0 16px max(12px, env(safe-area-inset-bottom));
 }
 .survey-assistant [role="alert"] {
-  border-radius: 10px;
+  border-radius: 6px;
   padding: 8px 10px;
   margin-bottom: 8px;
   font-size: 12px;
 }
 .sa-box {
-  border: 1px solid #d9dede;
-  padding: 12px 9px 9px;
-  border-radius: 24px;
-  box-shadow: 0 1px 4px #1529200b;
+  border: 1px solid #d7dae0;
+  padding: 8px;
+  border-radius: 8px;
   transition:
     box-shadow 150ms ease,
     border-color 150ms ease;
 }
 .sa-box:focus-within {
-  border-color: #8ab3a6;
-  box-shadow: 0 0 0 3px #17614f0d;
+  border-color: #79ac9d;
+  box-shadow: 0 0 0 2px #14634f0c;
 }
 .sa-box input[hidden] {
   display: none;
@@ -211,13 +193,13 @@
   min-height: 42px;
   max-height: min(18dvh, 140px);
   margin: 0;
-  padding: 2px 8px 8px;
+  padding: 2px 4px 8px;
   border: none;
   outline: none;
   background: transparent;
   color: inherit;
   border-radius: 0;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 400;
   line-height: 1.5;
   resize: none;
@@ -259,13 +241,13 @@
   padding: 3px;
   text-overflow: ellipsis;
   color: #374246;
-  border-radius: 16px;
+  border-radius: 5px;
   border: 0;
 }
 .sa-mode select {
   appearance: none;
   padding: 5px 22px 5px 9px;
-  background: #f1f4f3;
+  background: var(--paper);
 }
 .sa-spacer {
   margin-left: auto;
@@ -275,9 +257,8 @@
   background: #fff2ea;
 }
 .sa-box .sa-send {
-  border-radius: 50%;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   flex: none;
   color: white;
@@ -286,16 +267,16 @@
 }
 .sa-box .sa-send:disabled {
   opacity: 1;
-  color: #89928e;
-  background: #eef1f0;
+  color: var(--muted);
+  background: #eef0f3;
 }
 .sa-box .sa-send:hover:not(:disabled) {
   color: white;
   background: #0e503e;
 }
 .sa-box .sa-send svg {
-  width: 17px;
-  height: 17px;
+  width: 15px;
+  height: 15px;
 }
 .sa-disclosure {
   padding: 7px 2px 0;
@@ -308,12 +289,18 @@
   display: block;
   line-height: 1.35;
 }
-.sa-disclosure a {
+.sa-disclosure :where(button) {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+}
+.sa-disclosure :is(a, button) {
   color: var(--green);
   white-space: nowrap;
   font-weight: 550;
 }
-.sa-disclosure a:hover {
+.sa-disclosure :is(a, button):hover {
   text-decoration: underline;
 }
 @container (max-width: 310px) {
@@ -323,4 +310,52 @@
   .sa-box .sa-row {
     gap: 1px;
   }
+}
+@media (max-width: 800px) {
+  .sa-box textarea {
+    font-size: 16px;
+  }
+}
+.sa-connect select {
+  margin: 0 0 12px;
+  padding: 7px 9px;
+  font-size: 13px;
+  border: 1px solid #dcdee3;
+  border-radius: 6px;
+}
+.sa-connect .cta {
+  display: inline-flex;
+  align-items: center;
+}
+.sa-activity {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--green);
+  line-height: 1.4;
+  font-size: 12px;
+  font-weight: 530;
+}
+.sa-removed {
+  padding: 9px 10px;
+  border-radius: 6px;
+  margin: 12px 0;
+  background: #fff5f2;
+  color: #8a3d33;
+}
+.sa-removed p {
+  margin: 4px 0 0;
+}
+.sa-permission {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 9px 0 0;
+  font-size: 12px;
+  font-weight: 450;
+  color: var(--muted);
+  cursor: pointer;
+}
+.sa-permission input {
+  margin: 0;
+  accent-color: var(--green);
 }

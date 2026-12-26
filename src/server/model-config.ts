@@ -10,6 +10,7 @@ import {
   modelHeaders,
   tokenBase,
 } from "./assistant";
+import type { AssistantTurn } from "./assistant-actions";
 import type { Database } from "./db";
 import {
   canonicalUrl,
@@ -325,8 +326,9 @@ export function modelConfig(
       messages: ChatMessage[],
       signal: AbortSignal,
       explicit = false,
+      turn?: AssistantTurn,
     ) {
-      return (await connection(uid, id, explicit)).chat(messages, signal);
+      return (await connection(uid, id, explicit)).chat(messages, signal, turn);
     },
     async propose(
       uid: string,

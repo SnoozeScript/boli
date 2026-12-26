@@ -52,27 +52,6 @@ body:has(.builder-dialog[open]) {
   background: var(--tint);
   color: var(--green);
 }
-.agent-line {
-  border-radius: 8px;
-  padding: 15px 18px 22px;
-  background: var(--green);
-  color: white;
-  margin-bottom: 20px;
-}
-.agent-line span {
-  font-size: 14px;
-}
-.agent-line .plain {
-  margin-left: auto;
-  padding: 6px;
-}
-.agent-line p {
-  color: white;
-  font-size: 20px;
-  line-height: 1.36;
-  font-weight: 550;
-  letter-spacing: -0.015em;
-}
 .review {
   padding-left: 20px;
   line-height: 1.45;
@@ -82,16 +61,6 @@ body:has(.builder-dialog[open]) {
 }
 .review small {
   display: block;
-}
-.voice-choice input[type="checkbox"] {
-  margin: 0;
-  accent-color: var(--green);
-  width: 16px;
-  height: 16px;
-}
-.voice-note {
-  margin: 10px 0;
-  color: var(--green);
 }
 .schedule {
   display: grid;
@@ -794,9 +763,6 @@ body:has(.builder-dialog[open]) {
   font-weight: 590;
   margin-bottom: 6px;
 }
-.agent-line small {
-  color: #dbe8e5;
-}
 .logic-editor {
   font-size: 13px;
   overflow-wrap: anywhere;
@@ -1081,6 +1047,7 @@ body:has(.builder-dialog[open]) {
   justify-self: end;
 }
 .studio-body {
+  --fields-limit: min(27%, calc(48vw - 251px));
   display: flex;
   flex: 1;
   min-height: 0;
@@ -1109,11 +1076,30 @@ body:has(.builder-dialog[open]) {
 }
 .dock.left {
   border-right: 1px solid var(--line);
-  max-width: min(27%, calc(48vw - 251px));
+  max-width: var(--fields-limit);
 }
-.dock.right {
+.dock.right,
+.studio-body > .assistant-dock:not(:modal) {
   border-left: 1px solid var(--line);
   max-width: max(300px, min(42%, calc(52vw - 206px)));
+}
+.studio-body > .assistant-dock:not(:modal) {
+  position: relative;
+  top: 0;
+  height: 100%;
+  width: var(--inspector-width);
+  flex: none;
+}
+.studio-body > .assistant-dock[data-expanded="true"]:not(:modal) {
+  width: min(55%, 640px);
+  max-width: calc(100% - min(var(--fields-width), var(--fields-limit)) - 360px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .studio-body > .assistant-dock:not(:modal) {
+    transition:
+      width 200ms ease,
+      max-width 200ms ease;
+  }
 }
 .resize-panel[type="range"] {
   position: absolute;
@@ -1161,6 +1147,11 @@ body:has(.builder-dialog[open]) {
 .panel-sheet.right {
   margin-left: auto;
 }
+@media (max-width: 480px) {
+  .panel-sheet.right {
+    width: 100%;
+  }
+}
 .panel-sheet::backdrop {
   background: #21233055;
 }
@@ -1176,7 +1167,7 @@ body:has(.builder-dialog[open]) {
   display: flex;
   gap: 14px;
   flex: none;
-  height: 44px;
+  height: var(--panel-header);
   align-items: stretch;
   padding: 0 40px 0 16px;
   border-bottom: 1px solid var(--line);
@@ -1258,8 +1249,7 @@ body:has(.builder-dialog[open]) {
   flex: none;
   align-self: center;
 }
-.inspector select.logic-source,
-.agent-test :is(input:not([type="checkbox"]), textarea, select) {
+.inspector select.logic-source {
   padding: 8px 9px;
   border-radius: 6px;
   border-color: #d7dae0;
@@ -1274,98 +1264,6 @@ body:has(.builder-dialog[open]) {
   border: 0;
   padding: 0;
   margin: 0;
-}
-.intro-demo {
-  text-align: center;
-  padding: 24px 4px;
-}
-.wave {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  margin-bottom: 18px;
-}
-.wave i {
-  display: block;
-  width: 3px;
-  background: #207960;
-  border-radius: 4px;
-}
-.wave i:nth-child(-n + 5),
-.wave i:nth-last-child(-n + 5) {
-  opacity: 0.54;
-}
-.shell .intro-demo h2 {
-  font-size: 17px;
-  letter-spacing: -0.03em;
-}
-.intro-demo p,
-.agent-test p,
-.agent-test label,
-.agent-test li {
-  font-size: 13px;
-  line-height: 1.55;
-}
-.intro-demo p {
-  max-width: 32ch;
-  margin: 8px auto 0;
-}
-.test-settings {
-  margin: 22px 0 18px;
-  font-size: 13px;
-  text-align: left;
-}
-.test-settings .row {
-  border-bottom: 1px solid var(--line);
-  min-height: 38px;
-}
-.test-settings b {
-  font-weight: 550;
-}
-.test-settings label {
-  font-weight: 400;
-  cursor: pointer;
-}
-.intro-demo .cta {
-  width: 100%;
-  min-height: 34px;
-}
-.intro-demo small,
-.test-progress {
-  display: block;
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--muted);
-}
-.intro-demo small {
-  margin-top: 14px;
-}
-.test-progress {
-  margin-bottom: 12px;
-}
-.agent-line {
-  padding: 12px 13px 16px;
-}
-.agent-line span,
-.agent-line .plain {
-  font-size: 12px;
-}
-.agent-test .agent-line p {
-  font-size: 17px;
-  margin-bottom: 0;
-}
-.demo-history {
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-top: 22px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
-.agent-test .review strong {
-  display: block;
-  font-weight: 590;
-  color: var(--green);
 }
 .jump-fields {
   display: none;

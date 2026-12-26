@@ -25,7 +25,7 @@ import {
   SquareStack,
   Undo2,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   automatic,
   blank,
@@ -334,17 +334,6 @@ export default function Studio({
             <Redo2 />
           </button>
 
-          <button
-            type="button"
-            title="Assistant"
-            className="icon assistant-trigger"
-            aria-label="Assistant"
-            aria-expanded={!!assistantPanel}
-            disabled={busy}
-            onClick={() => (assistantPanel ? setAssistantPanel(false) : openAssistant("auto"))}
-          >
-            <MessageCircle />
-          </button>
           {(!showRight || tab === "test") && (
             <button
               type="button"
@@ -370,6 +359,17 @@ export default function Studio({
           )}
           <button
             type="button"
+            title="Assistant"
+            className="icon assistant-trigger"
+            aria-label="Assistant"
+            aria-expanded={!!assistantPanel}
+            disabled={busy}
+            onClick={() => (assistantPanel ? setAssistantPanel(false) : openAssistant("auto"))}
+          >
+            <MessageCircle />
+          </button>
+          <button
+            type="button"
             className="cta"
             disabled={!valid || !!saved || busy}
             onClick={save}
@@ -382,7 +382,16 @@ export default function Studio({
       </div>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      <div className="studio-body" inert={busy}>
+      <div
+        className="studio-body"
+        inert={busy}
+        style={
+          {
+            "--inspector-width": `${rightWidth}px`,
+            "--fields-width": `${showLeft && !narrowLeft ? leftWidth : 0}px`,
+          } as CSSProperties
+        }
+      >
         {showLeft && (
           <Panel
             side="left"

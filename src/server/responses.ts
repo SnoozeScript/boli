@@ -56,6 +56,18 @@ export function testAnswers(survey: Survey, values: (Answer | null)[]) {
   );
 }
 
+// Bun SQL can store a serialized JSON array as a jsonb string. Decode it for
+// SQL checks just as the Drizzle reader does when loading saved questions.
+const fields = sql`(case when jsonb_typeof(${surveys.fields}) = 'string'
+  then (${surveys.fields} #>> '{}')::jsonb else ${surveys.fields} end)`;
+
+// A connected call with only a note, constant or calculation is not a response.
+export const hasResponse = and(
+  eq(calls.status, "connected"),
+  sql`exists(select 1 from unnest(${calls.answers}) with ordinality as a(value,n)
+    where btrim(a.value) <> '' and coalesce(${fields}->(a.n::int-1)->>'kind','text') not in ('hidden','calculate','note'))`,
+);
+
 export function responseRoutes(db: Database) {
   const router = new Hono<{ Variables: { userId: string } }>();
   router.get("/responses", async (c) => {
@@ -63,7 +75,6 @@ export function responseRoutes(db: Database) {
     if (!input.success) return c.json({ error: "Check the response filters." }, 400);
     const { survey, mode, page } = input.data;
     const size = 25;
-    // A connected call with only a note, constant or calculation is not a response.
     const results = await db
       .select({
         id: calls.id,
@@ -81,10 +92,8 @@ export function responseRoutes(db: Database) {
         and(
           eq(surveys.ownerId, c.get("userId")),
           eq(calls.mode, mode),
-          eq(calls.status, "connected"),
+          hasResponse,
           survey ? eq(calls.surveyId, survey) : undefined,
-          sql`exists(select 1 from unnest(${calls.answers}) with ordinality as a(value,n)
-        where btrim(a.value) <> '' and coalesce(${surveys.fields}->(a.n::int-1)->>'kind','text') not in ('hidden','calculate','note'))`,
         ),
       )
       .orderBy(desc(calls.createdAt), desc(calls.id))

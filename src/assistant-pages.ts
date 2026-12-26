@@ -3,8 +3,8 @@ export const pages = {
     description:
       "Dashboard shows saved survey and language counts, recent responses, surveys and calls. New survey opens the builder.",
     suggestions: [
-      "How do I start a survey?",
-      "What should I check before calling?",
+      "Summarize my workspace",
+      "Which surveys have responses?",
       "Draft a short feedback survey",
     ],
   },
@@ -12,8 +12,8 @@ export const pages = {
     description:
       "Surveys lists saved questionnaires. Search by title or language. Open one to edit it or try the agent. Saving a changed survey makes a separate copy.",
     suggestions: [
-      "How do I add skip logic?",
-      "How do I translate a survey?",
+      "Review my latest survey for skip logic",
+      "List surveys by language",
       "Draft a customer satisfaction survey",
     ],
   },
@@ -21,8 +21,8 @@ export const pages = {
     description:
       "Responses shows saved answers. Switch between Calls and Test runs and filter by survey. Open a row to see the answers or return to its survey.",
     suggestions: [
-      "Where are my test responses?",
-      "How can I review a single survey?",
+      "Summarize my latest test runs",
+      "Compare phone and test responses",
       "How do I collect more responses?",
     ],
   },
@@ -30,9 +30,9 @@ export const pages = {
     description:
       "Call history lists the latest 100 phone attempts. Open a row to check its outcome and reported answers. Test runs are under Responses.",
     suggestions: [
-      "How do I schedule calls?",
+      "Show recent call outcomes",
       "Where do I see answers?",
-      "How do I check a campaign?",
+      "Which campaigns are scheduled?",
     ],
   },
   "AI models": {

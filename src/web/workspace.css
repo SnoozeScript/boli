@@ -343,6 +343,7 @@ fieldset [role="status"] {
   --rail: 188px;
   --paper: #f7f8f9;
   --bar: 48px;
+  --panel-header: 44px;
   --nav-bg: #f7f8f9;
   display: grid;
   grid-template-columns: var(--rail) minmax(0, 1fr);
@@ -470,6 +471,9 @@ fieldset [role="status"] {
 }
 .workspace-split:has(> .assistant-dock[open]:not(:modal)) {
   grid-template-columns: minmax(0, 1fr) clamp(344px, 29vw, 448px);
+}
+.workspace-split:has(> .assistant-dock[open][data-expanded="true"]:not(:modal)) {
+  grid-template-columns: minmax(0, 1fr) min(52%, 640px);
 }
 @media (prefers-reduced-motion: no-preference) {
   .workspace-split {
@@ -733,6 +737,13 @@ body:has(.drawer[open]) {
 .shell .stats div a {
   display: grid;
   gap: 4px;
+}
+@container workspace (max-width: 780px) {
+  .shell .stats div a {
+    gap: 8px;
+    flex: 1;
+    align-content: space-between;
+  }
 }
 .stats div a:hover {
   color: var(--green);

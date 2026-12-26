@@ -2,14 +2,7 @@ import { expect, test } from "bun:test";
 import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { blank, type Form } from "../src/builder";
-import {
-  Assist,
-  assistantMode,
-  ReviewDraft,
-  readBrief,
-  withBrief,
-} from "../src/web/builder/Assist";
-import { guide } from "../src/web/guide";
+import { Assist, ReviewDraft, readBrief, withBrief } from "../src/web/builder/Assist";
 
 const first = { ...blank("Did you get water today?"), kind: "yesno" as const };
 const survey: Form = {
@@ -50,7 +43,7 @@ test("survey assistant is an inline panel with composer and disclosed model", ()
     selectedModel: "chat",
   });
   expect(html).not.toContain("<dialog");
-  expect(html).toContain("On Survey");
+  expect(html).toContain("Water access");
   for (const label of [
     "New chat",
     "Expand assistant",
@@ -64,30 +57,37 @@ test("survey assistant is an inline panel with composer and disclosed model", ()
   }
   expect(html).toContain('value="auto" selected=""');
   expect(html).toContain("Question writer");
-  expect(html).toContain("Survey and messages go to assistant · models.example.com");
+  expect(html).toContain("Messages and workspace data go to assistant · models.example.com");
   expect(html).toContain('href="#models"');
 });
 
-test("dashboard prompts and guide stay available without suggesting an external model is connected", () => {
-  const html = render({
-    pageLabel: "Responses",
-    suggestions: ["How do I filter responses?"],
-    expanded: true,
-    localHelp: () => "Guide",
-  });
+test("a configured model is required and model selection is available even without a default", () => {
+  const html = render({ pageLabel: "Responses", expanded: true });
   expect(html).toContain("On Responses");
-  expect(html).toContain("How do I filter responses?");
-  expect(html).toContain("Built-in guide");
+  expect(html).toContain("Set up AI models");
   expect(html).toContain("Collapse assistant");
-  expect(html).toContain('value="draft" disabled=""');
+  expect(html).not.toContain("Message assistant");
+  expect(html).not.toContain("Send message");
+  expect(html).not.toContain("Built-in guide");
+  const saved = render({
+    modelChoices: [{ id: "custom", name: "My model" }],
+    onModelChange: () => {},
+  });
+  expect(saved).toContain("My model");
+  expect(saved).toContain("Select a saved model");
 });
 
-test("automatic mode separates changes from questions and supports explicit multilingual drafts", () => {
-  expect(assistantMode("auto", "How do I add skip logic?", false)).toBe("chat");
-  expect(assistantMode("auto", "Could you please draft a survey?", false)).toBe("draft");
-  expect(assistantMode("auto", "", true)).toBe("draft");
-  expect(assistantMode("chat", "Draft a survey", false)).toBe("chat");
-  expect(assistantMode("draft", "एक सर्वेक्षण बनाएं", false)).toBe("draft");
+test("response detail sharing is off by default and a full-screen panel cannot expand", () => {
+  const html = render({
+    remote: "Custom",
+    pageLabel: "Responses",
+    onExpand: undefined,
+    suggestions: ["Summarize recent tests"],
+  });
+  expect(html).toContain("Summarize recent tests");
+  expect(html).toContain("Share individual answers");
+  expect(html).not.toContain("checked");
+  expect(html).not.toContain("Expand assistant");
 });
 
 test("briefs accept text in the survey language, reject binary or oversized input and preserve the request", async () => {
@@ -122,12 +122,38 @@ test("review identifies conditions, distinguishes dashboard drafts and blocks st
   expect(view(true, false)).toContain('disabled="">Apply draft');
 });
 
-test("offline guide reviews only the draft and has page-specific help", () => {
-  expect(guide("Builder", survey, "Review my survey")).toContain("1 with conditions");
-  expect(guide("Builder", survey, "How do I test the call?")).toContain("Test with text");
-  expect(guide("Surveys", survey, "How do I add skip logic?")).toContain("Ask if");
-  expect(guide("AI models", survey, "Can I add a custom endpoint?")).toContain("HTTPS");
-  expect(guide("Responses", survey, "Where are my test responses?")).toContain("Test runs");
-  expect(guide("Dashboard", survey, "What should I check before calling?")).toContain("consent");
-  expect(guide("Dashboard", survey, "What is here?")).not.toContain(survey.title);
+test("review shows the source, removals and edits before opening a copy", () => {
+  const draft = { ...survey, title: "A copy", fields: [{ ...first, text: "Is water available?" }] };
+  const html = renderToStaticMarkup(
+    <ReviewDraft
+      draft={draft}
+      source={survey}
+      changed={false}
+      open={true}
+      apply={() => {}}
+      discard={() => {}}
+    />,
+  );
+  expect(html).toContain("Editing Water access");
+  expect(html).toContain("Edited");
+  expect(html).toContain("Questions to remove");
+  expect(html).toContain("How long did you wait?");
+  expect(html).toContain("separate copy");
+});
+
+test("suggestions respect the assistant mode and the open questionnaire", () => {
+  const remote = "model";
+  const read = render({ remote, initialMode: "chat", pageLabel: "Dashboard" });
+  expect(read).toContain("Which surveys have responses?");
+  expect(read).not.toContain("Draft a short feedback survey");
+  const edit = render({ remote, initialMode: "draft" });
+  expect(edit).toContain("Add a closing thank-you");
+  expect(edit).not.toContain("How do I test the call?");
+  const fresh = render({
+    remote,
+    initialMode: "draft",
+    form: { language: "English", title: "", fields: [blank()] },
+  });
+  expect(fresh).toContain("Untitled survey");
+  expect(fresh).toContain("Ask about access to drinking water");
 });

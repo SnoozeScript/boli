@@ -1,167 +1,331 @@
 .conversation {
   font-size: 13px;
+  line-height: 1.5;
+  color: #20242c;
   overflow-wrap: anywhere;
+  container-type: inline-size;
 }
-.conversation:has(.agent-composer) {
+.conversation[data-state="active"] {
   height: 100%;
-  min-height: 390px;
+  min-height: 362px;
   display: flex;
   flex-direction: column;
 }
-.agent-presence strong[role="status"] {
-  padding: 0;
-  margin: 0 0 2px;
-  background: none;
-  color: var(--green);
+.conversation :where(label, p, li, input, button) {
+  font-size: 13px;
+  line-height: 1.5;
 }
-.agent-orb {
-  display: grid;
-  place-items: center;
-  width: 39px;
-  height: 39px;
-  flex: none;
-  border-radius: 50%;
-  color: #f8fffc;
-  background:
-    radial-gradient(ellipse at 27% 9%, #abe2cd80, transparent 54%),
-    linear-gradient(138deg, #328e70, #125340 82%);
-  box-shadow:
-    0 0 0 4px #14634f0c,
-    inset 0 0 0 1px #133e2a16;
-}
-.agent-orb svg {
-  width: 50%;
-  height: 50%;
-}
-.intro-demo .agent-orb {
-  width: 64px;
-  height: 64px;
-  margin: 0 auto 22px;
-  box-shadow:
-    0 0 0 7px #14634f0a,
-    0 0 0 14px #14634f06;
-}
-.conversation .text-test {
-  width: 100%;
-  margin-top: 7px;
-  min-height: 34px;
-}
-.agent-session {
-  gap: 6px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--line);
-}
-.agent-session time {
-  margin-right: auto;
-  font-variant-numeric: tabular-nums;
+.conversation small {
+  display: block;
   color: var(--muted);
   font-size: 12px;
+  line-height: 1.5;
 }
-.agent-session button.plain {
-  color: #ae3838;
+.conversation .plain {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 5px 6px;
+  border-radius: 5px;
+}
+.voice-mark {
+  display: block;
+  flex: none;
+  width: 46px;
+  height: 46px;
+}
+.intro-demo {
+  text-align: center;
+  padding: clamp(6px, 4dvh, 36px) 0 12px;
+}
+.intro-demo .voice-mark {
+  width: 104px;
+  height: 104px;
+  margin: 0 auto 15px;
+}
+.shell .intro-demo h2 {
+  color: #20242c;
+  font-size: 17px;
+  font-weight: 620;
+  letter-spacing: -0.035em;
+  line-height: 1.3;
+}
+.intro-demo > p {
+  max-width: 34ch;
+  color: var(--muted);
+  margin: 6px auto 0;
+}
+.test-settings {
+  margin: 22px 0 16px;
+  padding-block: 6px;
+  text-align: left;
+  border-block: 1px solid var(--line);
+}
+.test-settings > :is(div, label) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 32px;
+  color: var(--muted);
+  font-weight: 450;
+}
+.test-settings svg,
+.test-issue svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.7px;
+  flex: none;
+}
+.test-settings b {
+  color: #20242c;
+  font-weight: 540;
+  margin-left: auto;
+}
+.test-settings label {
+  cursor: pointer;
+}
+.test-settings input[type="checkbox"] {
+  margin: 0 0 0 auto;
+  appearance: none;
+  width: 28px;
+  height: 16px;
+  padding: 2px;
+  border-radius: 30px;
+  cursor: pointer;
+  background: #b4bac2;
+}
+.test-settings input[type="checkbox"]::after {
+  content: "";
+  display: block;
+  background: white;
+  box-shadow: 0 1px 2px #0e262329;
+  height: 12px;
+  width: 12px;
+  border-radius: 50%;
+}
+.test-settings input[type="checkbox"]:checked {
+  background: var(--green);
+}
+.test-settings input[type="checkbox"]:checked::after {
+  transform: translateX(12px);
+}
+.intro-demo > button {
+  width: 100%;
+  min-height: 35px;
+  border-radius: 6px;
+}
+.intro-demo .text-test {
+  margin-top: 7px;
+}
+.intro-demo .test-issue {
+  display: flex;
+  gap: 7px;
+  align-items: start;
+  max-width: none;
+  text-align: left;
+  margin: 0 0 12px;
+  color: #925b1c;
+}
+.test-issue svg {
+  margin-top: 2px;
+}
+.intro-demo > small {
+  margin: 13px auto 0;
+  max-width: 42ch;
+}
+.agent-session {
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.agent-session strong,
+.agent-presence strong {
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.agent-session time {
+  color: var(--muted);
+  margin-right: auto;
+  font-size: 12px;
+}
+.conversation[data-state="active"] .agent-session button {
+  color: #b23d35;
 }
 .agent-presence {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin: 18px 3px;
+  gap: 9px;
+  padding-block: 14px;
 }
-.agent-presence small,
-.conversation > small,
-.agent-log small {
+.agent-presence strong[role="status"] {
   display: block;
-  color: var(--muted);
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: var(--green);
+  font-size: 13px;
   line-height: 1.5;
-  font-size: 12px;
 }
-.agent-presence .plain {
+.agent-switches {
+  display: flex;
+  align-items: center;
   margin-left: auto;
+  gap: 3px;
+}
+.agent-switches .mute-control[data-muted="true"] {
+  color: #9e3029;
+  background: #fcf1ef;
 }
 .agent-log {
-  max-height: clamp(145px, 40dvh, 490px);
+  scrollbar-width: thin;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  padding-right: 3px;
-  margin-bottom: 14px;
+  padding: 0 3px 0 0;
+  margin-bottom: 10px;
 }
-.conversation:has(.agent-composer) .agent-log {
+.conversation[data-state="active"] .agent-log {
   flex: 1;
-  max-height: none;
-  min-height: 110px;
+  min-height: 104px;
 }
-.agent-log .caller-message,
-.agent-log .agent-message {
+.conversation[data-state="complete"] .agent-log {
+  max-height: clamp(145px, 32dvh, 360px);
+}
+.agent-log > div {
   display: grid;
   justify-items: start;
   gap: 3px;
-  margin: 0 0 9px;
+}
+.agent-log > div + div {
+  margin-top: 12px;
+}
+.agent-log small {
+  font-size: 11.5px;
+  font-weight: 550;
+}
+.agent-log p {
+  color: #20242c;
+  white-space: pre-wrap;
+  max-width: 96%;
+  margin: 0;
+  line-height: 1.55;
 }
 .agent-log .caller-message {
   justify-items: end;
 }
-.agent-log .caller-message p,
-.agent-log .agent-message p {
-  max-width: 94%;
-  margin: 0;
-  padding: 8px 11px;
-  background: #f2f4f6;
-  color: #242932;
-  border-radius: 3px 12px 12px;
-  white-space: pre-wrap;
-}
 .agent-log .caller-message p {
-  color: #104c39;
-  background: #e5f4ed;
-  border-radius: 12px 3px 12px 12px;
+  padding: 7px 10px;
+  max-width: 90%;
+  border-radius: 8px 3px 8px 8px;
+  color: #124c3b;
+  background: #eaf5f0;
 }
 .conversation .agent-composer {
   display: flex;
   align-items: center;
   gap: 4px;
+  border-radius: 8px;
   padding: 4px;
-  margin-top: 8px;
+  margin-top: 7px;
   border: 1px solid #d7dae0;
-  border-radius: 10px;
+  box-shadow: 0 1px 2px #13192305;
 }
 .conversation .agent-composer:focus-within {
-  border-color: #49947d;
-  box-shadow: 0 0 0 2px #17654d12;
+  border-color: #629c89;
+  box-shadow: 0 0 0 2px #17654d10;
 }
 .conversation .agent-composer input:not([type="checkbox"]) {
   margin: 0;
   padding: 6px;
   border: 0;
   outline: none;
+  color: #20242c;
+  font-size: 13px;
   box-shadow: none;
 }
 .conversation .agent-composer .cta {
   flex: none;
-  width: 33px;
-  height: 33px;
+  width: 30px;
+  height: 30px;
   padding: 0;
-  border-radius: 7px;
+  border-radius: 5px;
+}
+.conversation .agent-composer .cta:disabled {
+  background: #f2f4f6;
+  color: #9098a3;
+  opacity: 1;
+  box-shadow: none;
 }
 .agent-controls {
   display: flex;
   justify-content: space-between;
-  margin-top: 6px;
+  margin-top: 7px;
 }
-.conversation .plain {
-  padding: 6px 4px;
-  font-size: 12px;
+.agent-controls:empty {
+  display: none;
+}
+.agent-controls button:only-child:not([aria-label]) {
+  margin-left: auto;
+}
+.agent-controls button span {
+  margin-left: -3px;
+}
+.agent-controls:has(button:nth-child(3)) button span {
+  display: none;
 }
 .conversation .previous-turn {
-  margin: 10px auto 0;
-  color: var(--muted);
+  margin: 6px auto 0;
 }
 .demo-result {
   display: grid;
   gap: 14px;
-  margin-top: 16px;
+  margin-top: 12px;
+}
+.demo-result > details {
+  border-block: 1px solid var(--line);
+  padding: 11px 0;
 }
 .demo-result summary {
   font-weight: 570;
+}
+.demo-result summary small {
+  margin-left: 15px;
+  font-weight: 450;
+}
+.demo-result .review {
+  margin-bottom: 0;
+  padding-inline-start: 20px;
+}
+.demo-result .review strong {
+  display: block;
+  font-weight: 560;
+  color: var(--green);
+}
+.demo-result .view-all {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--green);
+}
+.demo-result .view-all svg {
+  width: 15px;
+  height: 15px;
+}
+@container (max-width: 292px) {
+  .agent-switches .mute-control span {
+    display: none;
+  }
+}
+@container (max-width: 246px) {
+  .agent-presence {
+    gap: 5px;
+  }
+  .agent-presence .voice-mark {
+    width: 34px;
+    height: 34px;
+  }
+  .agent-switches .plain:not(.mute-control) svg {
+    display: none;
+  }
 }
 @media (max-width: 720px) {
   .conversation .agent-composer input:not([type="checkbox"]) {
@@ -171,17 +335,77 @@
     height: 38px;
     width: 38px;
   }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .agent-presence[data-speaking="true"] .agent-orb {
-    transition: transform 90ms linear;
-    animation: boli-listen 1.2s ease-in-out infinite alternate;
+  .agent-switches .mute-control {
+    min-height: 36px;
+    min-width: 36px;
   }
 }
-@keyframes boli-listen {
+@media (max-height: 680px) {
+  .intro-demo {
+    padding-top: 3px;
+  }
+  .intro-demo .voice-mark {
+    width: 76px;
+    height: 76px;
+    margin-bottom: 9px;
+  }
+  .test-settings {
+    margin-block: 13px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .test-settings input[type="checkbox"]::after {
+    transition: transform 140ms ease-out;
+  }
+  .voice-mark line,
+  .voice-ring {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .voice-mark[data-phase="idle"] line {
+    animation: boli-standby 3.8s ease-in-out infinite;
+  }
+  .voice-mark[data-phase="speaking"] line {
+    animation: boli-speak 780ms ease-in-out infinite alternate;
+  }
+  .voice-mark[data-phase="listening"] line {
+    transform: scaleY(var(--voice-volume));
+    transition: transform 80ms linear;
+  }
+  .voice-mark[data-phase="thinking"] line {
+    animation: boli-think 1.05s ease-in-out infinite;
+  }
+  .voice-mark:is([data-phase="thinking"], [data-phase="listening"], [data-phase="speaking"])
+    .voice-ring {
+    animation: boli-orbit 9s linear infinite;
+  }
+}
+@keyframes boli-standby {
+  50% {
+    transform: scaleY(0.72);
+  }
+}
+@keyframes boli-speak {
+  from {
+    transform: scaleY(0.4);
+  }
   to {
-    box-shadow:
-      0 0 0 6px #14634f14,
-      0 0 0 9px #14634f08;
+    transform: scaleY(1.36);
+  }
+}
+@keyframes boli-think {
+  0%,
+  100% {
+    transform: scaleY(0.25);
+    opacity: 0.6;
+  }
+  40% {
+    transform: scaleY(0.75);
+    opacity: 1;
+  }
+}
+@keyframes boli-orbit {
+  to {
+    transform: rotate(360deg);
   }
 }

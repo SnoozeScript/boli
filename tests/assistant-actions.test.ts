@@ -1,0 +1,60 @@
+import { expect, test } from "bun:test";
+import { formSchema } from "../src/builder";
+import { editDraft } from "../src/server/assistant-actions";
+
+const source = formSchema.parse({
+  language: "English",
+  title: "Water",
+  fields: [
+    { id: "supply", text: "Did you get water?", kind: "yesno", required: true },
+    {
+      id: "delay",
+      text: "How long did it take?",
+      kind: "integer",
+      min: 0,
+      max: 90,
+      rules: [{ source: "supply", op: "equals", value: "Yes" }],
+    },
+    { id: "notes", text: "Any comments?", kind: "long" },
+  ],
+});
+
+test("apply edits, additions and ordering as a single proposal without mutating the source", () => {
+  const result = editDraft(source, {
+    surveyId: "current",
+    fields: [
+      { id: "delay", text: "How many minutes did you wait?", max: null },
+      {
+        id: "why",
+        text: "What went wrong?",
+        kind: "long",
+        rules: [{ source: "supply", op: "equals", value: "No" }],
+      },
+    ],
+    order: ["supply", "why", "delay", "notes"],
+  });
+  expect(result.draft?.fields.map((f) => f.id)).toEqual(["supply", "why", "delay", "notes"]);
+  expect(result.draft?.fields[2]).toMatchObject({
+    text: "How many minutes did you wait?",
+    min: 0,
+    rules: source.fields[1]?.rules,
+  });
+  expect(result.draft?.fields[2]).not.toHaveProperty("max");
+  expect(source.fields[1]?.max).toBe(90);
+  expect(result.draft?.fields[3]).toEqual(source.fields[2]);
+});
+
+test("reject ambiguous or incomplete proposals and require valid links after reordering", () => {
+  for (const patch of [
+    { order: ["delay", "supply", "notes"] },
+    { order: ["supply", "delay", "delay"] },
+    { remove: ["supply"] },
+    { remove: ["notes"], fields: [{ id: "notes", text: "new wording" }] },
+    { fields: [{ id: "notes", question: "typo" }] },
+    { title: source.title },
+  ]) {
+    const result = editDraft(source, { surveyId: "current", ...patch });
+    expect(result.error).toBeTruthy();
+    expect(result.draft).toBeUndefined();
+  }
+});

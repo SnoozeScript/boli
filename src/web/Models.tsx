@@ -353,7 +353,10 @@ export function ModelDefaults({
       <section className="model-default">
         <div>
           <h2>Assistant model</h2>
-          <p>The selected provider receives your messages and survey text for drafts and chat.</p>
+          <p>
+            The model receives your messages, survey text and requested workspace data. Sharing
+            individual answers is optional.
+          </p>
         </div>
         <select
           aria-label="Default model"
@@ -431,6 +434,7 @@ export function ModelsPage() {
     try {
       const next = await request<Directory>(path, path ? {} : undefined);
       setDirectory(next);
+      window.dispatchEvent(new Event("boli:models"));
       setNotice(success);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not update settings.");
@@ -549,6 +553,7 @@ export function ModelsPage() {
           close={() => setEditor(undefined)}
           onSave={(next, editing) => {
             setDirectory(next);
+            window.dispatchEvent(new Event("boli:models"));
             setEditor(undefined);
             setNotice(editing ? "Model updated." : "Model saved.");
           }}

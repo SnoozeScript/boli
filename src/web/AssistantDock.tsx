@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import type { AssistantReply } from "../assistant";
 import { pages, type Screen } from "../assistant-pages";
 import type { Form } from "../builder";
 import { Assist } from "./builder/Assist";
 import { useNarrow } from "./builder/Panel";
-import { guide } from "./guide";
 import "./assistant-dock.css";
 
 const empty: Form = { language: "English", fields: [], title: "" };
@@ -44,7 +44,6 @@ export default function AssistantDock({
   const [selection, choose] = useState<string>();
   const ref = useRef<HTMLDialogElement>(null);
   const small = useNarrow(screen === "Builder" ? "(max-width: 769px)" : "(max-width: 800px)");
-  const modal = small || expanded;
   useEffect(() => {
     const el = ref.current;
     if (!open) {
@@ -52,35 +51,45 @@ export default function AssistantDock({
       return;
     }
     if (!el) return;
-    if (modal) el.showModal();
+    if (small) el.showModal();
     else el.show();
     return () => el.close();
-  }, [modal, open]);
+  }, [small, open]);
   useEffect(() => {
     if (!open) return;
     setError(false);
     const abort = new AbortController();
-    assistantRequest<Directory>("models", abort.signal)
-      .then(setDirectory)
-      .catch(() => {
-        if (!abort.signal.aborted) setError(true);
-      });
-    return () => abort.abort();
+    const refresh = () =>
+      assistantRequest<Directory>("models", abort.signal)
+        .then(setDirectory)
+        .catch(() => {
+          if (!abort.signal.aborted) setError(true);
+        });
+    refresh();
+    window.addEventListener("focus", refresh);
+    window.addEventListener("boli:models", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("boli:models", refresh);
+      abort.abort();
+    };
   }, [open]);
   const active = directory?.models.find((m) => m.active);
-  const model = selection ? directory?.models.find((m) => m.id === selection) : active;
+  const selected = selection && directory?.models.find((m) => m.id === selection);
+  const model = selected || active;
   const remote = model ? `${model.model} · ${new URL(model.baseUrl).host}` : directory?.defaultName;
   const selectedModel = model?.id ?? "";
   const modelChoices = directory?.models.map((m) => ({ id: m.id, name: m.name })) ?? [];
-  if (!active && modelChoices.length)
-    modelChoices.unshift({ id: "", name: directory?.defaultName ?? "Built-in guide" });
-  const binding = { modelId: model?.id, selectedProfile: selection || undefined };
+  if (!active && directory?.defaultName)
+    modelChoices.unshift({ id: "", name: directory.defaultName });
+  const binding = { modelId: model?.id, selectedProfile: selected ? selected.id : undefined };
   function change(id: string) {
     if (
       id !== selectedModel &&
-      window.confirm(
-        "Switch models and start a new chat? This clears the current conversation and attachments.",
-      )
+      (!remote ||
+        window.confirm(
+          "Switch models and start a new chat? This clears the current conversation and attachments.",
+        ))
     )
       choose(id);
   }
@@ -92,10 +101,7 @@ export default function AssistantDock({
       aria-label="Assistant"
       onCancel={close}
       onKeyDown={(event) => {
-        if (!modal && event.key === "Escape") close();
-      }}
-      onPointerDown={(e) => {
-        if (e.target === e.currentTarget && modal) close();
+        if (!small && event.key === "Escape") close();
       }}
     >
       {directory ? (
@@ -103,7 +109,7 @@ export default function AssistantDock({
           key={JSON.stringify([selectedModel, remote])}
           open={open}
           expanded={expanded}
-          onExpand={() => expand((v) => !v)}
+          onExpand={small ? undefined : () => expand((v) => !v)}
           initialMode={initialMode}
           form={form}
           remote={remote}
@@ -112,9 +118,8 @@ export default function AssistantDock({
           modelChoices={modelChoices}
           selectedModel={selectedModel}
           onModelChange={change}
-          localHelp={(message) => guide(screen, form, message)}
           chat={(input, signal) =>
-            assistantRequest<{ content: string }>("assist/chat", signal, {
+            assistantRequest<AssistantReply>("assist/chat", signal, {
               ...input,
               ...binding,
               page: screen,

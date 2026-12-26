@@ -7,6 +7,7 @@ import { pages } from "../assistant-pages";
 import { formSchema, phoneCompatible, toDraft } from "../builder";
 import { hasCalling, languages } from "../shared";
 import type { assistant } from "./assistant";
+import { assistantTurn } from "./assistant-actions";
 import type { Auth } from "./auth";
 import { type campaignClient, campaignRoutes } from "./campaigns";
 import type { Database } from "./db";
@@ -96,7 +97,7 @@ export function surveys(
     if (!chosen.success) return c.json({ error: "Invalid assistant selection." }, 400);
     const custom = chosen.data ? { id: chosen.data } : await models.active(id);
     if (!custom && !ai?.enabled(id))
-      return c.json({ error: "AI drafting is disabled for this account." }, 403);
+      return c.json({ error: "Choose an assistant model in AI models." }, 403);
     if (custom?.id !== body?.modelId)
       return c.json(
         { error: "Your selected model changed. Refresh before sending your survey." },
@@ -126,11 +127,16 @@ export function surveys(
         "\n\nUser request\n" +
         first.content;
       try {
+        const turn = assistantTurn(db, id, input.data, page === "Builder");
         const content = custom
-          ? await models.chat(id, custom.id, messages, c.req.raw.signal, !!chosen.data)
-          : await ai?.chat(messages, c.req.raw.signal);
+          ? await models.chat(id, custom.id, messages, c.req.raw.signal, !!chosen.data, turn)
+          : await ai?.chat(messages, c.req.raw.signal, turn);
         if (!content) throw new Error("No reply");
-        return c.json({ content });
+        return c.json({
+          content,
+          proposal: turn.proposal,
+          activity: turn.activity.length ? turn.activity : undefined,
+        });
       } catch {
         return c.json({ error: "Could not get a reply. Check the connection in AI models." }, 502);
       }
