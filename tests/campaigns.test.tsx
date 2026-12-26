@@ -8,7 +8,26 @@ import {
   windowMinutes,
 } from "../src/campaign-plan";
 import { campaignClient } from "../src/server/campaigns";
-import { Campaigns } from "../src/web/builder/Campaigns";
+import { CampaignStats, Campaigns } from "../src/web/builder/Campaigns";
+
+test("campaign history distinguishes connections from responses and links empty campaigns", () => {
+  const campaign = {
+    id: crypto.randomUUID(),
+    name: "Water outreach",
+    recipients: 6,
+    attempts: 3,
+    connected: 2,
+    start: "2099-01-01T10:00:00Z",
+    end: "2099-01-01T10:02:00Z",
+    status: "active",
+  };
+  for (const responses of [0, 1, 2]) {
+    const html = renderToStaticMarkup(<CampaignStats campaign={{ ...campaign, responses }} />);
+    expect(html).toContain("2 connected");
+    expect(html).toContain(`href="#responses/campaign/${campaign.id}"`);
+    expect(html).toContain(responses === 1 ? ">1 response</a>" : `>${responses} responses</a>`);
+  }
+});
 
 test("pasted numbers normalize before deduplication and keep their order", () => {
   expect(parseRecipients("98765 43210, +91 98765-43210\n+1 (202) 555-0101")).toEqual({

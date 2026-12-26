@@ -1,15 +1,16 @@
 import { expect, test } from "bun:test";
-import type { AssistantReply, Discussion } from "../src/assistant";
-import { formSchema } from "../src/builder";
+import { type AssistantReply, type Discussion, parseProposal } from "../src/assistant";
+import { formSchema, walk } from "../src/builder";
 import { assistant } from "../src/server/assistant";
+import { assistantTurn } from "../src/server/assistant-actions";
 import { authentication } from "../src/server/auth";
-import { database, migrate } from "../src/server/db";
+import { type Database, database, migrate } from "../src/server/db";
 import { surveys } from "../src/server/surveys";
 import type { Workspace } from "../src/shared";
 
 type Step = string | { name: string; input: object };
 type ModelRequest = {
-  tools: { function: { name: string } }[];
+  tools: { function: { name: string; parameters: unknown } }[];
   messages: { role: string; content: string }[];
 };
 
@@ -34,6 +35,114 @@ function completion(step: Step) {
     ],
   });
 }
+
+test("the SDK advertises editable field properties and preserves other conditions through a real tool round trip", async () => {
+  const current = formSchema.parse({
+    title: "Service",
+    language: "English",
+    fields: [
+      { id: "ok", kind: "yesno", text: "May I continue?", required: true },
+      {
+        id: "rating",
+        kind: "single",
+        text: "Service?",
+        options: ["Good", "Bad"],
+        required: true,
+        rules: [{ source: "ok", op: "equals", value: "Yes" }],
+      },
+    ],
+  });
+  const messages = [
+    { role: "user" as const, content: "End on refusal and clarify the second question." },
+  ];
+  const turn = assistantTurn({} as Database, "local", { current, messages }, true);
+  const requests: ModelRequest[] = [];
+  const route = { to: "@end", match: "all", rules: [{ source: "ok", op: "equals", value: "No" }] };
+  const ai = assistant(
+    { SARVAM_MODELS_API_KEY: "stub", BOLI_AI_USER_IDS: "local" },
+    async (_, init) => {
+      requests.push(JSON.parse(String(init?.body)));
+      return completion({
+        name: "editSurvey",
+        input: {
+          surveyId: "current",
+          fields: [
+            { id: "ok", routes: [route] },
+            { id: "rating", text: "How was your service?" },
+          ],
+        },
+      });
+    },
+  );
+  await ai?.chat(messages, new AbortController().signal, turn);
+  expect(requests).toHaveLength(1);
+  for (const name of ["createSurvey", "editSurvey"]) {
+    const params = requests[0]?.tools.find((t) => t.function.name === name)?.function.parameters;
+    expect(params).toMatchObject({
+      properties: {
+        fields: {
+          items: {
+            required:
+              name === "editSurvey" ? ["id"] : expect.arrayContaining(["id", "text", "kind"]),
+            properties: {
+              text: expect.anything(),
+              kind: expect.anything(),
+              rules: expect.anything(),
+              routes: expect.anything(),
+            },
+          },
+        },
+      },
+    });
+    for (const key of ["source", "op", "value", "to", "match"])
+      expect(JSON.stringify(params)).toContain(`"${key}"`);
+  }
+  const proposal = turn.proposal?.draft;
+  if (!proposal) throw new Error("No proposal");
+  const original = current.fields[1];
+  if (!original) throw new Error("Missing choice question");
+  expect(proposal.fields[1]).toEqual({ ...original, text: "How was your service?" });
+  expect(walk(proposal.fields, new Map([["ok", "No"]])).current).toBeUndefined();
+  expect(walk(proposal.fields, new Map([["ok", "Yes"]])).current?.id).toBe("rating");
+});
+
+test("reject malformed nested properties in both draft and tool calling paths", async () => {
+  const bad = {
+    title: "Consent",
+    language: "English",
+    fields: [
+      {
+        id: "consent",
+        text: "Consent?",
+        kind: "yesno",
+        routes: [
+          {
+            to: "@end",
+            match: "all",
+            rules: [],
+            condition: { source: "consent", op: "equals", value: "No" },
+          },
+        ],
+      },
+    ],
+  };
+  expect(() => parseProposal(JSON.stringify(bad), "English")).toThrow();
+  const messages = [{ role: "user" as const, content: "Ask for consent." }];
+  const turn = assistantTurn(
+    {} as Database,
+    "local",
+    { current: { title: "", language: "English", fields: [] }, messages },
+    true,
+  );
+  let tried = false;
+  const ai = assistant({ SARVAM_MODELS_API_KEY: "stub", BOLI_AI_USER_IDS: "local" }, async () => {
+    if (tried) return completion("Please review the condition.");
+    tried = true;
+    return completion({ name: "createSurvey", input: bad });
+  });
+  await ai?.chat(messages, new AbortController().signal, turn);
+  expect(turn.proposal).toBeUndefined();
+});
 
 test.skipIf(!process.env.TEST_DATABASE_URL)(
   "assistant tools read only the signed-in workspace and stage survey changes without saving",
@@ -187,6 +296,16 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       ]);
       expect(requests[1]?.messages.at(-1)?.content).toContain("error");
       expect(broken.proposal).toBeUndefined();
+      const document = "Service questionnaire. Ask how long water collection takes. ".repeat(75);
+      const fromFile = await ask(
+        "Turn the attached document into a survey.",
+        [{ name: "createSurvey", input: original }],
+        { document, includeAnswers: true },
+      );
+      expect(fromFile.proposal?.draft).toEqual(original);
+      expect(requests[0]?.messages.at(-1)?.content).toContain(document.trim());
+      expect(requests[0]?.tools.map((t) => t.function.name)).toEqual(["createSurvey"]);
+      expect(JSON.stringify(fromFile)).not.toContain(document.trim());
       expect(await saved()).toEqual(before);
       expect(await saved(other)).toEqual(otherBefore);
     } finally {

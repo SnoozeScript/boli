@@ -359,3 +359,43 @@
   margin: 0;
   accent-color: var(--green);
 }
+.sa-source {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
+  color: var(--green);
+}
+.sa-document {
+  margin-top: auto;
+  display: grid;
+  gap: 9px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.sa-document summary {
+  color: var(--green);
+  font-weight: 550;
+  cursor: pointer;
+}
+.sa-document details p {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  padding: 9px 11px;
+  max-height: min(30dvh, 240px);
+  overflow: auto;
+  white-space: pre-wrap;
+  border-radius: 6px;
+  scrollbar-width: thin;
+}
+.sa-document small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sa-document .plain {
+  justify-self: start;
+  color: var(--green);
+  background: var(--tint);
+  white-space: normal;
+  height: auto;
+  min-height: 30px;
+}

@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { blank, type Field, type Form } from "../src/builder";
+import { languages } from "../src/shared";
 import { Agent, type Rehearsal, Transcript, VoiceMark } from "../src/web/builder/Agent";
-import { type Exchange, interpret, progress } from "../src/web/builder/conversation";
+import { agentPrompt, type Exchange, interpret, progress } from "../src/web/builder/conversation";
 import { speechBoundary } from "../src/web/builder/voice";
 
 const permission: Field = {
@@ -18,6 +19,60 @@ const hours: Field = {
   requiredIf: { match: "all", rules: [{ source: "water", op: "equals", value: "Yes" }] },
 };
 const form: Form = { language: "English", title: "Water", fields: [permission, hours] };
+
+test("valid answers and skips advance without speaking the caller's words back", () => {
+  const question = {
+    ...permission,
+    text: "Did you take a bus last week?",
+    required: false,
+    routes: [],
+  };
+  const followup = blank("How do you usually travel?", "travel");
+  const survey = { ...form, fields: [question, followup] };
+  const text = "I did not take a bus last week.";
+  const accepted = interpret(survey, question, new Map(), text, {
+    action: "answer",
+    answer: "No",
+    reply: text,
+  });
+  expect(accepted).toMatchObject({ answer: "No", reply: "" });
+  expect(agentPrompt(survey.language, followup, accepted)).toBe(followup.text);
+  const html = renderToStaticMarkup(
+    <Transcript form={survey} history={[accepted]} current={followup} />,
+  );
+  expect(html.split(text)).toHaveLength(2);
+  expect(html).toContain(followup.text);
+  const skip = interpret(survey, question, new Map(), "Pass", {
+    action: "skip",
+    answer: null,
+    reply: "I prefer to skip.",
+  });
+  expect(skip).toMatchObject({ answer: "", reply: "" });
+  expect(agentPrompt(survey.language, followup, skip)).toBe(followup.text);
+});
+
+test("completion uses the survey language even on an early exit or a different detected language", () => {
+  const survey: Form = { ...form, language: "Hindi" };
+  const answer = interpret(
+    survey,
+    permission,
+    new Map(),
+    "No.",
+    {
+      action: "answer",
+      answer: "No",
+      reply: "No, I did not.",
+    },
+    "English",
+  );
+  const { current } = progress(survey.fields, [answer]);
+  expect(current).toBeUndefined();
+  expect(agentPrompt(survey.language, current, answer)).toBe("धन्यवाद।");
+  const html = renderToStaticMarkup(<Transcript form={survey} history={[answer]} />);
+  expect(html).toContain("धन्यवाद।");
+  expect(html).not.toContain("No, I did not.");
+  for (const language of languages) expect(agentPrompt(language, undefined, answer)).toBeTruthy();
+});
 
 test("a correction recalculates the branch and clears the prior route's answers", () => {
   const yes = interpret(form, permission, new Map(), "Yes please.");
@@ -40,6 +95,7 @@ test("Sarvam clarifications, invalid replies and required skips leave the same q
     reply: "Approximately how long?",
   });
   expect(unclear.reply).toBe("Approximately how long?");
+  expect(agentPrompt(form.language, hours, unclear)).toBe("Approximately how long?");
   expect(unclear.answer).toBeUndefined();
   expect(
     interpret(form, hours, answers, "all week", { action: "answer", answer: "48", reply: "Thanks" })
@@ -145,7 +201,8 @@ test("the inspector shows the real route, preserves a resumed transcript and off
   expect(html).toContain("End test");
   expect(html).toContain("Previous question");
   expect(html).toContain("Reply to the agent");
-  expect(html).toContain("Thanks.\nHow many hours?");
+  expect(html).toContain("How many hours?");
+  expect(html).not.toContain("Thanks.");
   expect(html).not.toContain("Save test response");
   const complete = {
     ...active,

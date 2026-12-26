@@ -1,8 +1,14 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { generateText, isStepCount, Output } from "ai";
 import { z } from "zod";
-import { fieldInstructions, instructions, type ProposalRequest, parseProposal } from "../assistant";
-import { formSchema } from "../builder";
+import {
+  documentInstructions,
+  fieldInstructions,
+  instructions,
+  type ProposalRequest,
+  parseProposal,
+} from "../assistant";
+import { validatedProposal } from "../assistant-schema";
 import type { AssistantTurn } from "./assistant-actions";
 import { type Send, sarvamModels } from "./sarvam-models";
 
@@ -25,10 +31,14 @@ function chatInstructions(turn?: AssistantTurn) {
   if (!turn) return base;
   return [
     base,
-    "Use tools for facts about this workspace. Do not invent data or display internal IDs. Separate real calls from test runs. If a survey name is ambiguous, ask which one. Explain any sample or page limits. Do not identify respondents.",
-    turn.includeAnswers
-      ? "Individual responses are enabled for this chat."
-      : "Only response summaries and metadata are available. If necessary ask the user to enable Individual answers.",
+    turn.document
+      ? documentInstructions
+      : "Use tools for facts about this workspace. Do not invent data or display internal IDs. Separate real calls from test runs. If a survey name is ambiguous, ask which one. Explain any sample or page limits. Do not identify respondents.",
+    turn.document
+      ? "No workspace lookups are available with a document attached. Use only the user request, current questionnaire and the provided source document."
+      : turn.includeAnswers
+        ? "Individual responses are enabled for this chat."
+        : "Only response summaries and metadata are available. If necessary ask the user to enable Individual answers.",
     turn.readOnly
       ? "Chat is read only. For survey changes, suggest Auto mode."
       : "When the user requests survey creation or edits, use createSurvey or editSurvey to stage a proposal. Do not print JSON. Preserve all other fields and IDs. Ask a clarifying question if needed. If validation fails, correct the proposal. For a new survey use the current language unless the user requests another. Survey format for tool inputs follows.",
@@ -95,7 +105,7 @@ export function compatibleAssistant(connection: Connection, apiKey: string, send
         maxOutputTokens: 4500,
         abortSignal: AbortSignal.any([signal, AbortSignal.timeout(45000)]),
       });
-      const form = formSchema.parse(output);
+      const form = validatedProposal.parse(output);
       if (form.language !== input.current.language) throw new Error("Language changed.");
       return form;
     },

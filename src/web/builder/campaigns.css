@@ -95,6 +95,17 @@
   margin-bottom: 5px;
   color: var(--muted);
 }
+.campaign-responses {
+  color: var(--green);
+  font-weight: 550;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: #14634f50;
+  text-underline-offset: 3px;
+}
+.campaign-responses:hover {
+  text-decoration-color: currentColor;
+}
 @media (max-width: 420px) {
   .campaign-panel .schedule > .row:has(input[type="date"]) {
     display: grid;

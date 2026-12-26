@@ -42,6 +42,39 @@ export function questionText(f: Field, language: Language) {
   return [f.text, f.hint, rows, options.join(", ")].filter(Boolean).join(" · ");
 }
 
+const thanks: Record<Language, string> = {
+  English: "Thank you.",
+  Hindi: "धन्यवाद।",
+  Tamil: "நன்றி.",
+  Telugu: "ధన్యవాదాలు.",
+  Bengali: "ধন্যবাদ।",
+  Marathi: "धन्यवाद.",
+  Gujarati: "આભાર.",
+  Kannada: "ಧನ್ಯವಾದಗಳು.",
+  Malayalam: "നന്ദി.",
+  Punjabi: "ਧੰਨਵਾਦ।",
+  Odia: "ଧନ୍ୟବାଦ।",
+  Assamese: "ধন্যবাদ।",
+  Bodo: "साबायखर।",
+  Dogri: "धन्नवाद।",
+  Konkani: "धन्यवाद।",
+  Kashmiri: "مہربانی۔",
+  Maithili: "धन्यवाद।",
+  Manipuri: "ꯊꯥꯒꯠꯆꯔꯤ꯫",
+  Nepali: "धन्यवाद।",
+  Sanskrit: "धन्यवादाः।",
+  Santali: "ᱥᱟᱹᱨᱦᱟᱣ᱾",
+  Sindhi: "مهرباني۔",
+  Urdu: "شکریہ۔",
+};
+
+// The transcript and playback share the same wording, including when a route ends early.
+export function agentPrompt(language: Language, current?: Field, previous?: Exchange) {
+  if (previous && previous.answer === undefined) return previous.reply;
+  if (current) return questionText(current, language);
+  return previous ? thanks[language] : "";
+}
+
 export function replyHint(f: Field) {
   if (grid(f.kind)) return "Give one answer per row, in order, separated by commas.";
   if (f.kind === "rank") return "List all choices in order of preference, separated by commas.";
@@ -136,5 +169,5 @@ export function interpret(
     return { ...base, reply: "I missed that. Could you say it again?" };
   const error = answerError(question, result, answers, form.fields);
   if (error) return { ...base, reply: error };
-  return { ...base, answer: result, reply: turn?.reply ?? "" };
+  return { ...base, answer: result, reply: "" };
 }

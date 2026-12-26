@@ -11,6 +11,7 @@ import type { Form } from "../builder";
 import { Account, authClient, Login } from "./auth";
 import { ModelsPage } from "./Models";
 import { Footer, Header, Home } from "./pages";
+import { responseRoute } from "./ResponsesPage";
 import { Sidebar } from "./Sidebar";
 import { WorkspacePage } from "./Workspace";
 
@@ -27,8 +28,7 @@ function App() {
     page !== "#dashboard" &&
     page !== "#surveys" &&
     page !== "#calls" &&
-    page !== "#responses" &&
-    page !== "#responses/tests" &&
+    !responseRoute(page) &&
     page !== "#account" &&
     page !== "#models" &&
     page !== "#studio" &&

@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { discussion, proposalRequest } from "../src/assistant";
 import { blank, type Form } from "../src/builder";
-import { Assist, ReviewDraft, readBrief, withBrief } from "../src/web/builder/Assist";
+import { Assist, attachmentPrompt, ReviewDraft, readBrief } from "../src/web/builder/Assist";
 
 const first = { ...blank("Did you get water today?"), kind: "yesno" as const };
 const survey: Form = {
@@ -93,14 +94,15 @@ test("response detail sharing is off by default and a full-screen panel cannot e
 test("briefs accept text in the survey language, reject binary or oversized input and preserve the request", async () => {
   const file = new File(["पानी की उपलब्धता"], "brief.md");
   const brief = await readBrief(file);
-  expect(withBrief("Make three questions", brief)).toBe(
-    "Make three questions\n\nSurvey brief\nपानी की उपलब्धता",
-  );
+  expect(brief.text).toBe("पानी की उपलब्धता");
+  expect(attachmentPrompt("auto")).toContain("skip logic");
+  expect(attachmentPrompt("chat")).toContain("Summarize");
+  expect((await readBrief(new File(["a".repeat(24000)], "notes.csv"))).text.length).toBe(24000);
   expect((await readBrief(new File(["Water"], "request.TXT"))).text).toBe("Water");
   for (const invalid of [
     new File(["body"], "doc.pdf"),
     new File(["\0"], "broken.txt"),
-    new File(["x".repeat(1601)], "large.md"),
+    new File(["x".repeat(24001)], "large.md"),
   ]) {
     await expect(readBrief(invalid)).rejects.toThrow();
   }
@@ -156,4 +158,19 @@ test("suggestions respect the assistant mode and the open questionnaire", () => 
   });
   expect(fresh).toContain("Untitled survey");
   expect(fresh).toContain("Ask about access to drinking water");
+});
+
+test("documents are separate from the prompt with a hard limit in both assistant modes", () => {
+  const document = "sample text ".repeat(1900);
+  const input = {
+    document,
+    current: survey,
+    prompt: "Build a survey",
+    messages: [{ role: "user", content: "Review this document" }],
+  };
+  for (const schema of [proposalRequest, discussion]) {
+    expect(schema.safeParse(input).success).toBe(true);
+    expect(schema.safeParse({ ...input, document: "x".repeat(24001) }).success).toBe(false);
+  }
+  expect(render({ remote: "Custom" })).toContain('accept=".pdf,.docx,.txt,.md,.csv"');
 });

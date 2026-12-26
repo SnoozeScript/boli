@@ -58,3 +58,68 @@ test("reject ambiguous or incomplete proposals and require valid links after reo
     expect(result.draft).toBeUndefined();
   }
 });
+
+test("wording patches preserve conditions, options, required flags and optional settings", () => {
+  const form = formSchema.parse({
+    ...source,
+    fields: [
+      { ...source.fields[0], spokenOptions: ["Yes, I did", "No, I did not"] },
+      {
+        ...source.fields[1],
+        kind: "single",
+        max: undefined,
+        min: undefined,
+        required: true,
+        options: ["Now", "Later"],
+        match: "any",
+        hint: "Read both options",
+        section: "Timing",
+        guidance: "Pause",
+        requiredMessage: "Please answer",
+        invalidMessage: "Choose a time",
+        routes: [
+          { to: "@end", match: "all", rules: [{ source: "delay", op: "equals", value: "Later" }] },
+        ],
+      },
+      source.fields[2],
+    ],
+  });
+  const result = editDraft(form, { surveyId: "current", fields: [{ id: "delay", text: "When?" }] });
+  const original = form.fields[1];
+  if (!original) throw new Error("Missing choice question");
+  expect(result.draft?.fields[1]).toEqual({ ...original, text: "When?" });
+  expect(result.draft?.fields[0]).toEqual(form.fields[0]);
+  expect(form.fields[1]?.text).toBe("How long did it take?");
+});
+
+test("malformed nested rules never become unconditional skip routes", () => {
+  const rule = { source: "supply", op: "equals", value: "No" };
+  const gate = { rules: [rule], match: "all" };
+  for (const addition of [
+    { routes: [{ to: "@end", match: "all", rules: [], condition: rule }] },
+    { routes: [{ to: "@end", match: "all", rules: [{ ...rule, comparison: "Yes" }] }] },
+    { groups: [{ ...gate, unless: true }] },
+    { requiredIf: { ...gate, when: "No" } },
+    { sectionIf: { ...gate, otherwise: true } },
+    { rules: [{ ...rule, sourceId: "delay" }] },
+    { checks: [{ ...rule, source: "notes", except: true }] },
+    {
+      calculation: { fn: "count", sources: ["supply"], formula: "undocumented" },
+      kind: "calculate",
+    },
+  ]) {
+    const result = editDraft(source, {
+      surveyId: "current",
+      fields: [{ id: "notes", ...addition }],
+    });
+    expect(result.draft).toBeUndefined();
+    expect(result.error).toContain("Unrecognized key");
+  }
+});
+
+test("refuse to drop unrecognized saved metadata while staging a different edit", () => {
+  const existing = { ...source, fields: source.fields.map((f) => ({ ...f, futureOption: true })) };
+  const result = editDraft(existing, { surveyId: "current", title: "New title" });
+  expect(result.error).toContain("futureOption");
+  expect(result.draft).toBeUndefined();
+});

@@ -788,6 +788,35 @@ body:has(.drawer[open]) {
   color: inherit;
   text-overflow: ellipsis;
 }
+.clear-campaign {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  color: var(--green);
+  font-weight: 550;
+  font-size: 13px;
+}
+.response-campaign {
+  margin-bottom: 16px;
+}
+.response-campaign small {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.response-campaign,
+.responses .first-survey,
+.response-row {
+  overflow-wrap: anywhere;
+}
+.responses [role="status"] {
+  margin: 0;
+  padding: 14px 0;
+  background: transparent;
+  color: var(--muted);
+}
 .response-list {
   border: 1px solid var(--line);
   border-radius: 9px;
@@ -861,6 +890,20 @@ body:has(.drawer[open]) {
   margin: 0;
   font-weight: 510;
   white-space: pre-wrap;
+}
+.response-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 15px;
+}
+.response-actions .view-all {
+  margin: 0;
+}
+.clear-campaign:hover,
+.response-actions .view-all:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .response-pages {
   justify-content: end;

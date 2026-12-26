@@ -3,7 +3,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { Workspace } from "../src/shared";
 import { Dashboard } from "../src/web/Dashboard";
 import { example } from "../src/web/example";
-import { ResponseRow } from "../src/web/ResponsesPage";
+import {
+  EmptyResponses,
+  ResponseRow,
+  ResponsesPage,
+  responseRoute,
+} from "../src/web/ResponsesPage";
 
 function render(workspace: Workspace, page = "#dashboard") {
   return renderToStaticMarkup(
@@ -71,6 +76,7 @@ test("responses show the original questions, blank slots and the source of the a
         id: "response",
         surveyId: "survey",
         mode: "practice",
+        campaignName: null,
         answers: ["Pump", null, "Service"],
         createdAt: new Date().toISOString(),
         finishedAt: null,
@@ -83,4 +89,49 @@ test("responses show the original questions, blank slots and the source of the a
   expect(html).toContain("Pump");
   expect(html).toContain("Service");
   expect(html).toContain("Q3");
+  expect(html).not.toContain("#responses/campaign/");
+});
+
+test("a campaign response links to matching results and offers a way out of the filter", () => {
+  const survey = { ...example("English"), id: "survey" };
+  const campaignId = crypto.randomUUID();
+  const hash = `#responses/campaign/${campaignId}`;
+  const item = {
+    id: "response",
+    surveyId: survey.id,
+    mode: "phone" as const,
+    campaignId,
+    campaignName: "North district",
+    answers: ["Pump", null, null],
+    createdAt: new Date().toISOString(),
+    finishedAt: null,
+  };
+  const row = renderToStaticMarkup(<ResponseRow survey={survey} item={item} />);
+  expect(row).toContain("Campaign · North district");
+  expect(row).toContain(`href="${hash}"`);
+  expect(renderToStaticMarkup(<ResponseRow survey={survey} item={item} filtered />)).not.toContain(
+    hash,
+  );
+  const route = responseRoute(hash);
+  expect(route).toEqual({ tests: false, campaignId });
+  if (!route) throw new Error("Missing campaign route");
+  const page = renderToStaticMarkup(
+    <ResponsesPage
+      {...route}
+      surveys={[survey]}
+      request={async () => {
+        throw new Error("Unexpected request");
+      }}
+    />,
+  );
+  expect(page).toContain('href="#responses/tests"');
+  expect(page).toContain("Clear campaign filter");
+  expect(page).not.toContain("Filter by survey");
+  expect(responseRoute("#responses")).toEqual({ tests: false });
+  expect(responseRoute("#responses/tests")).toEqual({ tests: true });
+  expect(responseRoute(`#studio/${survey.id}`)).toBeUndefined();
+  const empty = renderToStaticMarkup(<EmptyResponses tests={false} campaign survey={survey} />);
+  expect(empty).toContain("No campaign responses yet");
+  expect(empty).toContain(survey.title);
+  expect(empty).toContain('href="#studio/survey"');
 });

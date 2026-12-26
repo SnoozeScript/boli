@@ -6,6 +6,7 @@ import { phoneCompatible } from "../builder";
 import { attemptsPerSecond, callingWindow, recipientLimit, windowError } from "../campaign-plan";
 import { hasCalling, type Survey } from "../shared";
 import type { Database } from "./db";
+import { hasResponse } from "./responses";
 import { agentQuestions, collectAnswers, phone, settings } from "./sarvam";
 import type { Send } from "./sarvam-models";
 import { calls, surveysTable, campaigns as table } from "./schema";
@@ -197,10 +198,21 @@ export function campaignRoutes(
           sql<number>`count(${calls.id}) filter (where ${calls.status} = 'connected')::int`.as(
             "connected",
           ),
+        responses: sql<number>`count(${calls.id}) filter (where ${hasResponse})::int`.as(
+          "responses",
+        ),
       })
       .from(table)
-      .leftJoin(calls, and(eq(calls.campaignId, table.id), eq(calls.surveyId, table.surveyId)))
-      .where(eq(table.surveyId, c.get("survey").id))
+      .innerJoin(surveysTable, eq(table.surveyId, surveysTable.id))
+      .leftJoin(
+        calls,
+        and(
+          eq(calls.campaignId, table.id),
+          eq(calls.surveyId, table.surveyId),
+          eq(calls.mode, "phone"),
+        ),
+      )
+      .where(and(eq(table.surveyId, c.get("survey").id), eq(surveysTable.ownerId, c.get("userId"))))
       .groupBy(table.id)
       .orderBy(desc(table.createdAt));
     if (c.req.query("details") === "true") return c.json({ agent: client?.agent, campaigns: list });

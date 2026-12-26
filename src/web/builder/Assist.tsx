@@ -22,6 +22,7 @@ import type {
 import { pages } from "../../assistant-pages";
 import { comparisons, type Form, fieldNames, type Rule } from "../../builder";
 import { speechLocales } from "../../shared";
+import { extractDocument } from "./document";
 
 type Dictation = {
   lang: string;
@@ -134,19 +135,23 @@ function Activity({ steps }: { steps?: string[] }) {
   );
 }
 
-export function withBrief(input: string, brief?: Brief) {
-  return [input.trim(), brief && `Survey brief\n${brief.text}`].filter(Boolean).join("\n\n");
-}
+export const attachmentPrompt = (mode: Mode) =>
+  mode === "chat"
+    ? "Summarize this document and suggest topics for a phone survey."
+    : "Create a phone survey from this document. Preserve relevant questions, choices and skip logic.";
+
 export async function readBrief(file: File): Promise<Brief> {
-  if (!/\.(txt|md)$/i.test(file.name)) throw new Error("Choose a .txt or .md survey brief.");
-  if (file.size > limit * 4) throw new Error("Choose a shorter brief, up to 1,600 characters.");
+  if (/\.(pdf|docx)$/i.test(file.name))
+    return { name: file.name, text: await extractDocument(file) };
+  if (!/\.(txt|md|csv)$/i.test(file.name))
+    throw new Error("Choose a PDF, DOCX, TXT, Markdown or CSV file.");
+  if (file.size > 24_000 * 4)
+    throw new Error("Choose a shorter document, up to 24,000 characters.");
   const text = (await file.text()).trim();
   if (!text || text.includes("\0") || text.includes("\uFFFD"))
     throw new Error("Choose a nonempty UTF-8 text file.");
-  const brief = { name: file.name, text };
-  if (withBrief("", brief).length > limit)
-    throw new Error("Shorten your brief to 1,587 characters.");
-  return brief;
+  if (text.length > 24_000) throw new Error("Shorten the document to 24,000 characters.");
+  return { name: file.name, text };
 }
 
 export function ReviewDraft({
@@ -307,6 +312,7 @@ export function Assist({
   const [mode, setMode] = useState<Mode>(initialMode ?? "auto");
   const [prompt, setPrompt] = useState("");
   const [brief, setBrief] = useState<Brief>();
+  const [historyStart, setHistoryStart] = useState(0);
   const [messages, setMessages] = useState<Discussion["messages"]>([]);
   const [proposal, setProposal] = useState<
     AssistantProposal & { request: string; basis: string; activity?: string[] }
@@ -320,7 +326,7 @@ export function Assist({
   const transcript = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const outgoing = withBrief(prompt, brief);
+  const outgoing = prompt.trim() || (brief ? attachmentPrompt(mode) : "");
   const over = outgoing.length > limit;
   const ready = !!remote;
   const activeMode = mode === "draft" ? "draft" : "chat";
@@ -364,6 +370,7 @@ export function Assist({
     recorder.current = null;
     setListening(false);
     setMessages([]);
+    setHistoryStart(0);
     setActivity({});
     setIncludeAnswers(false);
     setProposal(undefined);
@@ -393,10 +400,10 @@ export function Assist({
   }, [open, initialMode]);
   useEffect(() => {
     const area = transcript.current;
-    if (!area || (!messages.length && !proposal && !pending)) return;
+    if (!area || (!messages.length && !proposal && !pending && !brief)) return;
     const latest = area.lastElementChild;
     if (latest) area.scrollTop = Math.min(area.scrollHeight, (latest as HTMLElement).offsetTop);
-  }, [messages, proposal, pending]);
+  }, [messages, proposal, pending, brief]);
   useEffect(() => {
     const area = text.current;
     if (!area) return;
@@ -408,17 +415,28 @@ export function Assist({
     if (job.current) return;
     const controller = new AbortController();
     job.current = controller;
+    setBrief(undefined);
     setBusy("reading");
     setError("");
     try {
       const next = await readBrief(file);
-      if (!controller.signal.aborted) setBrief(next);
+      if (!controller.signal.aborted) {
+        setBrief(next);
+        setIncludeAnswers(false);
+        setHistoryStart(messages.length);
+        text.current?.focus();
+      }
     } catch (e) {
       if (!controller.signal.aborted)
         setError(e instanceof Error ? e.message : "Could not read the brief.");
     } finally {
       if (!controller.signal.aborted) cancel();
     }
+  }
+  function removeBrief() {
+    setBrief(undefined);
+    setHistoryStart(messages.length);
+    setError("");
   }
   function dictate() {
     if (!Recognizer) return;
@@ -462,7 +480,7 @@ export function Assist({
     setError("");
     try {
       if (mode === "draft") {
-        const draft = await generate({ current, prompt: outgoing }, signal);
+        const draft = await generate({ current, prompt: outgoing, document: brief?.text }, signal);
         if (!signal.aborted)
           setProposal({
             draft,
@@ -473,7 +491,13 @@ export function Assist({
       } else {
         const next: Discussion["messages"] = [...messages, { role: "user", content: outgoing }];
         const reply = await chat(
-          { current, messages: next.slice(-7), mode, includeAnswers },
+          {
+            current,
+            messages: next.slice(historyStart).slice(-7),
+            mode,
+            includeAnswers,
+            document: brief?.text,
+          },
           signal,
         );
         if (signal.aborted) return;
@@ -491,7 +515,6 @@ export function Assist({
         }
       }
       if (!signal.aborted) {
-        setBrief(undefined);
         setPrompt("");
       }
     } catch (e) {
@@ -508,11 +531,15 @@ export function Assist({
   }
   const placeholder = listening
     ? "Listening…"
-    : mode === "draft"
-      ? "Describe your survey…"
-      : pageLabel
-        ? "Ask about this page…"
-        : "Ask about this survey…";
+    : brief
+      ? mode === "chat"
+        ? "Ask about this document…"
+        : "Describe your survey or send to draft…"
+      : mode === "draft"
+        ? "Describe your survey…"
+        : pageLabel
+          ? "Ask about this page…"
+          : "Ask about this survey…";
   return (
     <section className="survey-assistant" aria-label="Assistant">
       <div className="sa-header">
@@ -587,7 +614,7 @@ export function Assist({
       ) : (
         <>
           <div className="sa-scroll" ref={transcript} role="log">
-            {!messages.length && !proposal && !pending && (
+            {!messages.length && !proposal && !pending && !brief && (
               <div className="sa-empty">
                 <h3>{greeting.title}</h3>
                 <p>{greeting.detail}</p>
@@ -622,7 +649,6 @@ export function Assist({
                         return setError("Copy a shorter excerpt to use as draft instructions.");
                       setPrompt(last);
                       setMode("draft");
-                      setBrief(undefined);
                       setError("");
                       text.current?.focus();
                     }}
@@ -634,7 +660,10 @@ export function Assist({
             ))}
             {proposal && (
               <>
-                <div className="sa-user">{proposal.request}</div>
+                <div className="sa-user">
+                  {brief && <small className="sa-source">{brief.name}</small>}
+                  {proposal.request}
+                </div>
                 <Activity steps={proposal.activity} />
                 <ReviewDraft
                   source={proposal.source}
@@ -649,6 +678,34 @@ export function Assist({
                 />
               </>
             )}
+            {brief && !proposal && !pending && (
+              <div className="sa-document">
+                <details open={!messages.length}>
+                  <summary>
+                    Extracted text · {brief.text.length.toLocaleString()} characters
+                  </summary>
+                  <p dir="auto">{brief.text}</p>
+                </details>
+                <small>
+                  Only the text goes to the model with each message. Remove the file to resume
+                  workspace lookups.
+                </small>
+                {!prompt.trim() && (
+                  <button
+                    className="plain"
+                    type="button"
+                    onClick={() => {
+                      setPrompt(attachmentPrompt(mode));
+                      text.current?.focus();
+                    }}
+                  >
+                    {mode === "chat"
+                      ? "Summarize this document"
+                      : "Draft a survey from this document"}
+                  </button>
+                )}
+              </div>
+            )}
             {pending && (
               <div className="sa-pending">
                 <div className="sa-user">{outgoing}</div>
@@ -658,6 +715,18 @@ export function Assist({
           </div>
           <form
             className="sa-form"
+            onDragOver={(e) => {
+              if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+            }}
+            onDrop={(e) => {
+              if (!e.dataTransfer.types.includes("Files")) return;
+              e.preventDefault();
+              if (busy || proposal || listening) return;
+              const file = e.dataTransfer.files[0];
+              if (!file || e.dataTransfer.files.length !== 1)
+                return setError("Attach one document at a time.");
+              void attach(file);
+            }}
             onSubmit={(e) => {
               e.preventDefault();
               void send();
@@ -665,9 +734,7 @@ export function Assist({
           >
             {(error || over) && (
               <p role="alert">
-                {over
-                  ? `Shorten your message and brief by ${outgoing.length - limit} characters.`
-                  : error}
+                {over ? `Shorten your message by ${outgoing.length - limit} characters.` : error}
               </p>
             )}
             {!proposal && (
@@ -676,7 +743,7 @@ export function Assist({
                   ref={picker}
                   type="file"
                   hidden
-                  accept=".txt,.md"
+                  accept=".pdf,.docx,.txt,.md,.csv"
                   aria-label="Survey brief"
                   onChange={(e) => {
                     const file = e.target.files?.[0];
@@ -684,16 +751,17 @@ export function Assist({
                     if (file) void attach(file);
                   }}
                 />
+                {busy === "reading" && <small role="status">Reading document…</small>}
                 {brief && (
                   <div className="sa-brief">
                     <FileText />
-                    <span>{brief.name}</span>
+                    <span title={brief.name}>{brief.name}</span>
                     <button
                       className="icon"
                       type="button"
                       disabled={!!busy}
-                      aria-label="Remove brief"
-                      onClick={() => setBrief(undefined)}
+                      aria-label="Remove document"
+                      onClick={removeBrief}
                     >
                       <X />
                     </button>
@@ -723,7 +791,7 @@ export function Assist({
                     type="button"
                     className="icon"
                     aria-label="Attach survey brief"
-                    title="Attach .txt or .md"
+                    title="Attach PDF, Word (.docx), TXT, Markdown or CSV"
                     disabled={!!busy || listening}
                     onClick={() => picker.current?.click()}
                   >
@@ -796,13 +864,16 @@ export function Assist({
                 </div>
               </div>
             )}
-            {!proposal && mode !== "draft" && (
+            {!proposal && mode !== "draft" && !brief && (
               <label className="sa-permission">
                 <input
                   type="checkbox"
                   checked={includeAnswers}
                   disabled={!!busy}
-                  onChange={(e) => setIncludeAnswers(e.target.checked)}
+                  onChange={(e) => {
+                    if (!e.target.checked) setHistoryStart(messages.length);
+                    setIncludeAnswers(e.target.checked);
+                  }}
                 />
                 Share individual answers with this model
               </label>
@@ -811,8 +882,12 @@ export function Assist({
               <span
                 title={`Messages, briefs and requested workspace data go to ${remote}. Leave out personal information.`}
               >
-                {mode === "draft" ? "Survey and messages" : "Messages and workspace data"} go to{" "}
-                {remote}
+                {brief
+                  ? "Messages and document text"
+                  : mode === "draft"
+                    ? "Survey and messages"
+                    : "Messages and workspace data"}{" "}
+                go to {remote}
               </span>
               {modelsLink("AI models")}
             </div>

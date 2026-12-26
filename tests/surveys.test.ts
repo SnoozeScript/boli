@@ -197,11 +197,11 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       expect((await post(saveRun, sample)).status).toBe(200);
       expect(await read(runs)).toMatchObject({
         total: 1,
-        items: [{ answers: ["No", null], mode: "practice" }],
+        items: [{ answers: ["No", null], mode: "practice", campaignId: null, campaignName: null }],
       });
       expect(await read(responses)).toMatchObject({
         total: 1,
-        items: [{ answers: ["नहीं"], mode: "phone" }],
+        items: [{ answers: ["नहीं"], mode: "phone", campaignId: null, campaignName: null }],
       });
       expect(await read(`${responses}?survey=${paired.id}`)).toMatchObject({ total: 0, items: [] });
       expect(await read(runs, other.headers)).toMatchObject({ total: 0, items: [] });
@@ -255,7 +255,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         date: new Date(Date.now() + 172800000).toISOString().slice(0, 10),
         from: "10:00",
         to: "11:00",
-        phones: [input.phone],
+        phones: [input.phone, "+12025550102", "+12025550103"],
         consent: true,
       };
       const deviceSurvey = await post(base, {
@@ -309,8 +309,27 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       const readDetails = async () => (await campaigns.request(details, { headers: auth })).json();
       expect(await readDetails()).toMatchObject({
         agent: { phone: example.SARVAM_AGENT_PHONE, version: 1 },
-        campaigns: [{ id: dataIn.id, attempts: 0, connected: 0 }],
+        campaigns: [{ id: dataIn.id, attempts: 0, connected: 0, responses: 0 }],
       });
+      const filtered = `${responses}?mode=phone&campaign=${dataIn.id}`;
+      const metadata = { id: dataIn.id, surveyId: survey.id, name: dataIn.name };
+      expect(await read(filtered)).toEqual({ campaign: metadata, total: 0, size: 25, items: [] });
+      expect((await api.request(filtered)).status).toBe(401);
+      expect((await api.request(`${runs}&campaign=${dataIn.id}`, { headers: auth })).status).toBe(
+        400,
+      );
+      expect((await api.request(`${responses}?campaign=invalid`, { headers: auth })).status).toBe(
+        400,
+      );
+      for (const [url, headers] of [
+        [filtered, other.headers],
+        [`${filtered}&survey=${paired.id}`, auth],
+        [`${responses}?campaign=${campaignId}`, auth],
+      ] as const) {
+        const missing = await api.request(url, { headers });
+        expect(missing.status).toBe(404);
+        expect(await missing.json()).toEqual({ error: "Campaign not found." });
+      }
       const event = {
         attempt_id: crypto.randomUUID(),
         campaign_id: campaignId,
@@ -326,16 +345,56 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       expect((await receive({ cohort_id: "unrelated" })).status).toBe(403);
       expect((await receive({})).status).toBe(200);
       expect((await receive({})).status).toBe(200);
+      expect(
+        (
+          await receive({
+            attempt_id: crypto.randomUUID(),
+            output_agent_variables: { answer_1: " " },
+          })
+        ).status,
+      ).toBe(200);
+      expect(
+        (
+          await receive({
+            attempt_id: crypto.randomUUID(),
+            connectivity_status: "no_answer",
+          })
+        ).status,
+      ).toBe(200);
       const updated = await readDetails();
       expect(updated).toMatchObject({
-        campaigns: [{ id: dataIn.id, recipients: 1, attempts: 1, connected: 1 }],
+        campaigns: [{ id: dataIn.id, recipients: 3, attempts: 3, connected: 2, responses: 1 }],
       });
+      const onlyCampaign = await read(`${filtered}&survey=${survey.id}`);
+      expect(onlyCampaign).toMatchObject({
+        campaign: metadata,
+        total: 1,
+        items: [
+          {
+            mode: "phone",
+            surveyId: survey.id,
+            campaignId: dataIn.id,
+            campaignName: dataIn.name,
+            answers: ["Campaign response"],
+          },
+        ],
+      });
+      expect(await read(`${responses}?campaign=${dataIn.id}`)).toEqual(onlyCampaign);
+      expect(JSON.stringify(onlyCampaign)).not.toContain(campaignId);
+      expect(JSON.stringify(onlyCampaign)).not.toContain(callbackToken);
+      expect(JSON.stringify(onlyCampaign)).not.toContain(input.phone);
       expect(JSON.stringify(updated)).not.toContain(callbackToken);
       expect(JSON.stringify(updated)).not.toContain(input.phone);
       const history = await (await campaigns.request("/workspace/data", { headers: auth })).text();
       expect(history.match(/Campaign response/g)).toHaveLength(1);
       expect(history).not.toContain("private");
-      expect(await read(responses)).toMatchObject({ total: 2 });
+      expect(await read(responses)).toMatchObject({
+        total: 2,
+        items: [
+          { campaignName: dataIn.name, campaignId: dataIn.id },
+          { campaignName: null, campaignId: null },
+        ],
+      });
       expect(JSON.stringify(await read(responses))).toContain("Campaign response");
       expect(JSON.stringify(await read(responses))).not.toContain(callbackToken);
       const timeout = surveys(

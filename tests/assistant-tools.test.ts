@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { inArray } from "drizzle-orm";
 import { blank, type Field } from "../src/builder";
-import { workspaceTools } from "../src/server/assistant-tools";
+import { surveyContext, workspaceTools } from "../src/server/assistant-tools";
 import { type Database, database, migrate } from "../src/server/db";
 import {
   calls,
@@ -193,7 +193,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         ]),
       });
       (await inspect(tools.listCampaigns.execute({}, context))).toMatchObject({
-        items: [{ recipients: 3, status: "pending" }],
+        items: [{ recipients: 3, status: "pending", attempts: 1, responses: 1 }],
       });
       (await inspect(tools.listResponses.execute({}, context))).toMatchObject({
         includeAnswers: false,
@@ -271,3 +271,20 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
     }
   },
 );
+
+test("the current survey shares question structure without hidden values or contact details", () => {
+  const fields: Field[] = [
+    { ...blank("Tracking", "tracking"), kind: "hidden", defaultValue: "internal constant" },
+    { ...blank("Your email", "email"), kind: "email", defaultValue: "test@example.org" },
+    {
+      ...blank("How can we help?", "notes"),
+      rules: [{ source: "tracking", op: "equals", value: "internal constant" }],
+    },
+  ];
+  const context = JSON.stringify(surveyContext({ title: "Test", language: "English", fields }));
+  expect(context).toContain("How can we help?");
+  expect(context).toContain('"source":"tracking"');
+  expect(context).not.toContain("internal constant");
+  expect(context).not.toContain("test@example.org");
+  expect(fields[0]?.defaultValue).toBe("internal constant");
+});

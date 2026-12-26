@@ -43,13 +43,13 @@ The picker omits GPS and bearing capture, scans, photos, recordings, videos, att
 
 ### Responses
 
-**Responses** shows saved answers grouped by call. Filter by survey, then expand a row to review the questions and answers. **Calls** includes connected direct calls and campaigns with at least one respondent answer. The list is paginated independently of the latest 100 attempts in **Call history**. A blank slot may reflect skip logic, an omitted answer or a failed answer check.
+**Responses** shows saved answers grouped by call. Open **View campaign responses** on a campaign answer or follow its response count from **Call campaigns → History** to see just that campaign. The response count excludes connected calls with no respondent answers. **Clear campaign filter** returns to all calls. Filter by survey, then expand a row to review the questions and answers. **Calls** includes connected direct calls and campaigns with at least one respondent answer. The list is paginated independently of the latest 100 attempts in **Call history**. A blank slot may reflect skip logic, an omitted answer or a failed answer check.
 
 To keep a rehearsal, save the survey first. Run the agent demo to completion, choose **Save test response**, then open **Responses → Test runs**. These samples stay separate from real calls and their insights. Use synthetic answers. Only the survey owner can access its results.
 
 ### AI drafting
 
-Open **Assistant** in the toolbar. Connect a model in **AI models** or use a server default enabled for your account. You can type a question, attach a short text or Markdown brief, or dictate in a supported browser. The panel opens beside your work on desktop. Closing it keeps the chat in memory on that page. **New chat** clears the conversation and attachments.
+Open **Assistant** in the toolbar. Connect a model in **AI models** or use a server default enabled for your account. You can type a question, attach a document, or dictate in a supported browser. The panel opens beside your work on desktop. Closing it keeps the chat in memory on that page. **New chat** clears the conversation and attachments.
 
 - **Auto** can look up workspace data and propose a new survey or changes to an existing one. Try “Find my water access survey and add a follow-up when collecting water takes over 30 minutes.”
 - **Chat** can look up the same data and answer questions. Survey editing tools are disabled in this mode.
@@ -62,6 +62,14 @@ The selected provider receives your message, attached brief, recent conversation
 Individual answers are off by default. **Share individual answers with this model** lets the model request excerpts for this chat. The lookup tools omit contact lists, keys and answers to phone, email and hidden fields. Free text can still contain personal details. Use only providers you trust and keep sensitive content out of messages and survey drafts. Starting a new chat or switching models resets answer sharing.
 
 Manual editing and typed demos work without a key. Use sample data because [browser speech recognition can send audio to a service](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition).
+
+### Create a survey from a document
+
+Use the paperclip in **Assistant**, or drop one file onto the message box. Choose a text-based PDF, a Word document (.docx), a UTF-8 text or Markdown file, or a CSV questionnaire. Boli reads up to 24,000 characters. PDF and Word files must be no larger than 10 MiB. PDFs are limited to 100 pages. Scanned pages need OCR first. Word imports use the main document body, including table text. Check the extracted text for missing diagrams, columns or checkboxes before sending.
+
+Use **Auto** or **Draft** to create the survey. Send the suggested request or add instructions such as “Ask about bus use and only ask riders how long they waited.” **Chat** can summarize the document. Check the proposed wording, conditions and omissions before saving. A single survey supports ten fields.
+
+The browser extracts text locally. Only the extracted text accompanies your message to the provider while the document is attached. The original file stays on your device. Remove personal data first. Workspace lookup tools are disabled during document messages. Remove the document to resume lookups. Start a new chat to clear the transcript and attachment.
 
 ### Personal models
 
@@ -221,7 +229,7 @@ The same operator and Voice Agents settings enable [campaign scheduling](https:/
 1. Save and review a separate survey for each calling language. Open **Tools → Call campaigns** on the matching saved copy as the operator. Choose IST or UTC. Start at least two minutes ahead and allow more time for larger imports. The single-day window must last at least two minutes and accommodate one dial per second. The window controls when Sarvam may start calls. Different recipients can be dialed at different times within it.
 2. Paste numbers or import a CSV of up to 256 KB. For multiple columns, use a single phone column headed `phone`, `mobile`, `phone_number` or `user_phone_number`. Boli accepts 1 to 1,000 unique international numbers, adds +91 to ten-digit Indian mobiles, removes duplicates and reports invalid rows. Use **Review calls** to check the normalized list, language, agent version, sender and time window. Confirm consent for everyone listed. **Schedule paid calls** creates the campaign and [uploads the recipients](https://docs.sarvam.ai/api-reference/campaigns/cohorts/stream). The rate is one attempt per second with zero retries. Allow time for import and calling.
 3. Stay on **History** while the import is processing. Boli checks every five seconds. Sarvam can dial accepted recipients even when other rows fail. Use **Check status** to refresh the campaign and [cohort import status](https://docs.sarvam.ai/api-reference/campaigns/cohorts/get). Check failures, rejected records or uncertain submissions directly in Sarvam before scheduling again. Manage pauses and cancellations in Sarvam.
-4. Refresh **Call history** to see outcomes. The [campaign webhook](https://docs.sarvam.ai/api-reference/campaigns/webhook-payload) posts to `/api/sarvam/campaign` with its own metadata token. Boli verifies the token against the stored hash and associates the campaign and cohort with the survey. Duplicate attempt IDs are ignored.
+4. In **History**, open the campaign response count to see the answers received so far. Refresh **Call history** to see all outcomes. The [campaign webhook](https://docs.sarvam.ai/api-reference/campaigns/webhook-payload) posts to `/api/sarvam/campaign` with its own metadata token. Boli verifies the token against the stored hash and associates the campaign and cohort with the survey. Duplicate attempt IDs are ignored.
 
 Boli keeps scheduling metadata, recipient counts, provider identifiers and call results. Recipient lists go to Sarvam and are excluded from the campaigns table. Keep personal details out of campaign names. Local and Docker integration tests simulate the provider without placing calls.
 

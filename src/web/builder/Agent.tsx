@@ -27,7 +27,7 @@ import {
 } from "../../builder";
 import { hasVoice, speechLocales } from "../../shared";
 import { type TurnResult, turnOutput } from "../../voice-survey";
-import { type Exchange, interpret, progress, questionText, replyHint } from "./conversation";
+import { agentPrompt, type Exchange, interpret, progress, replyHint } from "./conversation";
 import { Insights } from "./SurveyTools";
 import { canListen, demo, useMicrophone, usePlayback } from "./voice";
 import "./conversation.css";
@@ -155,12 +155,10 @@ export function Transcript({
   for (const [i, item] of history.entries()) {
     const f = fields.get(item.id);
     if (!f) continue;
-    if (history[i - 1]?.id !== item.id) line(f.id, questionText(f, form.language));
+    line(`prompt-${item.key ?? i}`, agentPrompt(form.language, f, history[i - 1]));
     line(`you-${item.key ?? item.id}`, item.text, true, item.detected);
-    line(`reply-${item.key ?? item.id}`, item.reply);
   }
-  if (current && current.id !== history.at(-1)?.id)
-    line(current.id, questionText(current, form.language));
+  line("latest", agentPrompt(form.language, current, history.at(-1)));
   if (pending) line("pending", pending, true);
   return (
     <div
@@ -213,10 +211,7 @@ function Conversation({
   const language = form.language;
   const last = history.at(-1);
   const note = current?.kind === "note";
-  const prompt = current ? questionText(current, language) : "";
-  const announcement = [last?.reply, last?.answer === undefined && last ? "" : prompt]
-    .filter(Boolean)
-    .join(" ");
+  const announcement = agentPrompt(language, current, last);
   function readNote() {
     if (current && note) next({ id: current.id, text: "", answer: "", reply: "" });
   }
@@ -227,17 +222,11 @@ function Conversation({
     canRecord,
     (text, detected) => void send(text, detected),
   );
-  const playback = usePlayback(
-    language,
-    announcement.length <= 2400 ? announcement : prompt,
-    sarvam,
-    voice && !pending,
-    () => {
-      if (!current || document.hidden) return;
-      if (note) readNote();
-      else if (canRecord) void mic.record();
-    },
-  );
+  const playback = usePlayback(language, announcement, sarvam, voice && !pending, () => {
+    if (!current || document.hidden) return;
+    if (note) readNote();
+    else if (canRecord) void mic.record();
+  });
   const resume = useRef(false);
   const resumeMicrophone = useEffectEvent(() => {
     if (canRecord && playback.state === "idle" && !document.hidden) void mic.record();
@@ -292,12 +281,6 @@ function Conversation({
     }
     if (request.signal.aborted) return;
     const exchange = interpret(form, current, answers, transcript, turn, detected);
-    if (
-      language === "English" &&
-      !exchange.reply &&
-      !progress(form.fields, [...history, exchange]).current
-    )
-      exchange.reply = "Thanks, that’s everything.";
     next({ ...exchange, fallback: failed });
   }
 

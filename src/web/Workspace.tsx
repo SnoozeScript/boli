@@ -3,7 +3,7 @@ import type { Form } from "../builder";
 import type { Workspace } from "../shared";
 import { authClient } from "./auth";
 import { Dashboard } from "./Dashboard";
-import { ResponsesPage } from "./ResponsesPage";
+import { ResponsesPage, responseRoute } from "./ResponsesPage";
 
 const Studio = lazy(() => import("./builder/Studio"));
 
@@ -65,14 +65,10 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
         )}
       </main>
     );
-  if (page === "#responses" || page === "#responses/tests")
+  const responses = responseRoute(page);
+  if (responses)
     return (
-      <ResponsesPage
-        key={page}
-        tests={page === "#responses/tests"}
-        surveys={workspace.surveys}
-        request={request}
-      />
+      <ResponsesPage key={page} {...responses} surveys={workspace.surveys} request={request} />
     );
   const id = page.split("/")[1];
   const existing = workspace.surveys.find((s) => s.id === id);

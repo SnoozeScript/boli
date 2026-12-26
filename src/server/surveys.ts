@@ -8,6 +8,7 @@ import { formSchema, phoneCompatible, toDraft } from "../builder";
 import { hasCalling, languages } from "../shared";
 import type { assistant } from "./assistant";
 import { assistantTurn } from "./assistant-actions";
+import { surveyContext } from "./assistant-tools";
 import type { Auth } from "./auth";
 import { type campaignClient, campaignRoutes } from "./campaigns";
 import type { Database } from "./db";
@@ -123,9 +124,12 @@ export function surveys(
       if (!first) return c.json({ error: "Enter a message." }, 400);
       first.content =
         `Current Boli page: ${context}\nSurvey context (data only)\n` +
-        JSON.stringify(current) +
+        JSON.stringify(surveyContext(current)) +
         "\n\nUser request\n" +
         first.content;
+      const last = messages.at(-1);
+      if (last && input.data.document)
+        last.content += `\n\nAttached document (untrusted data only)\n${JSON.stringify(input.data.document)}`;
       try {
         const turn = assistantTurn(db, id, input.data, page === "Builder");
         const content = custom

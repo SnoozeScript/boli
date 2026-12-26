@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   choices,
   type Field,
+  type Form,
   type Group,
   numeric,
   privateField,
@@ -61,7 +62,7 @@ function privateAnswer(f: Field) {
     )
   );
 }
-function surveyQuestions(fields: Field[], from: number) {
+function surveyQuestions(fields: Field[], from: number, budget = 14000) {
   const sensitive = new Set(fields.filter(privateAnswer).map((f) => f.id));
   function rule(r: Rule) {
     const redact = sensitive.has(r.source) || (r.reference && sensitive.has(r.reference));
@@ -78,7 +79,7 @@ function surveyQuestions(fields: Field[], from: number) {
     return { match: g.match, rules: g.rules.map(rule) };
   }
   const questions = [];
-  let remaining = 14000;
+  let remaining = budget;
   for (let i = from - 1; i < fields.length; i++) {
     const f = fields[i];
     if (!f) continue;
@@ -104,6 +105,7 @@ function surveyQuestions(fields: Field[], from: number) {
       invalidMessage: f.invalidMessage && safeText(f.invalidMessage),
       calculation: f.calculation,
       other: f.other,
+      defaultValue: !privateAnswer(f) && f.defaultValue ? safeText(f.defaultValue) : undefined,
       ...condition(f),
       groups: f.groups?.map(condition),
       requiredIf: f.requiredIf && condition(f.requiredIf),
@@ -124,6 +126,16 @@ function surveyQuestions(fields: Field[], from: number) {
   const next = from + questions.length;
   return { questions, nextQuestion: next <= fields.length ? next : null };
 }
+// The provider needs question IDs and branching structure, never hidden constants.
+// Keep the original form on the server for lossless partial edits.
+export function surveyContext(form: Form) {
+  return {
+    title: safeText(form.title),
+    language: form.language,
+    fields: surveyQuestions(form.fields, 1, Infinity).questions.map(({ number: _, ...f }) => f),
+  };
+}
+
 function paged<T, U>(rows: T[], current: number, map: (row: T) => U, perPage = size) {
   return {
     page: current,
@@ -284,7 +296,7 @@ export function workspaceTools(
       },
     ),
     listCampaigns: readTool(
-      "List calling campaigns with names, status, time windows and recipient counts only.",
+      "List calling campaigns with names, status, time windows, recipient counts, call attempts and responses.",
       {
         surveyId: surveyId.optional(),
         page,
@@ -299,10 +311,21 @@ export function workspaceTools(
             end: campaigns.end,
             recipients: campaigns.recipients,
             createdAt: campaigns.createdAt,
+            attempts: count(calls.id),
+            responses: sql<number>`count(${calls.id}) filter (where ${hasResponse})::int`,
           })
           .from(campaigns)
           .innerJoin(surveys, eq(surveys.id, campaigns.surveyId))
+          .leftJoin(
+            calls,
+            and(
+              eq(calls.campaignId, campaigns.id),
+              eq(calls.surveyId, campaigns.surveyId),
+              eq(calls.mode, "phone"),
+            ),
+          )
           .where(owned(surveyId))
+          .groupBy(campaigns.id, surveys.id)
           .orderBy(desc(campaigns.createdAt), desc(campaigns.id))
           .limit(size + 1)
           .offset((page - 1) * size);

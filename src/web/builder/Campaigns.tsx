@@ -10,6 +10,7 @@ import {
   zones,
 } from "../../campaign-plan";
 import type { Language } from "../../shared";
+import { campaignResponsesHref } from "../ResponsesPage";
 import { Dialog } from "./Dialog";
 import "./campaigns.css";
 
@@ -22,6 +23,7 @@ type Campaign = {
   status: string;
   attempts: number;
   connected: number;
+  responses: number;
 };
 type Details = {
   agent: { phone: string; version: number; binding: string };
@@ -38,6 +40,24 @@ function scheduleLabel(start: Date, end: Date, timeZone: Zone) {
     timeZone,
   });
   return `${date.formatRange(start, end)} ${zones[timeZone]}`;
+}
+
+export function CampaignStats({ campaign }: { campaign: Campaign }) {
+  const { id, name, recipients, attempts, connected, responses } = campaign;
+  const count = `${responses} ${responses === 1 ? "response" : "responses"}`;
+  return (
+    <p>
+      {recipients} listed · {attempts} {attempts === 1 ? "call" : "calls"} reported · {connected}{" "}
+      connected ·{" "}
+      <a
+        href={campaignResponsesHref(id)}
+        className="campaign-responses"
+        aria-label={`View ${count} for ${name}`}
+      >
+        {count}
+      </a>
+    </p>
+  );
 }
 
 export function Campaigns({
@@ -212,9 +232,7 @@ export function Campaigns({
                   </button>
                 </div>
                 <p>{scheduleLabel(new Date(c.start), new Date(c.end), fields.timezone)}</p>
-                <p>
-                  {c.recipients} listed · {c.attempts} calls reported · {c.connected} connected
-                </p>
+                <CampaignStats campaign={c} />
                 <strong>{c.status}</strong>
                 {(c.status.includes("rejected") ||
                   c.status.includes("failed") ||
