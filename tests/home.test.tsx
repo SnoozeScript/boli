@@ -23,6 +23,26 @@ test("the hero has multilingual greetings and a single survey action", () => {
   expect(html).not.toMatch(/practice|#demo|#studio|\d+ languages/i);
 });
 
+test("the hero plays one captioned demo in place and waits for the user to start it", () => {
+  const html = renderToStaticMarkup(<Home signedIn={false} />);
+  const hero = html.match(/<section class="hero".*?<\/section>/)?.[0] ?? "";
+  const player = hero.match(/<video.*?<\/video>/)?.[0] ?? "";
+  expect(hero).toContain('aria-controls="boli-film"');
+  expect(hero).toContain('aria-label="Watch demo, 36 seconds"');
+  expect(hero).toContain('aria-label="Close demo"');
+  expect(hero).toContain('class="hero-film" hidden');
+  expect(html.match(/<video /g)).toHaveLength(1);
+  expect(player).toContain('id="boli-film"');
+  expect(player).toContain('src="/demo/boli-demo.mp4"');
+  expect(player).toMatch(/poster="[^"]+\.webp"/);
+  expect(player).toContain('preload="none"');
+  expect(player).toMatch(/playsinline/i);
+  expect(player).toContain("controls");
+  expect(player).not.toMatch(/autoplay/i);
+  expect(player).toContain('kind="captions"');
+  expect(player).toContain('src="/demo/en.vtt"');
+});
+
 test("the sample call opens on the farmer’s digital skills request with an English translation", () => {
   const html = renderToStaticMarkup(<Home signedIn={false} />);
   const hindi = example("Hindi");

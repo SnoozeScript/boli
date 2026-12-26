@@ -1,9 +1,9 @@
-import { FileText, ListChecks, LogOut, PhoneCall, UserRound } from "lucide-react";
+import { ArrowRight, FileText, ListChecks, LogOut, PhoneCall, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { HeroFilm } from "./HeroFilm";
 import mark from "./mark.webp";
 import { SurveyExample } from "./SurveyExample";
-import voices from "./voices.webp";
 
 export function Brand() {
   return (
@@ -120,46 +120,18 @@ export function Footer() {
 function Voices() {
   return (
     <div className="voices" aria-hidden="true">
-      <img src={voices} width="1536" height="1024" fetchPriority="high" alt="" />
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 1536 1024"
-        fill="none"
-        stroke="currentColor"
-        strokeLinecap="round"
-      >
-        <g strokeWidth="4">
-          <path d="M525 410c90 0 52 80 130 80M995 410c-85 0-40 80-114 80" />
-          <path d="M655 536c-66 0-3 120-106 120M881 536c66 0 3 120 106 120" />
-        </g>
-        <path
-          strokeWidth="11"
-          d="M688 506v14m20-27v40m20-59v78m20-101v124m20-94v64m20-113v162m20-125v88m20-61v34m20-24v14"
-        />
-        <g strokeWidth="4" strokeLinejoin="round" fill="var(--paper)">
-          <defs>
-            <path id="bubble" d="M-72-48H72a48 48 0 0 1 0 96H-45l-44 26 5-28A48 48 0 0 1-72-48Z" />
-          </defs>
-          <use href="#bubble" transform="translate(502 100)" />
-          <use href="#bubble" transform="translate(1034 100) scale(-1 1)" />
-          <use href="#bubble" transform="translate(470 558)" />
-          <use href="#bubble" transform="translate(1058 558) scale(-1 1)" />
-        </g>
-        <g stroke="none" fill="currentColor" fontWeight="600" fontSize="48" textAnchor="middle">
-          <text x="502" y="117" lang="mr">
-            नमस्कार
-          </text>
-          <text x="1034" y="117" lang="hi">
-            नमस्ते
-          </text>
-          <text x="470" y="573" lang="kn" fontSize="43">
-            ನಮಸ್ಕಾರ
-          </text>
-          <text x="1058" y="575" lang="bn">
-            নমস্কার
-          </text>
-        </g>
-      </svg>
+      <div className="caller">
+        <span lang="mr">नमस्कार</span>
+      </div>
+      <div className="caller">
+        <span lang="kn">ನಮಸ್ಕಾರ</span>
+      </div>
+      <div className="caller">
+        <span lang="bn">নমস্কার</span>
+      </div>
+      <div className="caller">
+        <span lang="hi">नमस्ते</span>
+      </div>
     </div>
   );
 }
@@ -167,21 +139,22 @@ function Voices() {
 export function Home({ signedIn }: { signedIn: boolean }) {
   return (
     <main id="home" className="home">
-      <section className="hero">
+      <HeroFilm>
         <div className="intro">
           <h1>
-            Every voice
-            <br />
-            <em>counts.</em>
+            Every voice <em>counts.</em>
           </h1>
-          <p>Run phone surveys in the language people speak at home.</p>
+          <p>
+            Run phone surveys in the language people speak at home.{" "}
+            <span>All they need is a basic phone.</span>
+          </p>
           <a className="cta" href={signedIn ? "#dashboard" : "#signup"}>
             {signedIn ? "Open dashboard" : "Create a survey"}
+            <ArrowRight aria-hidden="true" />
           </a>
-          <small>No smartphone or internet needed to answer.</small>
         </div>
         <Voices />
-      </section>
+      </HeroFilm>
       <section className="walkthrough" aria-labelledby="how-it-works">
         <div>
           <h2 id="how-it-works">

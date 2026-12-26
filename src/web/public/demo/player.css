@@ -4,8 +4,8 @@
 
 body {
   margin: 0;
-  background: #faf9f5;
-  color: #15231c;
+  background: #fcfaf5;
+  color: #181c18;
   font:
     16px / 1.55 system-ui,
     sans-serif;
@@ -36,8 +36,8 @@ a {
 }
 .action {
   padding: 8px 17px;
-  border-radius: 9px;
-  background: #0c513b;
+  border-radius: 999px;
+  background: #105634;
   color: white;
   font-size: 14px;
   font-weight: 600;
@@ -50,21 +50,20 @@ video {
   width: 100%;
   height: auto;
   max-height: 100svh;
-  background: #052c22;
-  border-radius: clamp(8px, 1.2vw, 16px);
-  box-shadow:
-    0 0 0 1px #15231c16,
-    0 8px 32px #233d2712;
+  background: #fcfaf5;
 }
 section {
-  margin: 22px 0 16px;
+  margin: 26px 0 16px;
 }
 h1 {
   margin: 0 0 4px;
   font:
-    bold clamp(26px, 3.2vw, 40px) / 1.15 Georgia,
+    400 clamp(30px, 3.2vw, 44px) / 1.15 Georgia,
     serif;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.05em;
+}
+h1 em {
+  color: #105634;
 }
 p {
   margin: 0;
@@ -77,7 +76,7 @@ summary {
 summary {
   width: fit-content;
   cursor: pointer;
-  color: #0c513b;
+  color: #105634;
   font-weight: 600;
 }
 details p {
@@ -90,8 +89,5 @@ details p {
   }
   header {
     display: none;
-  }
-  video {
-    border-radius: 0;
   }
 }
