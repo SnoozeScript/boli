@@ -114,6 +114,42 @@ function numeral(text: string) {
   return index >= 0 ? String(index) : normalized;
 }
 
+// A refusal of consent is a No answer, even when the model mistakes it for
+// a request to skip. Match complete replies so "Yes or no?" stays ambiguous.
+function binaryAnswer(f: Field, language: Language, text: string, detected?: Language) {
+  const normalize = (s: string) =>
+    clean(s.normalize("NFC"))
+      .replace(/[’‘]/gu, "'")
+      .replace(/[.,!،؟۔।\s]+/gu, " ")
+      .trim();
+  const value = normalize(text);
+  if (!value) return;
+  if (
+    /^(no|no thanks|no thank you|no i didn't|no i don't|no i do not|nope|nah|nahi|नहीं)$/u.test(
+      value,
+    )
+  )
+    return "No";
+  if (
+    /^(?:no )?i (?:(?:do not|don't|will not|won't) (?:consent|agree|give (?:my )?(?:consent|permission)|want to (?:participate|continue|take part))|decline|refuse)(?: to (?:participate|continue|take part|be recorded))?$/.test(
+      value,
+    )
+  )
+    return "No";
+  if (
+    /^(yes|yes please|yes i do|yes i did|yes absolutely|yeah|yep|sure|haan|हाँ|हां|(?:yes )?i (?:consent|agree))$/u.test(
+      value,
+    )
+  )
+    return "Yes";
+  const locales = detected && detected !== language ? [language, detected] : [language];
+  for (const locale of locales) {
+    const labels = spokenLabels(f, locale);
+    const index = labels.findIndex((label) => normalize(label) === value);
+    if (index !== -1) return index === 0 ? "Yes" : "No";
+  }
+}
+
 // Literal interpretation for browser speech, keyboard-only tests and Sarvam outages.
 // Ambiguous replies must pass the same field and cross-question checks as a saved run.
 function localAnswer(f: Field, language: Language, text: string): Answer {
@@ -126,13 +162,6 @@ function localAnswer(f: Field, language: Language, text: string): Answer {
     const value = clean(raw);
     const index = values.findIndex((v, i) => clean(v) === value || clean(labels[i] ?? v) === value);
     if (index >= 0) return values[index] ?? raw;
-    if (f.kind === "yesno") {
-      const literal = value.replace(/^((?:yes|no)),\s+/, "$1 ");
-      if (/^(yes please|yes i do|yes i did|yes absolutely|yeah|yep|sure|haan|हां)$/u.test(literal))
-        return "Yes";
-      if (/^(no thanks|no thank you|no i didn't|no i don't|nope|nah|nahi)$/u.test(literal))
-        return "No";
-    }
     if (f.kind === "acknowledge" && /^(ok|okay|i agree|yes|i understand)$/.test(value))
       return "Acknowledged";
     if (f.other && /^other:\s*\S/i.test(raw)) return raw.replace(/^other:\s*/i, "Other: ");
@@ -153,17 +182,21 @@ export function interpret(
 ): Exchange {
   const base = { id: question.id, text: text.trim(), detected };
   const instruction = clean(text);
-  const action =
-    turn?.action ??
-    (/^(repeat|repeat that|say that again|please repeat)$/.test(instruction)
-      ? "repeat"
-      : /^(skip|skip this question)$/.test(instruction)
-        ? "skip"
-        : "answer");
+  const binary =
+    question.kind === "yesno" ? binaryAnswer(question, form.language, text, detected) : undefined;
+  const action = binary
+    ? "answer"
+    : (turn?.action ??
+      (/^(repeat|repeat that|say that again|please repeat)$/.test(instruction)
+        ? "repeat"
+        : /^(skip|skip this question)$/.test(instruction)
+          ? "skip"
+          : "answer"));
   if (action === "repeat") return { ...base, reply: questionText(question, form.language) };
   if (action === "clarify") return { ...base, reply: turn?.reply || "Could you say that again?" };
   const answer =
-    action === "skip" ? "" : turn ? turn.answer : localAnswer(question, form.language, base.text);
+    binary ??
+    (action === "skip" ? "" : turn ? turn.answer : localAnswer(question, form.language, base.text));
   const result = typeof answer === "string" ? answer.trim() : answer;
   if (result === null || (action === "answer" && !result.length))
     return { ...base, reply: "I missed that. Could you say it again?" };

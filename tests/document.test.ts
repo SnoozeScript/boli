@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
 import { strToU8, zipSync } from "fflate";
+import type { AssistantReply } from "../src/assistant";
+import { walk } from "../src/builder";
+import { assistant } from "../src/server/assistant";
+import type { Auth } from "../src/server/auth";
+import type { Database } from "../src/server/db";
+import { surveys } from "../src/server/surveys";
+import { attachmentPrompt, readBrief } from "../src/web/builder/Assist";
 import { extractDocument } from "../src/web/builder/document";
 
 // Plain Helvetica pages, with an actual cross-reference table.
@@ -48,6 +55,77 @@ test("extracts embedded PDF text in page order", async () => {
   expect(await extractDocument(pdf("First question?", "Second question?"))).toBe(
     "First question?\nSecond question?",
   );
+});
+
+test("PDF and DOCX attachments reach createSurvey and preserve both branches in the proposed draft", async () => {
+  const origin = "http://localhost:5173";
+  const auth = { api: { getSession: async () => ({ user: { id: "local" } }) } } as unknown as Auth;
+  const db = {
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
+  } as unknown as Database;
+  const prompt = attachmentPrompt("auto");
+  for (const format of ["pdf", "docx"]) {
+    const lines = [
+      format === "pdf" ? "Do you take the bus?" : "Do you take the train?",
+      "If No, end the survey.",
+      "How long is the ride?",
+    ] as const;
+    const file =
+      format === "pdf"
+        ? pdf(...lines)
+        : docx(lines.map((line) => `<w:p><w:r><w:t>${line}</w:t></w:r></w:p>`).join(""));
+    const brief = await readBrief(file);
+    const requests: { messages: { content: string }[]; tools: { function: { name: string } }[] }[] =
+      [];
+    const ai = assistant(
+      { SARVAM_MODELS_API_KEY: "stub", BOLI_AI_USER_IDS: "local" },
+      async (_, init) => {
+        requests.push(JSON.parse(String(init?.body)));
+        const rules = [{ source: "ride", op: "equals", value: "No" }];
+        const routes = [{ to: "@end", match: "all", rules }];
+        const fields = [
+          { id: "ride", kind: "yesno", text: lines[0], routes },
+          { id: "time", kind: "text", text: lines[2] },
+        ];
+        const draft = { title: "Transit", language: "English", fields };
+        const tool = {
+          id: "call_1",
+          type: "function",
+          function: { name: "createSurvey", arguments: JSON.stringify(draft) },
+        };
+        const message = { role: "assistant", content: null, tool_calls: [tool] };
+        return Response.json({ choices: [{ index: 0, finish_reason: "tool_calls", message }] });
+      },
+    );
+    const response = await surveys(db, auth, origin, undefined, undefined, ai).request(
+      "/workspace/assist/chat",
+      {
+        method: "POST",
+        headers: { Origin: origin, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "auto",
+          page: "Surveys",
+          current: { title: "", language: "English", fields: [] },
+          messages: [{ role: "user", content: prompt }],
+          document: brief.text,
+          includeAnswers: true,
+        }),
+      },
+    );
+    expect(response.status).toBe(200);
+    expect(requests).toHaveLength(1);
+    const content = requests[0]?.messages.at(-1)?.content;
+    expect(content).toContain(prompt);
+    expect(content).toContain(JSON.stringify(lines.join("\n")));
+    expect(content).not.toContain(brief.name);
+    expect(requests[0]?.tools.map((t) => t.function.name)).toEqual(["createSurvey"]);
+    const reply = (await response.json()) as AssistantReply;
+    expect(reply.activity).toEqual(["createSurvey"]);
+    const fields = reply.proposal?.draft.fields ?? [];
+    expect(fields.map((f) => f.text)).toEqual([lines[0], lines[2]]);
+    expect(walk(fields, new Map([["ride", "No"]])).current).toBeUndefined();
+    expect(walk(fields, new Map([["ride", "Yes"]])).current?.id).toBe("time");
+  }
 });
 
 test("rejects image-only PDFs, too many pages and oversized text without truncating", async () => {

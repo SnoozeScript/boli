@@ -20,6 +20,51 @@ const hours: Field = {
 };
 const form: Form = { language: "English", title: "Water", fields: [permission, hours] };
 
+test("negative consent takes the end route even when the model skips, misreads or fails", () => {
+  const consent = { ...permission, text: "May I record your answers?" };
+  const survey = { ...form, fields: [consent, hours] };
+  for (const text of ["No", "No, I do not consent.", "I don’t consent.", "No, thank you."]) {
+    for (const turn of [
+      { action: "skip", answer: null, reply: "OK" },
+      { action: "clarify", answer: null, reply: "Please answer." },
+      { action: "answer", answer: "Yes", reply: "OK" },
+      { action: "answer", answer: null, reply: "OK" },
+      undefined,
+    ] as const) {
+      const exchange = interpret(survey, consent, new Map(), text, turn);
+      expect(exchange).toMatchObject({ answer: "No", reply: "", text });
+      const route = progress(survey.fields, [exchange]);
+      expect(route.current).toBeUndefined();
+      expect([...route.provided]).toEqual([["water", "No"]]);
+    }
+  }
+});
+
+test("explicit binary options outrank model actions without inferring ambiguous consent", () => {
+  const skip = { action: "skip", answer: null, reply: "OK" } as const;
+  const hindi: Form = { ...form, language: "Hindi" };
+  const custom: Field = { ...permission, spokenOptions: ["मैं सहमत हूँ", "मैं सहमत नहीं हूँ"] };
+  for (const [field, text, answer] of [
+    [permission, "Yes.", "Yes"],
+    [permission, "हाँ।", "Yes"],
+    [permission, "नहीं।", "No"],
+    [custom, "मैं सहमत हूँ।", "Yes"],
+    [custom, "मैं सहमत नहीं हूँ।", "No"],
+  ] as const) {
+    expect(interpret(hindi, field, new Map(), text, skip).answer).toBe(answer);
+  }
+  expect(interpret(form, permission, new Map(), "இல்லை.", skip, "Tamil").answer).toBe("No");
+  expect(interpret(form, permission, new Map(), "skip", skip).answer).toBeUndefined();
+  expect(
+    interpret(form, permission, new Map(), "Yes or no?", {
+      action: "clarify",
+      answer: null,
+      reply: "May I continue?",
+    }).answer,
+  ).toBeUndefined();
+  expect(interpret(form, hours, new Map(), "No", skip).answer).toBe("");
+});
+
 test("valid answers and skips advance without speaking the caller's words back", () => {
   const question = {
     ...permission,

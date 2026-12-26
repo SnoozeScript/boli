@@ -438,6 +438,12 @@ export function Assist({
     setHistoryStart(messages.length);
     setError("");
   }
+  function attachFiles(files: FileList) {
+    if (busy || proposal || listening) return;
+    if (!files[0] || files.length !== 1) return setError("Attach one document at a time.");
+    if (brief) return setError("Remove the current document before attaching another.");
+    void attach(files[0]);
+  }
   function dictate() {
     if (!Recognizer) return;
     setError("");
@@ -721,11 +727,7 @@ export function Assist({
             onDrop={(e) => {
               if (!e.dataTransfer.types.includes("Files")) return;
               e.preventDefault();
-              if (busy || proposal || listening) return;
-              const file = e.dataTransfer.files[0];
-              if (!file || e.dataTransfer.files.length !== 1)
-                return setError("Attach one document at a time.");
-              void attach(file);
+              attachFiles(e.dataTransfer.files);
             }}
             onSubmit={(e) => {
               e.preventDefault();
@@ -746,9 +748,8 @@ export function Assist({
                   accept=".pdf,.docx,.txt,.md,.csv"
                   aria-label="Survey brief"
                   onChange={(e) => {
-                    const file = e.target.files?.[0];
+                    if (e.target.files?.length) attachFiles(e.target.files);
                     e.target.value = "";
-                    if (file) void attach(file);
                   }}
                 />
                 {busy === "reading" && <small role="status">Reading document…</small>}
@@ -775,6 +776,24 @@ export function Assist({
                   value={pending ? "" : prompt}
                   readOnly={!!busy || listening}
                   maxLength={limit}
+                  onPaste={(e) => {
+                    if (busy || listening) return;
+                    if (e.clipboardData.files.length) {
+                      e.preventDefault();
+                      return attachFiles(e.clipboardData.files);
+                    }
+                    const pasted = e.clipboardData.getData("text/plain");
+                    const { selectionStart, selectionEnd } = e.currentTarget;
+                    if (prompt.length - (selectionEnd - selectionStart) + pasted.length <= limit)
+                      return;
+                    // A native textarea silently truncates long questionnaires at maxLength.
+                    e.preventDefault();
+                    if (brief)
+                      return setError("Remove the current document before pasting a long text.");
+                    if (pasted.length <= limit)
+                      return setError("Shorten your message before pasting.");
+                    void attach(new File([pasted], "Pasted text.txt", { type: "text/plain" }));
+                  }}
                   onChange={(e) => {
                     setPrompt(e.target.value);
                     setError("");
@@ -791,8 +810,12 @@ export function Assist({
                     type="button"
                     className="icon"
                     aria-label="Attach survey brief"
-                    title="Attach PDF, Word (.docx), TXT, Markdown or CSV"
-                    disabled={!!busy || listening}
+                    title={
+                      brief
+                        ? "Remove the current document first"
+                        : "Attach PDF, Word (.docx), TXT, Markdown or CSV"
+                    }
+                    disabled={!!busy || listening || !!brief}
                     onClick={() => picker.current?.click()}
                   >
                     <Paperclip />

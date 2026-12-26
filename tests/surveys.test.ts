@@ -337,7 +337,11 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         metadata: { token: callbackToken },
         completion_status: "completed",
         connectivity_status: "connected",
-        output_agent_variables: { answer_1: "Campaign response", private: "private" },
+        final_agent_variables: { answer_1: "private", survey_answers: '{"answer_1":"private"}' },
+        output_agent_variables: {
+          answer_1: "private",
+          survey_answers: '{"answer_1":"Campaign response"}',
+        },
       };
       const receive = (patch: object) =>
         post("/sarvam/campaign", { ...event, ...patch }, campaigns);
@@ -349,7 +353,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         (
           await receive({
             attempt_id: crypto.randomUUID(),
-            output_agent_variables: { answer_1: " " },
+            output_agent_variables: { answer_1: "private", survey_answers: "{}" },
           })
         ).status,
       ).toBe(200);
@@ -397,6 +401,61 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       });
       expect(JSON.stringify(await read(responses))).toContain("Campaign response");
       expect(JSON.stringify(await read(responses))).not.toContain(callbackToken);
+
+      const branched = await post(base, {
+        title: "Water service",
+        language: "English",
+        fields: [...fields, { id: "rating", text: "Rate the service", kind: "rating", max: 5 }],
+      });
+      expect(branched.status).toBe(201);
+      const branch = (await branched.json()) as { id: string };
+      const connected = async (survey_answers: string) => {
+        const id = crypto.randomUUID();
+        const attempt = crypto.randomUUID();
+        let callbackToken = "";
+        const direct = surveys(
+          db,
+          identity,
+          origin,
+          async (_survey, _phone, token) => {
+            callbackToken = token;
+            return attempt;
+          },
+          owner.id,
+        );
+        expect((await post(`${base}/${branch.id}/calls`, { ...input, id }, direct)).status).toBe(
+          202,
+        );
+        const receipt = await post(callback, {
+          attempt_id: attempt,
+          status: "connected",
+          webhook_config: { metadata: { token: callbackToken } },
+          final_agent_variables: {
+            answer_1: "Yes",
+            answer_2: "4",
+            survey_answers: '{"answer_1":"Yes"}',
+          },
+          output_agent_variables: { answer_1: "Yes", answer_2: "4", survey_answers },
+        });
+        expect(receipt.status).toBe(200);
+        return id;
+      };
+      const answered = await connected('{"answer_1":"No","answer_3":"4"}');
+      const unanswered = await connected("{}");
+      expect(await read(`${responses}?survey=${branch.id}`)).toMatchObject({
+        total: 1,
+        items: [{ id: answered, answers: ["No", null, "4"] }],
+      });
+      expect(await read("/workspace/data")).toMatchObject({
+        calls: expect.arrayContaining([
+          expect.objectContaining({
+            id: unanswered,
+            status: "connected",
+            answers: [null, null, null],
+          }),
+        ]),
+      });
+
       const timeout = surveys(
         db,
         identity,

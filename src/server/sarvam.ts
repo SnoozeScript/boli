@@ -4,10 +4,12 @@ import {
   type Answer,
   answerError,
   arrayAnswer,
+  automatic,
   choices,
   displayAnswer,
   type Field,
   numeric,
+  visible,
   walk,
 } from "../builder";
 import type { Survey } from "../shared";
@@ -26,12 +28,40 @@ export const settings = z.object({
   SARVAM_AGENT_PHONE: phone,
 });
 
-export const resultSchema = z.object({
-  attempt_id: z.string().min(1).max(256),
-  status: z.enum(["connected", "no_answer", "busy", "failed"]),
-  webhook_config: z.object({ metadata: z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) }) }),
-  final_agent_variables: z.record(z.string(), z.unknown()).nullish(),
-});
+const agentVariables = z.record(z.string(), z.unknown()).nullish();
+export const resultSchema = z
+  .object({
+    attempt_id: z.string().min(1).max(256),
+    status: z.enum(["connected", "no_answer", "busy", "failed"]),
+    webhook_config: z.object({ metadata: z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) }) }),
+    final_agent_variables: agentVariables,
+    output_agent_variables: agentVariables,
+  })
+  .transform(({ output_agent_variables, ...result }) => ({
+    ...result,
+    final_agent_variables: { ...result.final_agent_variables, ...output_agent_variables },
+  }));
+
+// A present extraction is authoritative. Never fill its gaps from legacy
+// variables, which can be numbered by spoken turn instead of survey slot.
+const answerMap = z.record(z.string().regex(/^answer_([1-9]|10)$/), z.string().max(2000));
+function parseAnswerMap(value: unknown, count: number) {
+  if (typeof value !== "string") return;
+  try {
+    const parsed = answerMap.safeParse(JSON.parse(value));
+    if (!parsed.success || Object.keys(parsed.data).some((key) => Number(key.slice(7)) > count))
+      return;
+    if (Object.values(parsed.data).some((text) => text.trim())) return parsed.data;
+  } catch {
+    return;
+  }
+}
+
+function populated(value: unknown) {
+  if (Array.isArray(value)) return value.length > 0;
+  if (typeof value === "string") return !!value.trim() && value.trim() !== "[]";
+  return typeof value === "boolean" || typeof value === "number";
+}
 
 function selectedAnswers(text: string) {
   try {
@@ -47,6 +77,10 @@ export function collectAnswers(
   variables: Record<string, unknown> | null | undefined,
 ) {
   const fields = survey.fields;
+  if (variables && Object.hasOwn(variables, "survey_answers")) {
+    variables = parseAnswerMap(variables.survey_answers, survey.questions.length);
+    if (!variables) return survey.questions.map(() => null);
+  }
   const read = (i: number) => {
     const raw = variables?.[`answer_${i + 1}`];
     const kind = fields?.[i]?.kind;
@@ -78,6 +112,26 @@ export function collectAnswers(
     );
   }
   const { answers } = walk(fields, provided);
+  // An explicit end followed by more extracted answers indicates a possible
+  // slot shift. Keep the earlier prefix, but never infer a refusal or re-route.
+  const end = fields.findIndex(
+    (f) =>
+      answers.has(f.id) &&
+      f.routes?.find((route) => visible(route, answers, fields))?.to === "@end",
+  );
+  const terminal = fields[end];
+  if (
+    terminal &&
+    fields.some(
+      (f, i) =>
+        i > end &&
+        f.kind !== "note" &&
+        !automatic(f.kind) &&
+        populated(variables?.[`answer_${i + 1}`]),
+    )
+  ) {
+    answers.delete(terminal.id);
+  }
   return fields.map((f) => displayAnswer(f, answers.get(f.id) ?? "") || null);
 }
 
