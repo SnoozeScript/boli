@@ -120,9 +120,6 @@
   font: inherit;
   transition: color 120ms ease;
 }
-.sa-empty > div button + button {
-  border-top: 1px solid var(--line);
-}
 .sa-empty > div button:is(:hover, :focus-visible):not(:disabled) {
   color: var(--green);
   background: transparent;
@@ -446,6 +443,12 @@
   min-height: 30px;
 }
 
+.sa-document details,
+.sa-previous {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
 .sa-previous {
   white-space: normal;
   margin-top: 8px;

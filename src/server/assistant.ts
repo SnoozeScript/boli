@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { generateText, isStepCount, Output } from "ai";
 import { z } from "zod";
@@ -12,6 +13,7 @@ import {
 } from "../assistant";
 import type { Effort } from "../assistant-history";
 import { validatedProposal } from "../assistant-schema";
+import type { ModelProvider } from "../model-tasks";
 import { bulbulLanguages, languages, templateLanguages } from "../shared";
 import { type AssistantTurn, draftChanges, editDraft } from "./assistant-actions";
 import { surveyContext } from "./assistant-tools";
@@ -20,12 +22,13 @@ import { type Send, sarvamModels, surveyAnalysis } from "./sarvam-models";
 export const tokenBase = "https://api.sarvam.ai/v2";
 export const tokenModel = "deepseekv4.1-flash-1214";
 export type ChatMessage = { role: "user" | "assistant"; content: string };
-type Connection = { provider: "sarvam" | "custom"; model: string; baseUrl: string };
+type Connection = { provider: ModelProvider; model: string; baseUrl: string };
 
 export function modelHeaders(
   provider: Connection["provider"],
   apiKey: string,
 ): Record<string, string> {
+  if (provider === "anthropic") return { "x-api-key": apiKey, "anthropic-version": "2023-06-01" };
   return provider === "sarvam"
     ? { "api-subscription-key": apiKey }
     : { Authorization: `Bearer ${apiKey}` };
@@ -98,14 +101,21 @@ ${fieldInstructions}`,
 
 export function compatibleAssistant(connection: Connection, apiKey: string, send: Send) {
   const { baseUrl, provider, model } = connection;
-  const api = createOpenAICompatible({
+  const transport = {
     baseURL: baseUrl,
-    name: provider,
-    supportsStructuredOutputs: provider === "sarvam",
-    headers: modelHeaders(provider, apiKey),
     fetch: ((url: RequestInfo | URL, init?: RequestInit) =>
       send(url, { ...init, redirect: "error" })) as typeof fetch,
-  });
+  };
+  const api =
+    provider === "anthropic"
+      ? createAnthropic({ ...transport, apiKey })
+      : createOpenAICompatible({
+          ...transport,
+          name: provider,
+          supportsStructuredOutputs: provider === "sarvam",
+          headers: modelHeaders(provider, apiKey),
+        });
+  const structured = provider !== "custom";
   const options = {
     model: api(model),
     maxRetries: 0,
@@ -115,7 +125,7 @@ export function compatibleAssistant(connection: Connection, apiKey: string, send
         : undefined,
   };
   return {
-    ...surveyAnalysis(() => options, provider === "sarvam"),
+    ...surveyAnalysis(() => options, structured),
     async test(signal: AbortSignal) {
       const { text } = await generateText({
         ...options,
@@ -170,7 +180,7 @@ export function compatibleAssistant(connection: Connection, apiKey: string, send
         ...(effort && { providerOptions: { [provider]: { reasoningEffort: effort } } }),
         system: request.system,
         prompt: request.prompt,
-        output: provider === "sarvam" ? Output.object({ schema: request.schema }) : Output.json(),
+        output: structured ? Output.object({ schema: request.schema }) : Output.json(),
         maxOutputTokens: effort && effort !== "none" ? 8192 : 4500,
         abortSignal: AbortSignal.any([signal, AbortSignal.timeout(45000)]),
       });

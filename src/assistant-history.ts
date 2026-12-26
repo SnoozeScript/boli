@@ -1,12 +1,17 @@
 import type { Screen } from "./assistant-pages";
 import type { Form } from "./builder";
-import { type AssistantTask, assistantModel, type Directory } from "./model-tasks";
+import {
+  type AssistantTask,
+  assistantModel,
+  type Directory,
+  type ModelProvider,
+} from "./model-tasks";
 
 export type ChatTarget = {
   profile: string | null;
   model: string;
   endpoint: string | null;
-  provider: "sarvam" | "custom" | "default";
+  provider: ModelProvider | "default";
   // A specific model picked from the saved connection's catalog.
   override?: true;
 };

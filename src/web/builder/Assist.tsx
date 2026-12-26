@@ -439,10 +439,10 @@ export function ReviewDraft({
 }
 
 function locationLabel(location: ChatLocation, t: (text: string) => string) {
+  if (location.page === "Builder") return location.title?.trim() || t("Untitled survey");
   return [
     t(location.page),
     location.title,
-    location.question && `Q${location.question}`,
     location.source && (location.source === "phone" ? t("Calls") : t("Test runs")),
     location.campaign,
   ]
@@ -526,10 +526,10 @@ export function Assist({
   const pending = busy === "draft" || busy === "chat";
   const selected =
     view?.page === "Builder" ? form.fields.findIndex((f) => f.id === view.selectedQuestionId) : -1;
-  const context = pageLabel ? t(pageLabel) : form.title.trim() || t("Builder");
+  const context = pageLabel ? t(pageLabel) : form.title.trim() || t("Untitled survey");
   const focus =
-    selected >= 0
-      ? `Q${selected + 1} · ${form.fields[selected]?.text || t("Blank question")}`
+    view?.page === "Builder"
+      ? context
       : view?.page === "Responses" && !brief && mode !== "draft"
         ? [
             view.mode === "practice" ? t("Test runs") : t("Calls"),
@@ -942,6 +942,7 @@ export function Assist({
               return (
                 <Fragment key={String(i + 1)}>
                   {(!previous ||
+                    previous.location.page !== exchange.location.page ||
                     locationLabel(previous.location, t) !== label ||
                     previous.location.surveyId !== exchange.location.surveyId) && (
                     <small className="sa-location">{label}</small>

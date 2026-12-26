@@ -11,6 +11,7 @@ type Props = {
   "aria-label"?: string;
   id?: string;
   title?: string;
+  triggerLabel?: string;
   className?: string;
   disabled?: boolean;
 };
@@ -19,6 +20,7 @@ export function Dropdown({
   options,
   value,
   onValueChange,
+  triggerLabel,
   className = "",
   disabled,
   ...trigger
@@ -51,7 +53,7 @@ export function Dropdown({
           container.current = el?.closest("dialog,[popover],.shell") ?? null;
         }}
       >
-        <Select.Value className="dropdown-label" />
+        <Select.Value className="dropdown-label">{triggerLabel}</Select.Value>
         <Select.Icon className="dropdown-icon">
           <ChevronDown size={15} />
         </Select.Icon>

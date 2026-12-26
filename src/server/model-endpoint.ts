@@ -1,5 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
+import type { ModelProvider } from "../model-tasks";
 import { tokenBase } from "./assistant";
 import type { Send } from "./sarvam-models";
 
@@ -54,7 +55,7 @@ function publicIp(ip: string) {
   );
 }
 
-export function canonicalUrl(raw: string, provider: "sarvam" | "custom") {
+export function canonicalUrl(raw: string, provider: ModelProvider) {
   const invalid = () =>
     new ModelError(
       "Use a public HTTPS base URL without credentials, query parameters or fragments.",
@@ -71,8 +72,9 @@ export function canonicalUrl(raw: string, provider: "sarvam" | "custom") {
     throw invalid();
   const baseUrl = url.href
     .replace(/\/+$/, "")
-    .replace(/\/chat\/completions$/i, "")
+    .replace(provider === "anthropic" ? /\/messages$/i : /\/chat\/completions$/i, "")
     .replace(/\/+$/, "");
+  if (provider === "anthropic" && baseUrl === "https://api.anthropic.com") return `${baseUrl}/v1`;
   if (provider === "sarvam" && baseUrl !== tokenBase)
     throw new ModelError("Use the Sarvam Token Factory endpoint.");
   return baseUrl;
@@ -94,13 +96,18 @@ export async function resolvePublic(baseUrl: string, network: ModelNetwork) {
 
 // Never hand the SDK a fetch that can follow a redirect, re-resolve the hostname,
 // or call another URL with this model's credentials.
-export function modelTransport(baseUrl: string, network: ModelNetwork): Send {
+export function modelTransport(
+  baseUrl: string,
+  network: ModelNetwork,
+  provider: ModelProvider = "custom",
+): Send {
+  const endpoint = provider === "anthropic" ? "messages" : "chat/completions";
   return async (input, init) => {
-    if (String(input) !== `${baseUrl}/models` && String(input) !== `${baseUrl}/chat/completions`)
+    if (String(input) !== `${baseUrl}/models` && String(input) !== `${baseUrl}/${endpoint}`)
       throw new ModelError("Invalid endpoint.");
     const url = new URL(String(input));
     const options: BunFetchRequestInit = { ...init, redirect: "error" };
-    if (baseUrl !== tokenBase) {
+    if (provider !== "sarvam" || baseUrl !== tokenBase) {
       const ip = await resolvePublic(baseUrl, network);
       const headers = new Headers(init?.headers);
       headers.set("Host", url.host);

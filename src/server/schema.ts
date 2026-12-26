@@ -14,7 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { ChatTarget, Exchange } from "../assistant-history";
 import type { Field } from "../builder";
-import type { AssistantTask, TaskModels } from "../model-tasks";
+import type { AssistantTask, ModelProvider, TaskModels } from "../model-tasks";
 import { languages } from "../shared";
 
 export * from "./dispatch-schema";
@@ -189,7 +189,7 @@ export const modelProfiles = pgTable(
     id: uuid("id").primaryKey(),
     userId: userId(),
     name: text("name").notNull(),
-    provider: text("provider").$type<"sarvam" | "custom">().notNull(),
+    provider: text("provider").$type<ModelProvider>().notNull(),
     baseUrl: text("base_url").notNull(),
     model: text("model").notNull(),
     encryptedKey: text("encrypted_key").notNull(),

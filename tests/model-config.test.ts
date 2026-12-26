@@ -386,6 +386,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         sent.push(body.model);
         if (String(url).startsWith("https://api.sarvam.ai/")) {
           expect(new Headers(init?.headers).get("api-subscription-key")).toBe("voice-key");
+          if (String(url).endsWith("/chat/completions")) return reply("OK");
           if (String(url).endsWith("/translate"))
             return Response.json({ translated_text: `T ${body.input}` });
           return Response.json({ audios: ["SUQz"] });
@@ -440,6 +441,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       const choice = (model: string) => ({ id, model });
       const prefs = {
         active: voice,
+        activeModel: "sarvam-105b",
         speech: voice,
         tasks: {
           auto: choice("actions"),
@@ -463,6 +465,9 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         404,
       );
       await post("/models/settings", { ...prefs, speech: id }, 404);
+      await post("/models/settings", { ...prefs, active: foreign }, 404);
+      await post("/models/settings", { ...prefs, active: null }, 400);
+      await post("/models/settings", { ...prefs, activeModel: "bad id" }, 400);
       await post("/models/settings", { ...prefs, tasks: { unsupported: choice("x") } }, 400);
       await post("/models/settings", { ...prefs, voice: { ...prefs.voice, speak: "chat" } }, 400);
       await post("/models/settings", { ...prefs, tasks: { chat: choice("bad id") } }, 400);
@@ -506,6 +511,30 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       await post("/demo/translate", { form, target: "Hindi" });
       expect(sent.slice(6, 8)).toEqual(["bulbul:v4-pro", "bulbul:v4-flash"]);
       expect(new Set(sent.slice(8))).toEqual(new Set(["sarvam-translate:v1"]));
+      // Changing the assistant default leaves the saved profile, key and explicit task choices intact.
+      const partial = { ...prefs, tasks: { chat: prefs.tasks.chat } };
+      await post("/models/settings", partial);
+      const { models } = await reload.directory(uid);
+      expect(models).toHaveLength(2);
+      expect(models.find((row) => row.id === voice)?.model).toBe(tokenModel);
+      expect(modelSettings(models)).toEqual(partial);
+      expect((await reload.active(uid))?.model).toBe(prefs.activeModel);
+      expect((await reload.active(uid, "draft"))?.model).toBe(prefs.activeModel);
+      expect((await reload.active(uid, "chat"))?.model).toBe("talk");
+      await expect(
+        reload.chat(uid, voice, messages, signal, false, undefined, tokenModel),
+      ).rejects.toThrow();
+      await reload.chat(uid, voice, messages, signal, false, undefined, prefs.activeModel);
+      await reload.chat(uid, voice, messages, signal, true);
+      expect(sent.slice(-2)).toEqual([prefs.activeModel, tokenModel]);
+      await post("/models/settings", { ...partial, activeModel: tokenModel });
+      expect(modelSettings((await reload.directory(uid)).models).activeModel).toBeUndefined();
+      await post("/models/settings", partial);
+      await post("/models/reset", {});
+      await post(`/models/${voice}/activate`, {});
+      expect((await reload.active(uid))?.model).toBe(tokenModel);
+      expect((await reload.active(uid, "chat"))?.model).toBe("talk");
+      expect(modelSettings((await reload.directory(uid)).models).voice).toEqual(prefs.voice);
       await post(`/models/${id}/delete`, {});
       expect((await reload.active(uid, "chat"))?.id).toBe(voice);
       await post("/demo/report", { selection: prefs.tasks.report }, 409);

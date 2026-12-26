@@ -1,4 +1,5 @@
 import type { Field } from "./builder";
+import type { ModelProvider } from "./model-tasks";
 export const bulbulLanguages = [
   "English",
   "Hindi",
@@ -97,7 +98,7 @@ export type Workspace = {
     id: string;
     name: string;
     baseUrl: string;
-    provider: "sarvam" | "custom";
+    provider: ModelProvider;
     model: string;
   };
 };

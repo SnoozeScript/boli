@@ -1,7 +1,5 @@
-.model-setup {
-  display: grid;
-  gap: 24px;
-  align-items: start;
+.shell .workspace.models {
+  max-width: 1024px;
 }
 .models p {
   font-size: 14px;
@@ -16,7 +14,7 @@
   margin: 0;
   accent-color: var(--green);
 }
-.models input:not([type="checkbox"]),
+.models input:not([type="checkbox"], [type="radio"]),
 .models .dropdown {
   border-radius: 10px;
   border: 1px solid color-mix(in srgb, var(--line) 84%, var(--muted));
@@ -28,13 +26,7 @@
   min-width: 0;
   text-overflow: ellipsis;
 }
-.model-defaults .dropdown,
-.model-form label > input:not([type="checkbox"]),
-.model-form .dropdown {
-  display: block;
-  width: 100%;
-}
-.models input:not([type="checkbox"]):read-only {
+.models input:not([type="checkbox"], [type="radio"]):read-only {
   color: var(--muted);
   background: var(--paper);
 }
@@ -53,11 +45,16 @@
   background: var(--tint);
   color: var(--green);
 }
+.task-options small {
+  margin-top: 2px;
+  font-weight: 450;
+  font-size: 13px;
+}
 .model-defaults {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
-  border-radius: 14px;
+  gap: 24px;
+  border-radius: 16px;
   padding: 20px;
   border: 1px solid var(--line);
   background: var(--hover);
@@ -65,67 +62,232 @@
 .model-defaults label {
   min-width: 0;
 }
-@container workspace (min-width: 980px) {
-  .model-setup {
-    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-    gap: clamp(24px, 3cqi, 44px);
-  }
-  .model-setup .model-defaults {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.model-defaults label > span {
+  margin-bottom: 10px;
 }
-.model-defaults small {
+.model-defaults :where(label > span) svg {
+  color: var(--green);
+  flex: none;
+}
+.model-defaults label > small {
   display: block;
   margin-top: 5px;
 }
-.model-section-heading,
-.models h2,
-.model-group {
+.model-defaults span small {
+  margin-inline-start: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 400;
+}
+.models .model-defaults .dropdown {
+  padding: 10px 12px;
+  margin: 0;
+}
+.model-tabs {
+  display: flex;
+  gap: 28px;
+  border-bottom: 1px solid var(--line);
+  margin-top: 22px;
+}
+.models .model-list > p,
+.models .model-tabs ~ .connections {
+  margin-top: 20px;
+}
+.models .model-tabs button {
+  border: none;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  padding: 12px 0;
+  font-weight: 500;
+  color: var(--muted);
+}
+.model-tabs svg {
+  flex: none;
+}
+.models .model-tabs :where(button):hover {
+  color: var(--ink);
+}
+.models .model-tabs [aria-selected="true"] {
+  border-color: var(--green);
+  color: var(--green);
+}
+.model-tabs button span,
+.models .task-select .model-default-label {
+  font-size: 12px;
+  background: var(--paper);
+  color: var(--muted);
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-weight: 500;
+}
+.model-tabs [aria-selected="true"] span {
+  background: var(--tint);
+  color: var(--green);
+}
+.models .task-select .model-default-label {
+  background: var(--panel);
+}
+.model-group,
+.model-notes {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.model-section-heading,
-.model-group {
   justify-content: space-between;
+}
+.model-notes {
+  margin-top: 16px;
+}
+.models .model-notes p {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  margin: 0;
+}
+.model-notes svg {
+  flex: none;
+  width: 16px;
+  height: 20px;
+  color: var(--green);
+}
+.models .model-notes button {
+  font-size: 13px;
+  color: var(--green);
+  flex: none;
 }
 .model-search svg {
   width: 16px;
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  left: 10px;
+  inset-inline-start: 10px;
   color: var(--muted);
+}
+.connection-catalog {
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+.connection-catalog summary {
+  color: var(--green);
+  font-weight: 500;
+}
+.connection-catalog > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 315px), 1fr));
+  gap: 20px;
+  padding-top: 12px;
+}
+.connection-catalog h3 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 500;
+  font-size: 14px;
+  margin: 0;
+}
+.connection-catalog h3 svg {
+  width: 16px;
+  flex: none;
+  color: var(--green);
+}
+.models .connection-catalog p {
+  font-size: 13px;
+}
+.connection-catalog ul {
+  margin: 6px 0 0;
+  padding: 0;
+}
+.connection-catalog ul:has(li:nth-child(16)) {
+  max-height: 55dvh;
+  overflow: auto;
+}
+.connection-catalog li {
+  display: flex;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 0;
+}
+.connection-catalog li small {
+  font-size: 12px;
+}
+.connection-catalog .catalog-choice {
+  padding: 0;
+}
+.models .catalog-choice label {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  min-height: 38px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 450;
+}
+.catalog-choice label:hover {
+  background: var(--hover);
+}
+.catalog-choice label:has(:checked) {
+  background: var(--tint);
+  color: var(--green);
+  font-weight: 550;
+}
+.catalog-choice input[type="radio"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--green);
+  cursor: inherit;
+}
+.catalog-choice bdi {
+  flex: 1;
+  min-width: 0;
+}
+.catalog-choice label:has(:disabled) {
+  cursor: default;
+  opacity: 0.6;
 }
 .task-options button svg,
 .models .task-select svg {
   flex: none;
   color: var(--muted);
 }
-.workspace.models h2 svg {
-  width: 18px;
-  color: var(--green);
-}
-.models .model-list {
-  padding-top: 40px;
-}
-.model-list > .model-rows + p {
-  font-size: 13px;
-  margin-top: 10px;
-}
-.task-options small {
-  margin-top: 2px;
-  font-weight: 450;
-  font-size: 13px;
+.models .task-row > .task-assignment {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
 }
 .models .task-select {
   text-align: start;
   border-radius: 10px;
-  border-color: color-mix(in srgb, var(--line) 84%, var(--muted));
-  justify-content: space-between;
-  padding: 6px 10px;
+  flex: 1;
+  min-width: 0;
+  padding: 7px 12px;
+  font-weight: 500;
+  border-color: transparent;
+  background: var(--hover);
 }
-.models .task-select span,
+.models .task-select[data-assigned="true"] {
+  border-color: color-mix(in srgb, var(--green) 40%, var(--line));
+  background: var(--tint);
+  color: var(--green);
+}
+.models .task-select span:where(:first-child) {
+  display: block;
+  min-width: 0;
+  flex: 1;
+}
+.models .task-select bdi,
 .models .task-select small {
   display: block;
   overflow: hidden;
@@ -133,8 +295,11 @@
   white-space: nowrap;
 }
 .models .task-select small {
-  margin-top: 1px;
+  margin: 1px 0 0;
   font-size: 12px;
+}
+.provider-details > .load-models {
+  justify-self: start;
 }
 .models .model-group .load-models {
   font-size: 13px;
@@ -155,11 +320,22 @@
 .models .model-search input[type="search"] {
   width: 100%;
   border-radius: 99px;
-  padding-left: 34px;
+  padding-inline-start: 34px;
   margin: 0;
 }
+.manual-model {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+}
+.models .manual-trigger {
+  margin-top: 12px;
+  color: var(--green);
+  width: 100%;
+  white-space: normal;
+}
 .task-options {
-  max-height: min(52dvh, 425px);
+  max-height: min(46dvh, 425px);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -171,6 +347,7 @@
   text-align: start;
   white-space: normal;
   padding: 9px 10px;
+  border-radius: 9px;
   overflow-wrap: anywhere;
 }
 .models .task-options button[aria-pressed]:hover {
@@ -202,13 +379,114 @@
 }
 
 .model-rows {
-  margin-top: 16px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  overflow: clip;
+  margin-top: 8px;
 }
-button.model-row:focus-visible {
-  outline-offset: -3px;
+.provider-empty,
+.connection-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--hover);
+  border-radius: 12px;
+}
+.provider-empty {
+  gap: 14px;
+  padding: 20px;
+  margin-top: 16px;
+}
+.models .provider-empty > svg {
+  flex: none;
+  color: var(--green);
+}
+.provider-empty strong {
+  font-weight: 500;
+}
+.provider-list {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+  grid-template-columns: minmax(0, 1fr);
+}
+.connection-row {
+  padding-inline-end: 10px;
+}
+.connection-row:has(.connection-toggle:hover) {
+  background: var(--selected);
+}
+.models .connection-toggle.model-row {
+  background: transparent;
+  min-width: 0;
+  flex: 1;
+  border-radius: 12px;
+  padding: 14px;
+}
+.connection-toggle > svg:last-child {
+  flex: none;
+  color: var(--muted);
+}
+.connection-toggle[aria-expanded="true"] > svg:last-child {
+  transform: rotate(180deg);
+}
+.provider-details {
+  padding: 18px 14px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 28px;
+  overflow-wrap: anywhere;
+}
+.provider-details > :not(section) {
+  grid-column: 1 / -1;
+}
+.provider-details dl {
+  font-size: 13px;
+  margin: 0;
+  display: grid;
+  gap: 8px 16px;
+}
+.provider-details dt {
+  color: var(--muted);
+}
+.provider-details dd {
+  margin: 0;
+  font-weight: 500;
+}
+.provider-info {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+}
+.provider-info dd {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 3px;
+  font-size: 14px;
+}
+.provider-info dd .lucide-key-round {
+  color: var(--green);
+  width: 14px;
+  height: 14px;
+}
+.provider-details section:only-of-type {
+  grid-column: 1 / -1;
+}
+.provider-details > section > h3 {
+  font-size: 14px;
+  font-weight: 500;
+  margin: 0 0 8px;
+}
+.provider-assignments > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.provider-assignments dd {
+  text-align: end;
+}
+.models #endpoint-help a {
+  color: var(--green);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .models .model-row {
   display: flex;
@@ -218,7 +496,7 @@ button.model-row:focus-visible {
   border: none;
   border-radius: 0;
   font-size: 15px;
-  padding: 16px 20px;
+  padding: 13px 0;
   white-space: normal;
   text-align: start;
 }
@@ -227,9 +505,6 @@ button.model-row:focus-visible {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
-}
-.models .model-row + .model-row {
-  border-top: 1px solid var(--line);
 }
 .models .model-row > svg:first-child {
   width: 34px;
@@ -241,30 +516,17 @@ button.model-row:focus-visible {
   color: var(--green);
   stroke-width: 1.75;
 }
-.models .model-row :is(p, small) {
+.models .model-row > :is(div, span) > :is(p, small) {
   margin-top: 3px;
   display: block;
   font-size: 13px;
   font-weight: 450;
 }
-.models .model-row .model-badge {
-  display: inline-block;
-  color: var(--green);
-  padding: 1px 7px;
-  font-size: 12px;
-  font-weight: 570;
-  border-radius: 5px;
-  margin: 0 0 0 9px;
-  background: var(--tint);
-}
 .models .model-row b {
   font-weight: 500;
 }
-.models .task-row {
-  padding-block: 12px;
-}
-.models .task-row > :is(button, .dropdown, small) {
-  width: min(43%, 400px);
+.models .task-row > :is(.task-assignment, .dropdown, small) {
+  width: min(46%, 410px);
   min-width: 0;
   margin: 0;
 }
@@ -334,7 +596,7 @@ body:has(.models dialog[open]) {
   margin-top: 0;
 }
 .model-form .model-actions button:first-child {
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 .models .model-remove {
   color: white;
@@ -348,31 +610,65 @@ body:has(.models dialog[open]) {
 @container workspace (max-width: 650px) {
   .model-defaults {
     grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
+    gap: 16px;
+    padding: 14px;
   }
-  .models .task-row,
-  .models .connection-row {
+  .model-defaults label > span {
+    margin-bottom: 6px;
+  }
+  .model-tabs {
+    gap: 14px;
+    margin-top: 14px;
+  }
+  .models .model-tabs button {
+    font-size: 13px;
+    white-space: normal;
+    flex: 1;
+    padding-block: 10px;
+  }
+  .model-tabs :is(svg, span) {
+    display: none;
+  }
+  .provider-details {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 4px;
+  }
+  .provider-info {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .connection-row {
+    gap: 2px;
+    padding-inline-end: 4px;
+  }
+  .models .connection-toggle.model-row {
+    padding-inline: 10px;
+  }
+  .models .connection-row > .icon {
+    min-width: 36px;
+    min-height: 36px;
+  }
+  .model-notes {
+    flex-direction: column-reverse;
+    align-items: start;
+  }
+  .models .task-select .model-default-label {
+    max-width: 30%;
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .models .task-row {
     flex-wrap: wrap;
   }
-  .models .task-row > :is(button, .dropdown, small) {
+  .models .model-row {
+    gap: 8px;
+  }
+  .models .task-row > :is(.task-assignment, .dropdown, small) {
     width: 100%;
   }
   .models .model-row.task-row > svg:first-child {
     display: none;
-  }
-  .models .connection-row > div {
-    flex-basis: calc(100% - 44px);
-  }
-  .models .connection-row .load-models {
-    margin-right: auto;
-  }
-  .models .model-row > .icon {
-    min-width: 36px;
-    min-height: 36px;
-  }
-  .models .model-row {
-    padding: 14px;
-    gap: 8px;
   }
 }
 @media (max-width: 430px) {
@@ -382,10 +678,7 @@ body:has(.models dialog[open]) {
   .model-form .model-actions button:first-child {
     width: 100%;
   }
-  .models .connection-row > svg:first-child {
+  .models .connection-toggle > svg:first-child {
     display: none;
-  }
-  .models .connection-row > div {
-    flex-basis: 100%;
   }
 }

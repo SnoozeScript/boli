@@ -8,10 +8,12 @@ export const voiceOptions = {
   audio: ["bulbul:v4-pro", "bulbul:v4-flash"],
 } as const;
 export type VoiceTask = keyof typeof voiceOptions;
-export type TaskModels = Partial<Record<TextTask | VoiceTask, string>>;
+export type TaskModels = Partial<Record<"assistant" | TextTask | VoiceTask, string>>;
+export const modelProviders = ["sarvam", "custom", "anthropic"] as const;
+export type ModelProvider = (typeof modelProviders)[number];
 export type ModelProfile = {
   id: string;
-  provider: "sarvam" | "custom";
+  provider: ModelProvider;
   name: string;
   baseUrl: string;
   model: string;
@@ -38,18 +40,26 @@ export function assignedModel(models: ModelProfile[], task: TextTask) {
   const model = profile?.tasks?.[task];
   return profile && model ? { ...profile, model } : undefined;
 }
+export function assistantDefault(models: ModelProfile[]) {
+  const active = models.find((item) => item.active);
+  const model = active?.tasks?.assistant;
+  return active && model ? { ...active, model } : active;
+}
 export function assistantModel(models: ModelProfile[], task: AssistantTask) {
-  return assignedModel(models, task) ?? models.find((item) => item.active);
+  return assignedModel(models, task) ?? assistantDefault(models);
 }
 
 export type ModelSelection = { id: string; model: string };
 export type ModelSettings = {
   active: string | null;
+  // Only set when the assistant uses a different model on the same connection.
+  activeModel?: string;
   speech: string | null;
   tasks: Partial<Record<TextTask, ModelSelection>>;
   voice: Record<VoiceTask, string>;
 };
 export function modelSettings(models: ModelProfile[]): ModelSettings {
+  const active = models.find((item) => item.active);
   const speech = models.find((item) => item.speech);
   const tasks: ModelSettings["tasks"] = {};
   for (const task of textTasks) {
@@ -57,7 +67,11 @@ export function modelSettings(models: ModelProfile[]): ModelSettings {
     if (choice) tasks[task] = { id: choice.id, model: choice.model };
   }
   return {
-    active: models.find((item) => item.active)?.id ?? null,
+    active: active?.id ?? null,
+    ...(active?.tasks?.assistant &&
+      active.tasks.assistant !== active.model && {
+        activeModel: active.tasks.assistant,
+      }),
     speech: speech?.id ?? null,
     tasks,
     voice: {

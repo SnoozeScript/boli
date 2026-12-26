@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { ChatLocation, ChatRef, ChatTarget, Exchange } from "../assistant-history";
 import { efforts, sameTarget, thinkingLevels } from "../assistant-history";
 import type { Form } from "../builder";
-import type { AssistantTask } from "../model-tasks";
+import { type AssistantTask, modelProviders } from "../model-tasks";
 import type { ChatMessage } from "./assistant";
 import { safeText, surveyContext } from "./assistant-tools";
 import type { Database } from "./db";
@@ -17,7 +17,7 @@ export const threadRequest = z.strictObject({
   target: z.strictObject({
     override: z.literal(true).optional(),
     profile: z.uuid().nullable(),
-    provider: z.enum(["custom", "sarvam", "default"]),
+    provider: z.enum([...modelProviders, "default"]),
     model: z.string().max(512),
     endpoint: z.string().max(2048).nullable(),
   }),

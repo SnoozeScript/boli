@@ -6,8 +6,10 @@ import type { ProposalRequest } from "../assistant";
 import type { ChatTarget, Effort } from "../assistant-history";
 import {
   type AssistantTask,
+  assistantDefault,
   assistantModel,
   type ModelCatalog,
+  modelProviders,
   modelSettings,
   type TaskModels,
   textTasks,
@@ -37,7 +39,7 @@ type ChatOptions = { target: ChatTarget; effort?: Effort };
 const credentials = z
   .object({
     id: z.uuid().optional(),
-    provider: z.enum(["sarvam", "custom"]),
+    provider: z.enum(modelProviders),
     baseUrl: z.string().trim().min(1).max(500),
     apiKey: z
       .string()
@@ -54,16 +56,19 @@ export const modelId = z
   .min(1)
   .max(180)
   .regex(/^[!-~]+$/);
-const settings = z.strictObject({
-  active: z.uuid().nullable(),
-  speech: z.uuid().nullable(),
-  tasks: z.partialRecord(z.enum(textTasks), z.strictObject({ id: z.uuid(), model: modelId })),
-  voice: z.strictObject({
-    speak: z.enum(voiceOptions.speak),
-    audio: z.enum(voiceOptions.audio),
-    translate: z.enum(voiceOptions.translate),
-  }),
-});
+const settings = z
+  .strictObject({
+    active: z.uuid().nullable(),
+    activeModel: modelId.optional(),
+    speech: z.uuid().nullable(),
+    tasks: z.partialRecord(z.enum(textTasks), z.strictObject({ id: z.uuid(), model: modelId })),
+    voice: z.strictObject({
+      speak: z.enum(voiceOptions.speak),
+      audio: z.enum(voiceOptions.audio),
+      translate: z.enum(voiceOptions.translate),
+    }),
+  })
+  .refine(({ active, activeModel }) => !activeModel || !!active);
 const name = z.string().trim().min(1).max(80);
 type Profile = typeof profiles.$inferSelect;
 const visible = {
@@ -177,7 +182,7 @@ function modelCatalog(body: unknown, provider: Profile["provider"], apiKey: stri
     models.add(id);
   }
   const ids = [...models].sort();
-  if (provider === "custom") return { models: ids.slice(0, 1000) };
+  if (provider !== "sarvam") return { models: ids.slice(0, 1000) };
   return {
     models: ids,
     provisioned: [...provisioned].sort(),
@@ -198,7 +203,10 @@ export function modelConfig(
   const lastDraft = new Map<string, number>();
   async function active(uid: string, task?: AssistantTask) {
     if (!available) return;
-    if (!task) return (await db.select(visible).from(profiles).where(selected(uid)).limit(1))[0];
+    if (!task)
+      return assistantDefault(
+        await db.select(visible).from(profiles).where(selected(uid)).limit(1),
+      );
     return assistantModel(
       await db.select(visible).from(profiles).where(owned(uid)).limit(20),
       task,
@@ -243,7 +251,7 @@ export function modelConfig(
     return compatibleAssistant(
       { ...profile, model },
       keys.decrypt(profile),
-      modelTransport(url, network),
+      modelTransport(url, network, profile.provider),
     );
   }
   async function connection(
@@ -290,11 +298,16 @@ export function modelConfig(
     const uid = c.get("userId");
     const input = settings.safeParse(await c.req.json().catch(() => null));
     if (!input.success) throw new ModelError("Check your task and model selections.");
-    const { active, speech, tasks, voice } = input.data;
+    const { active, activeModel, speech, tasks, voice } = input.data;
     await update(uid, async (tx) => {
       const rows = await tx.select(visible).from(profiles).where(owned(uid));
       const assignments = new Map<string, TaskModels>();
-      for (const row of rows) assignments.set(row.id, {});
+      for (const row of rows) {
+        const choices: TaskModels = {};
+        if (row.id === active && activeModel && activeModel !== row.model)
+          choices.assistant = activeModel;
+        assignments.set(row.id, choices);
+      }
       if (active && !assignments.has(active)) throw missing();
       if (
         speech &&
@@ -333,7 +346,7 @@ export function modelConfig(
       copyId,
     } = read(z.object({ model: modelId, name, copyId: z.uuid().optional() }), body);
     if (input.id && copyId) throw new ModelError("Choose one profile to edit or copy.");
-    if (input.baseUrl !== tokenBase) await resolvePublic(input.baseUrl, network);
+    if (input.provider !== "sarvam") await resolvePublic(input.baseUrl, network);
     await update(uid, async (tx) => {
       const rows = await tx.select().from(profiles).where(owned(uid));
       if (!input.id && rows.length >= 20) throw new ModelError("You can save up to 20 models.");
@@ -355,7 +368,8 @@ export function modelConfig(
       // Never carry survey data permissions across endpoint changes.
       const sameEndpoint =
         previous?.provider === input.provider && previous.baseUrl === input.baseUrl;
-      const tasks = sameEndpoint ? previous.tasks : {};
+      const tasks = sameEndpoint ? { ...previous.tasks } : {};
+      if (tasks.assistant === model) delete tasks.assistant;
       const values = { ...binding, model, name: label, encryptedKey, speech, tasks };
       if (input.id)
         await tx
@@ -367,23 +381,34 @@ export function modelConfig(
     return c.json(await directory(uid));
   });
   for (const speech of [false, true]) {
-    const flag = (enabled: boolean) => (speech ? { speech: enabled } : { active: enabled });
-    const chosen = speech ? speechSelection : selected;
+    async function reset(tx: Tx, uid: string) {
+      if (speech) {
+        await tx.update(profiles).set({ speech: false }).where(speechSelection(uid));
+        return;
+      }
+      // Clear the assistant override together with its active connection.
+      const [current] = await tx
+        .select({ tasks: profiles.tasks })
+        .from(profiles)
+        .where(selected(uid));
+      if (!current) return;
+      const tasks = { ...current.tasks };
+      delete tasks.assistant;
+      await tx.update(profiles).set({ active: false, tasks }).where(selected(uid));
+    }
     routes.post(speech ? "/speech/reset" : "/reset", async (c) => {
       const uid = c.get("userId");
-      await update(uid, async (tx) => {
-        await tx.update(profiles).set(flag(false)).where(chosen(uid));
-      });
+      await update(uid, (tx) => reset(tx, uid));
       return c.json(await directory(uid));
     });
     routes.post(speech ? "/:id/speech" : "/:id/activate", async (c) => {
       const uid = c.get("userId");
       const id = read(z.uuid(), c.req.param("id"));
       await update(uid, async (tx) => {
-        await tx.update(profiles).set(flag(false)).where(chosen(uid));
+        await reset(tx, uid);
         const changed = await tx
           .update(profiles)
-          .set(flag(true))
+          .set(speech ? { speech: true } : { active: true })
           .where(and(byId(uid, id), speech ? eq(profiles.provider, "sarvam") : undefined))
           .returning({ id: profiles.id });
         if (!changed.length) throw missing();
@@ -420,7 +445,7 @@ export function modelConfig(
       setTimeout(() => {
         if (attempts.get(uid) === next) attempts.delete(uid);
       }, 60000).unref();
-      const send = modelTransport(input.baseUrl, network);
+      const send = modelTransport(input.baseUrl, network, input.provider);
       if (action === "test") {
         const { model } = read(z.object({ model: modelId }), body);
         await compatibleAssistant({ ...input, model }, apiKey, send).test(c.req.raw.signal);

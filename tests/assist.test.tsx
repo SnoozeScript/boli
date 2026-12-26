@@ -62,6 +62,21 @@ test("survey assistant is an inline panel with composer and disclosed model", ()
   expect(html).toContain('href="#models"');
 });
 
+test("the builder composer shows the survey title regardless of the selected question", () => {
+  const view = { page: "Builder", layout: "questions", inspector: "tools" } as const;
+  for (const selectedQuestionId of [undefined, ...survey.fields.map((field) => field.id)]) {
+    const html = render({ remote: "Custom", view: { ...view, selectedQuestionId } });
+    expect(html).toContain('class="sa-focus" title="Water access">Water access</small>');
+    expect(html).not.toMatch(/Q[12] ·|Did you get water today|How long did you wait/);
+  }
+  const untitled = render({
+    remote: "Custom",
+    form: { ...survey, title: "   " },
+    view: { ...view, selectedQuestionId: first.id },
+  });
+  expect(untitled).toContain('class="sa-focus" title="Untitled survey">Untitled survey</small>');
+});
+
 test("the composer combines model and thinking controls with optional data access", () => {
   const target = {
     profile: null,
@@ -107,6 +122,11 @@ test("saved chats render historical survey context and become read-only if the m
     updatedAt: "2026-01-01",
     turns: [
       {
+        prompt: "Start here",
+        content: "First reply",
+        location: { page: "Builder" as const, title: "Water access", question: 1 },
+      },
+      {
         prompt: "My earlier prompt",
         content: "**Earlier reply** <tag>",
         location: { page: "Builder" as const, title: "Water access", question: 2 },
@@ -120,7 +140,8 @@ test("saved chats render historical survey context and become read-only if the m
     loadChat: () => {},
     locked: true,
   });
-  expect(html).toContain("Builder · Water access · Q2");
+  expect(html.match(/class="sa-location">Water access<\/small>/g)).toHaveLength(1);
+  expect(html).not.toMatch(/Q[12]|Builder · Water access/);
   expect(html).toContain("<b>Earlier reply</b> &lt;tag&gt;");
   expect(html).toContain("Now · Responses");
   expect(html).toContain("Chat history");

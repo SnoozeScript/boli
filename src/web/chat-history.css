@@ -60,8 +60,8 @@
   font-size: 12px;
 }
 .sa-location {
-  padding-top: 6px;
-  border-top: 1px solid var(--line);
+  text-align: center;
+  text-wrap: balance;
 }
 .sa-history .sa-row {
   justify-content: space-between;

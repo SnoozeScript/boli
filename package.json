@@ -19,6 +19,7 @@
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.128",
     "@ai-sdk/openai-compatible": "^3.0.112",
     "@base-ui/react": "^1.10.0",
     "@fontsource-variable/dm-sans": "^6.0.0",
