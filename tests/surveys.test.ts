@@ -529,7 +529,9 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
           expect(body.model).toBe("deepseekv4.1-flash-1214");
           expect(body.messages[1].content).toContain("Ask about water");
           expect(body.messages[2].content).toBe("Use clear wording");
-          expect(body.messages[3].content).toBe("Give an example");
+          expect(body.messages[1].content).toBe("Ask about water");
+          expect(body.messages[3].content).toContain("Access");
+          expect(body.messages[3].content.endsWith("Give an example")).toBe(true);
           expect(JSON.stringify(body)).not.toContain("not-for-assistant");
           return Response.json({
             choices: [

@@ -11,12 +11,12 @@ import {
   RefreshCw,
   Search,
 } from "lucide-react";
-import { useContext, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { toForm } from "../builder";
 import { type Call, type Language, languages, type Workspace } from "../shared";
 import { type CallRequest, DirectCall, evidence, hasResponse } from "./DirectCall";
 import { DispatchPanel } from "./DispatchPanel";
-import { StartSurvey, Toolbar } from "./Sidebar";
+import { SetAssistantView, StartSurvey, Toolbar } from "./Sidebar";
 
 function SurveyStarter({ first }: { first: boolean }) {
   const start = useContext(StartSurvey);
@@ -94,6 +94,12 @@ export function Dashboard({
   const overview = page === "#dashboard";
   const { surveys, calls } = workspace;
   const [search, setSearch] = useState("");
+  const setView = useContext(SetAssistantView);
+  useLayoutEffect(() => {
+    if (!search.trim()) return;
+    setView?.({ page: overview ? "Dashboard" : "Surveys", search: search.trim().slice(0, 100) });
+    return () => setView?.();
+  }, [setView, overview, search]);
   const searchInput = useRef<HTMLInputElement>(null);
   const [calling, setCalling] = useState<string>();
   const query = search.trim().toLowerCase();

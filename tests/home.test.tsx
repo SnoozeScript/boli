@@ -43,6 +43,24 @@ test("the hero plays one captioned demo in place and waits for the user to start
   expect(player).toContain('src="/demo/en.vtt"');
 });
 
+test("the video shares a frame with its preview below the hero illustration", () => {
+  const html = renderToStaticMarkup(<Home signedIn={false} />);
+  const [scene, film] = html.split('<section class="film"');
+  expect(scene).toContain('aria-label="Watch demo, 36 seconds"');
+  expect(scene).not.toContain("<video");
+  expect(film).toContain('aria-labelledby="film-title"');
+  expect(film).toMatch(/class="film-frame".*class="film-poster".*<video id="boli-film"/);
+});
+
+test("the walkthrough opens on the call, between survey design and review", () => {
+  const html = renderToStaticMarkup(<Home signedIn={false} />);
+  expect(html.match(/aria-controls="survey-example"/g)).toHaveLength(3);
+  expect(html.match(/aria-current="step"/g)).toHaveLength(1);
+  expect(html).toContain('aria-current="step" aria-describedby="step-call"');
+  expect(html).toContain("Write your questions");
+  expect(html).toContain("Review the answers");
+});
+
 test("the sample call opens on the farmer’s digital skills request with an English translation", () => {
   const html = renderToStaticMarkup(<Home signedIn={false} />);
   const hindi = example("Hindi");

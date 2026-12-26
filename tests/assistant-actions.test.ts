@@ -123,3 +123,24 @@ test("refuse to drop unrecognized saved metadata while staging a different edit"
   expect(result.error).toContain("futureOption");
   expect(result.draft).toBeUndefined();
 });
+
+test("insertAfter preserves downstream order and rejects ambiguous or missing anchors", () => {
+  const fields = [
+    { id: "extra", kind: "text", text: "Where?" },
+    { id: "reason", text: "Why?", kind: "long" },
+  ];
+  const input = { surveyId: "current", fields, insertAfter: "supply" };
+  expect(editDraft(source, input).draft?.fields.map((f) => f.id)).toEqual([
+    "supply",
+    "extra",
+    "reason",
+    "delay",
+    "notes",
+  ]);
+  expect(editDraft(source, { ...input, insertAfter: "@start" }).draft?.fields[0]?.id).toBe("extra");
+  expect(editDraft(source, { ...input, order: ["extra"] }).error).toBeTruthy();
+  expect(editDraft(source, { ...input, insertAfter: "unknown" }).error).toBeTruthy();
+  expect(
+    editDraft(source, { surveyId: "current", fields: [{ id: "notes", text: "[redacted]" }] }).error,
+  ).toBeTruthy();
+});

@@ -313,3 +313,217 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
     }
   },
 );
+
+const draft = formSchema.parse({
+  title: "Workshops",
+  language: "English",
+  fields: [
+    { id: "join", text: "Do you want to join?", kind: "yesno", participation: true },
+    { id: "topic", text: "Which topic?", kind: "single", options: ["Music", "Dance"] },
+  ],
+});
+async function runAgent(content: string, steps: Step[]) {
+  const messages = [{ role: "user" as const, content }];
+  const progress: string[] = [];
+  const turn = assistantTurn(
+    {} as Database,
+    "local",
+    { current: draft, messages },
+    true,
+    {},
+    (name) => progress.push(name),
+  );
+  const requests: ModelRequest[] = [];
+  const ai = assistant(
+    { SARVAM_MODELS_API_KEY: "stub", BOLI_AI_USER_IDS: "local" },
+    async (_, init) => {
+      requests.push(JSON.parse(String(init?.body)));
+      const step = steps.shift();
+      if (!step) throw new Error("Unexpected request");
+      return completion(step);
+    },
+  );
+  const reply = await ai?.chat(messages, new AbortController().signal, turn);
+  expect(steps).toHaveLength(0);
+  return { turn, requests, progress, reply };
+}
+
+test("a working draft can be inspected, tested and repaired without proposing intermediate changes", async () => {
+  const steps = [
+    {
+      name: "editSurvey",
+      input: {
+        surveyId: "current",
+        continueEditing: true,
+        fields: [
+          {
+            id: "why",
+            text: "Why?",
+            kind: "text",
+            rules: [{ source: "topic", op: "equals", value: "Music" }],
+          },
+        ],
+      },
+    },
+    { name: "inspectSurvey", input: {} },
+    {
+      name: "testSurvey",
+      input: {
+        examples: [
+          { id: "join", answer: "Yes" },
+          { id: "topic", answer: "Music" },
+        ],
+      },
+    },
+    { name: "editSurvey", input: { surveyId: "current", remove: ["topic"] } },
+    {
+      name: "editSurvey",
+      input: {
+        surveyId: "current",
+        continueEditing: true,
+        renameOptions: [{ id: "topic", from: "Music", to: "Singing" }],
+      },
+    },
+    { name: "finishSurvey", input: {} },
+  ];
+  const names = steps.map((s) => s.name);
+  const { turn, requests, progress } = await runAgent("Add a follow-up, test and refine it", steps);
+  expect(progress).toEqual(names);
+  expect(requests[2]?.messages.at(-1)?.content).toContain("Why?");
+  expect(requests[3]?.messages.at(-1)?.content).toContain('"nextQuestion":"why"');
+  expect(requests[4]?.messages.at(-1)?.content).toContain("availableIds");
+  expect(turn.proposal?.draft.fields[2]?.rules[0]?.value).toBe("Singing");
+  expect(turn.proposal?.source).toEqual(draft);
+  expect(draft.fields).toHaveLength(2);
+  expect(turn.working).toBeUndefined();
+});
+
+test("read-only reviews and clarifications stop without staging edits", async () => {
+  const { turn, reply } = await runAgent("Review my survey", [
+    { name: "inspectSurvey", input: {} },
+    { name: "askUser", input: { question: "Which group?", choices: ["Students", "Teachers"] } },
+  ]);
+  expect(turn.tools.editSurvey).toBeUndefined();
+  expect(turn.tools.createSurvey).toBeUndefined();
+  expect(turn.tools.testSurvey).toBeDefined();
+  expect(reply).toBe("Which group?");
+  expect(turn.clarification?.choices).toEqual(["Students", "Teachers"]);
+  expect(turn.proposal).toBeUndefined();
+});
+
+test("an incomplete multi-step run cannot expose a partial proposal", async () => {
+  const { turn, reply } = await runAgent("Change the title and add a question", [
+    { name: "editSurvey", input: { surveyId: "current", title: "Dance", continueEditing: true } },
+    "Finished!",
+  ]);
+  expect(reply).toContain("did not finish");
+  expect(turn.proposal).toBeUndefined();
+});
+
+test("parallel proposals cannot race to replace the survey", async () => {
+  const messages = [{ role: "user" as const, content: "Add two questions" }];
+  const turn = assistantTurn({} as Database, "local", { current: draft, messages }, true);
+  let count = 0;
+  const ai = assistant({ SARVAM_MODELS_API_KEY: "stub", BOLI_AI_USER_IDS: "local" }, async () => {
+    if (count++) return completion("Please clarify.");
+    const tool_calls = ["A", "B"].map((title) => ({
+      id: title,
+      type: "function",
+      function: { name: "editSurvey", arguments: JSON.stringify({ surveyId: "current", title }) },
+    }));
+    return Response.json({
+      choices: [
+        {
+          index: 0,
+          message: { role: "assistant", content: null, tool_calls },
+          finish_reason: "tool_calls",
+        },
+      ],
+    });
+  });
+  await ai?.chat(messages, new AbortController().signal, turn);
+  expect(count).toBe(2);
+  expect(turn.proposal).toBeUndefined();
+});
+
+test("JSON-only revisions keep hidden constants on the server and preserve the rest of the draft", async () => {
+  const current = formSchema.parse({
+    ...draft,
+    fields: [
+      ...draft.fields,
+      { id: "tracking", text: "Internal", kind: "hidden", defaultValue: "private-sentinel" },
+      {
+        id: "comment",
+        text: "More?",
+        kind: "long",
+        rules: [{ source: "tracking", op: "equals", value: "private-sentinel" }],
+      },
+    ],
+  });
+  for (const env of [{ BOLI_AI_API_KEY: "test" }, { SARVAM_MODELS_API_KEY: "test" }]) {
+    const client = assistant({ ...env, BOLI_AI_USER_IDS: "local" }, async (_, init) => {
+      const request = String(init?.body);
+      expect(request).not.toContain("private-sentinel");
+      expect(request).toContain("selectedQuestionId");
+      const text = JSON.stringify({ fields: [{ id: "comment", text: "Any suggestions?" }] });
+      return env.SARVAM_MODELS_API_KEY
+        ? completion(text)
+        : Response.json({
+            output: [{ type: "message", content: [{ type: "output_text", text }] }],
+          });
+    });
+    const proposal = await client?.propose("local", {
+      current,
+      prompt: "Reword this question",
+      selectedQuestionId: "comment",
+    });
+    expect(proposal?.fields[2]?.defaultValue).toBe("private-sentinel");
+    const last = current.fields.at(-1);
+    if (!last) throw new Error("Missing test question.");
+    expect(proposal?.fields.at(-1)).toEqual({ ...last, text: "Any suggestions?" });
+  }
+});
+
+test("the activity protocol sends tool names and one validated result without arguments or working drafts", async () => {
+  const db = {
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
+  } as unknown as Database;
+  const auth = {
+    api: { getSession: async () => ({ user: { id: "local" } }) },
+  } as unknown as Parameters<typeof surveys>[1];
+  const steps: Step[] = [
+    {
+      name: "createSurvey",
+      input: { ...draft, title: "temporary-sentinel", continueEditing: true },
+    },
+    { name: "editSurvey", input: { surveyId: "current", title: "Ready" } },
+  ];
+  const ai = assistant({ SARVAM_MODELS_API_KEY: "stub", BOLI_AI_USER_IDS: "local" }, async () =>
+    completion(steps.shift() ?? "unexpected"),
+  );
+  const origin = "http://localhost:5173";
+  const response = await surveys(db, auth, origin, undefined, undefined, ai).request(
+    "/workspace/assist/chat",
+    {
+      method: "POST",
+      headers: { "X-Boli-Stream": "activity", Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        page: "Builder",
+        current: { title: "", language: "English", fields: [] },
+        messages: [{ role: "user", content: "Build me a survey" }],
+      }),
+    },
+  );
+  expect(response.headers.get("content-type")).toContain("application/x-ndjson");
+  const text = await response.text();
+  expect(text).not.toContain("temporary-sentinel");
+  const events = text
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  expect(events).toEqual([
+    { tool: "createSurvey" },
+    { tool: "editSurvey" },
+    { result: expect.objectContaining({ proposal: { draft: { ...draft, title: "Ready" } } }) },
+  ]);
+});

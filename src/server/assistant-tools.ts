@@ -20,7 +20,7 @@ const surveyId = z.uuid();
 const mode = z
   .enum(["phone", "practice"])
   .optional()
-  .describe("Defaults to phone. Use practice for saved test runs.");
+  .describe("Defaults to the active response tab or phone. Use practice for saved tests.");
 const size = 8;
 const missing = { error: "Survey not found." };
 const hidden = "[redacted]";
@@ -47,7 +47,7 @@ function readTool<Shape extends z.ZodRawShape>(
   });
 }
 
-function safeText(value: string) {
+export function safeText(value: string) {
   return value
     .replace(/(?:https?:\/\/|www\.)\S+|\S+@\S+|[a-z0-9_+/=-]{28,}/giu, hidden)
     .replace(/(?:\+?\p{Nd}[\s()./–-]*){7,}/gu, hidden)
@@ -62,7 +62,7 @@ function privateAnswer(f: Field) {
     )
   );
 }
-function surveyQuestions(fields: Field[], from: number, budget = 14000) {
+export function surveyQuestions(fields: Field[], from: number, budget = 14000) {
   const sensitive = new Set(fields.filter(privateAnswer).map((f) => f.id));
   function rule(r: Rule) {
     const redact = sensitive.has(r.source) || (r.reference && sensitive.has(r.reference));
@@ -89,6 +89,7 @@ function surveyQuestions(fields: Field[], from: number, budget = 14000) {
       text: safeText(f.text),
       kind: f.kind,
       required: f.required,
+      participation: f.participation,
     };
     const detail = {
       ...main,
@@ -129,10 +130,17 @@ function surveyQuestions(fields: Field[], from: number, budget = 14000) {
 // The provider needs question IDs and branching structure, never hidden constants.
 // Keep the original form on the server for lossless partial edits.
 export function surveyContext(form: Form) {
+  const { questions, nextQuestion } = surveyQuestions(form.fields, 1);
   return {
     title: safeText(form.title),
     language: form.language,
-    fields: surveyQuestions(form.fields, 1, Infinity).questions.map(({ number: _, ...f }) => f),
+    fields: questions.map(({ number: _, ...f }) => f),
+    ...(nextQuestion && {
+      nextQuestion,
+      remaining: form.fields
+        .slice(nextQuestion - 1)
+        .map((f) => ({ id: f.id, kind: f.kind, text: safeText(f.text) })),
+    }),
   };
 }
 
@@ -144,14 +152,44 @@ function paged<T, U>(rows: T[], current: number, map: (row: T) => U, perPage = s
   };
 }
 
+export type WorkspaceScope = {
+  surveyId?: string;
+  campaignId?: string;
+  mode?: "phone" | "practice";
+  search?: string;
+};
+
 export function workspaceTools(
   db: Database,
   uid: string,
   { includeAnswers }: { includeAnswers: boolean },
+  scope: WorkspaceScope = {},
 ) {
   const owned = (id?: string) => and(eq(surveys.ownerId, uid), id ? eq(surveys.id, id) : undefined);
   const label = { surveyId: surveys.id, title: surveys.title, language: surveys.language };
   const connected = eq(calls.surveyId, surveys.id);
+  const scopedSurvey = surveyId
+    .nullable()
+    .optional()
+    .describe("Defaults to the active saved survey. Pass null for all surveys.");
+  const allCampaigns = z
+    .boolean()
+    .optional()
+    .describe("Ignore the active campaign filter only when explicitly comparing across campaigns.");
+  function responseFilter(
+    id: string | null | undefined,
+    source: "phone" | "practice",
+    all = false,
+  ) {
+    const campaignId =
+      !all && id === scope.surveyId && source === "phone" ? scope.campaignId : undefined;
+    return and(
+      owned(id ?? undefined),
+      eq(calls.mode, source),
+      campaignId ? eq(calls.campaignId, campaignId) : undefined,
+      hasResponse,
+    );
+  }
   const survey = async (id: string) =>
     (
       await db
@@ -228,10 +266,15 @@ export function workspaceTools(
     listSurveys: readTool(
       "Find surveys by title or language. Returns surveyId for other tools, newest first.",
       {
-        search: z.string().trim().max(100).optional(),
+        search: z
+          .string()
+          .trim()
+          .max(100)
+          .optional()
+          .describe("Defaults to the page search. Use an empty string for all."),
         page,
       },
-      async ({ search, page = 1 }) => {
+      async ({ search = scope.search, page = 1 }) => {
         const rows = await db
           .select({
             ...label,
@@ -243,7 +286,7 @@ export function workspaceTools(
             and(
               owned(),
               search
-                ? sql`position(lower(${search}) in lower(${surveys.title} || ' ' || ${surveys.language}::text))>0`
+                ? sql`(position(lower(${search}) in lower(${surveys.title}))>0 or position(lower(${search}) in lower(${surveys.language}::text))>0)`
                 : undefined,
             ),
           )
@@ -256,10 +299,11 @@ export function workspaceTools(
     readSurvey: readTool(
       "Read saved survey questions, IDs and skip logic. Continue at nextQuestion when provided.",
       {
-        surveyId,
+        surveyId: surveyId.optional(),
         fromQuestion: z.number().int().min(1).max(10).optional(),
       },
-      async ({ surveyId, fromQuestion = 1 }) => {
+      async ({ surveyId = scope.surveyId, fromQuestion = 1 }) => {
+        if (!surveyId) return { error: "Choose a saved survey first." };
         const row = await survey(surveyId);
         if (!row) return missing;
         return {
@@ -274,10 +318,10 @@ export function workspaceTools(
     listCalls: readTool(
       "List recent phone call attempts and outcomes, optionally filtered by survey.",
       {
-        surveyId: surveyId.optional(),
+        surveyId: scopedSurvey,
         page,
       },
-      async ({ surveyId, page = 1 }) => {
+      async ({ surveyId = scope.surveyId, page = 1 }) => {
         const rows = await db
           .select({
             ...label,
@@ -288,7 +332,7 @@ export function workspaceTools(
           })
           .from(calls)
           .innerJoin(surveys, connected)
-          .where(and(owned(surveyId), eq(calls.mode, "phone")))
+          .where(and(owned(surveyId ?? undefined), eq(calls.mode, "phone")))
           .orderBy(desc(calls.createdAt), desc(calls.id))
           .limit(size + 1)
           .offset((page - 1) * size);
@@ -298,10 +342,10 @@ export function workspaceTools(
     listCampaigns: readTool(
       "List calling campaigns with names, status, time windows, recipient counts, call attempts and responses.",
       {
-        surveyId: surveyId.optional(),
+        surveyId: scopedSurvey,
         page,
       },
-      async ({ surveyId, page = 1 }) => {
+      async ({ surveyId = scope.surveyId, page = 1 }) => {
         const rows = await db
           .select({
             ...label,
@@ -324,7 +368,7 @@ export function workspaceTools(
               eq(calls.mode, "phone"),
             ),
           )
-          .where(owned(surveyId))
+          .where(owned(surveyId ?? undefined))
           .groupBy(campaigns.id, surveys.id)
           .orderBy(desc(campaigns.createdAt), desc(campaigns.id))
           .limit(size + 1)
@@ -342,11 +386,17 @@ export function workspaceTools(
         ? "Read recent responses. Answers correspond to question order, with private fields redacted. Set mode practice for test runs."
         : "List recent response metadata only. Individual answers are disabled. Use responseSummary for aggregate data.",
       {
-        surveyId: surveyId.optional(),
+        surveyId: scopedSurvey,
+        allCampaigns,
         mode,
         page,
       },
-      async ({ surveyId, mode = "phone", page = 1 }) => {
+      async ({
+        surveyId = scope.surveyId,
+        mode = scope.mode ?? "phone",
+        page = 1,
+        allCampaigns,
+      }) => {
         const perPage = 5;
         const rows = await db
           .select({
@@ -359,7 +409,7 @@ export function workspaceTools(
           })
           .from(calls)
           .innerJoin(surveys, connected)
-          .where(and(owned(surveyId), eq(calls.mode, mode), hasResponse))
+          .where(responseFilter(surveyId, mode, allCampaigns))
           .orderBy(desc(calls.createdAt), desc(calls.id))
           .limit(perPage + 1)
           .offset((page - 1) * perPage);
@@ -392,10 +442,12 @@ export function workspaceTools(
     responseSummary: readTool(
       "Summarize every response to one survey, with fixed choices and numeric statistics. Set mode practice for tests.",
       {
-        surveyId,
+        surveyId: surveyId.optional(),
+        allCampaigns,
         mode,
       },
-      async ({ surveyId, mode = "phone" }) => {
+      async ({ surveyId = scope.surveyId, mode = scope.mode ?? "phone", allCampaigns }) => {
+        if (!surveyId) return { error: "Choose a saved survey first." };
         const row = await survey(surveyId);
         if (!row) return missing;
         const fields = toForm(row).fields;
@@ -438,7 +490,7 @@ export function workspaceTools(
           .select(metrics)
           .from(calls)
           .innerJoin(surveys, connected)
-          .where(and(owned(surveyId), eq(calls.mode, mode), hasResponse));
+          .where(responseFilter(surveyId, mode, allCampaigns));
         if (!result) return missing;
         return {
           surveyId,

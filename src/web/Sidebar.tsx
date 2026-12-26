@@ -24,6 +24,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import type { AssistantView } from "../assistant";
 import type { Form } from "../builder";
 import { ThemePicker } from "./Appearance";
 import type { Member } from "./auth";
@@ -31,6 +32,7 @@ import { Brand } from "./pages";
 
 const AssistantDock = lazy(() => import("./AssistantDock"));
 const Actions = createContext<HTMLDivElement | null>(null);
+export const SetAssistantView = createContext<((view?: AssistantView) => void) | null>(null);
 export const StartSurvey = createContext<((form: Form) => void) | null>(null);
 export function Toolbar({ children }: { children: ReactNode }) {
   const slot = useContext(Actions);
@@ -121,6 +123,7 @@ export function Sidebar({
 }) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [assistant, showAssistant] = useState<boolean>();
+  const [view, setView] = useState<AssistantView>();
   const [scrolled, setScrolled] = useState(false);
   const pane = useRef<HTMLDivElement>(null);
   const drawer = useRef<HTMLDialogElement>(null);
@@ -222,7 +225,9 @@ export function Sidebar({
             onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}
           >
             <StartSurvey.Provider value={onDraft}>
-              <Actions.Provider value={slot}>{children}</Actions.Provider>
+              <SetAssistantView.Provider value={setView}>
+                <Actions.Provider value={slot}>{children}</Actions.Provider>
+              </SetAssistantView.Provider>
             </StartSurvey.Provider>
           </div>
           {assistant !== undefined && (
@@ -231,6 +236,7 @@ export function Sidebar({
                 key={page}
                 open={assistant}
                 screen={screen}
+                view={view?.page === screen ? view : undefined}
                 close={() => showAssistant(false)}
                 apply={onDraft}
               />

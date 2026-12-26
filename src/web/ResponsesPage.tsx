@@ -6,9 +6,9 @@ import {
   RefreshCw,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useState } from "react";
 import type { Call, Survey } from "../shared";
-import { Toolbar } from "./Sidebar";
+import { SetAssistantView, Toolbar } from "./Sidebar";
 
 type RecordRow = Pick<
   Call,
@@ -141,6 +141,17 @@ export function ResponsesPage({
   const byId = new Map(surveys.map((s) => [s.id, s]));
   const filtered = campaignId !== undefined;
   const selected = byId.get(data?.campaign?.surveyId ?? survey);
+  const setView = useContext(SetAssistantView);
+  useLayoutEffect(() => {
+    setView?.({
+      page: "Responses",
+      surveyId: survey || undefined,
+      campaignId,
+      mode: tests ? "practice" : "phone",
+      pageNumber: page,
+    });
+    return () => setView?.();
+  }, [setView, survey, campaignId, tests, page]);
   useEffect(() => {
     const { survey, page } = query;
     const abort = new AbortController();

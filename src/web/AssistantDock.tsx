@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { AssistantReply } from "../assistant";
+import type { AssistantReply, AssistantView } from "../assistant";
 import { pages, type Screen } from "../assistant-pages";
 import type { Form } from "../builder";
 import { type AssistantTask, assistantModel, type Directory } from "../model-tasks";
@@ -8,18 +8,49 @@ import { useNarrow } from "./builder/Panel";
 import "./assistant-dock.css";
 
 const empty: Form = { language: "English", fields: [], title: "" };
-async function assistantRequest<T>(path: string, signal: AbortSignal, params?: object): Promise<T> {
+export async function readActivity(response: Response, progress: (name: string) => void) {
+  if (!response.body) return null;
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return null;
+      const lines = (buffer + value).split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const event = JSON.parse(line);
+        if (event.result) return event.result;
+        if (typeof event.tool === "string") progress(event.tool);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function assistantRequest<T>(
+  path: string,
+  signal: AbortSignal,
+  params?: object,
+  progress?: (name: string) => void,
+): Promise<T> {
   const response = await fetch(`/api/workspace/${path}`, {
     method: params ? "POST" : "GET",
     headers: {
       "Content-Type": "application/json",
-      ...(params && { "X-Boli-Stream": "1" }),
+      ...(params && { "X-Boli-Stream": progress ? "activity" : "1" }),
     },
     body: params && JSON.stringify(params),
     signal,
     redirect: "error",
   });
-  const result = await response.json().catch(() => null);
+  const result = await (progress &&
+  response.headers.get("Content-Type")?.includes("application/x-ndjson")
+    ? readActivity(response, progress)
+    : response.json()
+  ).catch(() => null);
   if (!response.ok || !result || result.error) {
     const message = response.ok
       ? "The reply was interrupted. Your message is still here. Try again."
@@ -32,6 +63,7 @@ export default function AssistantDock({
   open,
   form = empty,
   screen,
+  view,
   apply,
   close,
   initialMode,
@@ -39,6 +71,7 @@ export default function AssistantDock({
   open: boolean;
   form?: Form;
   screen: Screen;
+  view?: AssistantView;
   apply: (draft: Form) => void;
   close: () => void;
   initialMode?: "draft" | "chat";
@@ -121,20 +154,26 @@ export default function AssistantDock({
           open={open}
           expanded={expanded}
           onExpand={small ? undefined : () => expand((v) => !v)}
-          initialMode={initialMode}
+          initialMode={initialMode === "draft" && routes.auto.remote ? "auto" : initialMode}
           form={form}
+          view={view}
           routes={routes}
           pageLabel={screen === "Builder" ? undefined : screen}
           suggestions={[...pages[screen].suggestions]}
           modelChoices={modelChoices}
           selectedModel={selected?.id ?? ""}
           onModelChange={change}
-          chat={(input, signal) =>
-            assistantRequest<AssistantReply>("assist/chat", signal, {
-              ...input,
-              ...routes[input.mode ?? "auto"].binding,
-              page: screen,
-            })
+          chat={(input, signal, progress) =>
+            assistantRequest<AssistantReply>(
+              "assist/chat",
+              signal,
+              {
+                ...input,
+                ...routes[input.mode ?? "auto"].binding,
+                page: screen,
+              },
+              progress,
+            )
           }
           generate={(input, signal) =>
             assistantRequest<Form>("assist", signal, { ...input, ...routes.draft.binding })

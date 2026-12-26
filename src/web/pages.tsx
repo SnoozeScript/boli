@@ -1,4 +1,4 @@
-import { ArrowRight, FileText, ListChecks, LogOut, PhoneCall, UserRound } from "lucide-react";
+import { ArrowRight, ArrowUp, LogOut, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { HeroFilm } from "./HeroFilm";
@@ -27,19 +27,16 @@ export function Header({
   page?: string;
   pending?: boolean;
 }) {
-  const [floating, setFloating] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
-    const onScroll = () => {
-      if (window.scrollY > 32) setFloating(true);
-      else if (window.scrollY <= 8) setFloating(false);
-    };
+    const onScroll = () => setScrolled(window.scrollY > 0);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   return (
-    <header data-floating={floating}>
+    <header data-scrolled={scrolled}>
       <nav aria-label="Main">
         <Brand />
         {user && !home ? (
@@ -110,7 +107,7 @@ export function Footer() {
             window.scrollTo(0, 0);
           }}
         >
-          Back to top
+          Back to top <ArrowUp aria-hidden="true" />
         </button>
       </div>
     </footer>
@@ -155,31 +152,7 @@ export function Home({ signedIn }: { signedIn: boolean }) {
         </div>
         <Voices />
       </HeroFilm>
-      <section className="walkthrough" aria-labelledby="how-it-works">
-        <div>
-          <h2 id="how-it-works">
-            How <em>Boli</em> works
-          </h2>
-          <ol className="steps">
-            <li>
-              <FileText aria-hidden="true" />
-              <h3>Create a survey</h3>
-              <p>Choose a language and add follow-up questions based on what people say.</p>
-            </li>
-            <li>
-              <PhoneCall aria-hidden="true" />
-              <h3>Reach people by phone</h3>
-              <p>Boli calls people who agreed to take part and asks one question at a time.</p>
-            </li>
-            <li>
-              <ListChecks aria-hidden="true" />
-              <h3>Review responses</h3>
-              <p>Read each response and compare answers across calls in your dashboard.</p>
-            </li>
-          </ol>
-        </div>
-        <SurveyExample />
-      </section>
+      <SurveyExample />
     </main>
   );
 }

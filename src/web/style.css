@@ -9,11 +9,11 @@
   --line: #deded5;
   --green: #105634;
   --muted: #555d55;
-  --page-width: min(88%, 1280px);
+  --page-width: min(88%, 1120px);
   color: #181c18;
   background: var(--paper);
   -webkit-font-smoothing: antialiased;
-  scroll-padding-top: 64px;
+  scroll-padding-top: 68px;
 }
 body,
 h1,
@@ -64,7 +64,10 @@ header {
   top: 0;
   z-index: 10;
   padding-block: 6px;
-  pointer-events: none;
+  background: var(--paper);
+}
+header[data-scrolled="true"] {
+  box-shadow: inset 0 -1px var(--line);
 }
 #root {
   display: flex;
@@ -84,68 +87,9 @@ main {
   gap: 14px;
 }
 :where(header) nav {
-  --inset: 20px;
-  --motion: 250ms cubic-bezier(0.32, 0.72, 0, 1);
-  --shrink: 0.68;
-  position: relative;
-  container-type: inline-size;
-  width: calc(var(--page-width) + 2 * var(--inset));
+  width: var(--page-width);
   margin-inline: auto;
-  padding-inline: var(--inset);
-  height: 52px;
-}
-/* Scale the glass separately so lettering and tap targets stay at full size. */
-:where(header) nav::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  opacity: 0;
-  border-radius: 40px / 26px;
-  background: #fffefaeb;
-  backdrop-filter: blur(16px) saturate(140%);
-  box-shadow:
-    0 4px 18px #25211613,
-    0 1px 4px #2521160c,
-    inset 0 0 0 1px #ffffff80;
-  transition:
-    opacity 200ms ease,
-    transform var(--motion);
-}
-:where(header) nav > * {
-  pointer-events: auto;
-}
-header[data-floating="true"] nav::before {
-  opacity: 1;
-  pointer-events: auto;
-}
-@media (prefers-reduced-motion: no-preference) {
-  :where(header) nav > * {
-    transition: translate var(--motion);
-  }
-  header[data-floating="true"] nav::before {
-    transform: scale(var(--shrink), 0.94);
-  }
-  header[data-floating="true"] nav > :first-child {
-    translate: calc(50cqw * (1 - var(--shrink)));
-  }
-  header[data-floating="true"] nav > :last-child {
-    translate: calc(50cqw * (var(--shrink) - 1));
-  }
-}
-@media (max-width: 1023px) {
-  :where(header) nav {
-    --shrink: 0.8;
-    --inset: min(3.5vw, 16px);
-  }
-}
-@media (max-width: 540px) {
-  :where(header) nav {
-    --shrink: 0.91;
-  }
-  :where(header) nav:has(.links) {
-    --shrink: 1;
-  }
+  height: 56px;
 }
 .heading {
   margin: 52px 0 30px;
@@ -333,16 +277,19 @@ a {
   letter-spacing: -0.02em;
   font-weight: 580;
   transition:
-    translate var(--motion, 0s),
     background-color 160ms,
     transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
   gap: 10px;
   justify-content: center;
 }
 :where(header) nav .cta {
-  min-height: 36px;
-  padding: 0 17px;
+  min-height: 38px;
+  padding: 0 18px;
   font-size: 14px;
+  font-weight: 500;
+  background: transparent;
+  color: inherit;
+  border: 1px solid #c9cdc4;
 }
 a.cta:hover,
 button.cta:hover:not(:disabled) {
@@ -377,7 +324,8 @@ button.cta:hover:not(:disabled) {
 }
 footer {
   margin-top: auto;
-  background: linear-gradient(var(--paper), #f1f3ea 82%);
+  background: var(--paper);
+  border-top: 1px solid var(--line);
   color: #45584a;
   font-size: 15px;
   letter-spacing: -0.015em;
@@ -415,7 +363,7 @@ footer {
 }
 .footer-base {
   gap: 18px;
-  padding-block: 6px;
+  padding-block: 6px 14px;
   font-size: 13px;
 }
 .footer-base small {
@@ -423,6 +371,7 @@ footer {
   color: inherit;
 }
 .footer-top {
+  gap: 6px;
   margin-left: auto;
   padding: 0;
   color: var(--green);

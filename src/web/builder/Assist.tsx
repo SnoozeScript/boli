@@ -15,12 +15,14 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import type {
   AssistantProposal,
   AssistantReply,
+  AssistantView,
   Discussion,
   ProposalRequest,
 } from "../../assistant";
 import { pages } from "../../assistant-pages";
-import { comparisons, type Form, fieldNames, type Rule } from "../../builder";
+import { blank, comparisons, type Form, fieldNames, type Rule } from "../../builder";
 import { speechLocales } from "../../shared";
+import { surveyWarnings } from "../../survey-audit";
 import { extractDocument } from "./document";
 
 type Dictation = {
@@ -41,15 +43,20 @@ type Brief = { name: string; text: string };
 type Props = {
   open?: boolean;
   form: Form;
+  view?: AssistantView;
   remote?: string;
   routes?: Record<Mode, { remote?: string; binding: { modelId?: string } }>;
   generate: (input: ProposalRequest, signal: AbortSignal) => Promise<Form>;
-  chat: (input: Discussion, signal: AbortSignal) => Promise<AssistantReply>;
+  chat: (
+    input: Discussion,
+    signal: AbortSignal,
+    progress: (name: string) => void,
+  ) => Promise<AssistantReply>;
   close: () => void;
   apply: (form: Form) => void;
   expanded: boolean;
   onExpand?: () => void;
-  initialMode?: "chat" | "draft";
+  initialMode?: Mode;
   pageLabel?: string;
   suggestions?: string[];
   modelChoices?: { id: string; name: string }[];
@@ -108,7 +115,7 @@ function welcome(mode: Mode, page: string | undefined, editing: boolean, suggest
       : "Review questions, refine wording or change how a call branches.",
     prompts: page
       ? suggestions
-      : ["Review my survey", "Shorten my questions", "Check my skip logic"],
+      : ["Review my survey", "Shorten this question", "Test my skip logic with sample answers"],
   };
 }
 const toolNames: Record<string, string> = {
@@ -119,8 +126,19 @@ const toolNames: Record<string, string> = {
   responseSummary: "Response summary",
   listCalls: "Call history",
   listCampaigns: "Campaigns",
+  inspectSurvey: "Checked survey logic",
+  testSurvey: "Tested a sample path",
+  finishSurvey: "Prepared for review",
   createSurvey: "Created a draft",
   editSurvey: "Proposed edits",
+};
+const progressLabels: Record<string, string> = {
+  createSurvey: "Building your survey…",
+  editSurvey: "Checking the proposed changes…",
+  inspectSurvey: "Reviewing questions and logic…",
+  testSurvey: "Testing a sample path…",
+  finishSurvey: "Preparing your draft…",
+  askUser: "Preparing a question…",
 };
 
 function Activity({ steps }: { steps?: string[] }) {
@@ -161,6 +179,7 @@ export function ReviewDraft({
   open,
   discard,
   apply,
+  busy = false,
 }: {
   draft: Form;
   source?: Form;
@@ -168,7 +187,9 @@ export function ReviewDraft({
   open: boolean;
   discard: () => void;
   apply: (draft: Form) => void;
+  busy?: boolean;
 }) {
+  const warnings = surveyWarnings(draft);
   const removed = source?.fields.filter((old) => !draft.fields.some((f) => f.id === old.id)) ?? [];
   function changeLabel(index: number) {
     const item = draft.fields[index];
@@ -212,6 +233,7 @@ export function ReviewDraft({
               {[
                 changeLabel(index),
                 fieldNames[f.kind],
+                f.participation && "Participation · Ends on refusal",
                 f.required && "Required",
                 f.options.join(", "),
                 f.other && "Other allowed",
@@ -258,6 +280,14 @@ export function ReviewDraft({
           </li>
         ))}
       </ol>
+      {!!warnings.length && (
+        <div className="sa-removed">
+          <b>Things to check</b>
+          {warnings.map((warning) => (
+            <p key={warning}>{warning}</p>
+          ))}
+        </div>
+      )}
       {removed.length > 0 && (
         <div className="sa-removed">
           <b>Questions to remove</b>
@@ -278,10 +308,15 @@ export function ReviewDraft({
         </p>
       )}
       <div className="sa-row">
-        <button type="button" className="plain" onClick={discard}>
+        <button type="button" className="plain" disabled={busy} onClick={discard}>
           Discard
         </button>
-        <button type="button" className="cta" disabled={changed} onClick={() => apply(draft)}>
+        <button
+          type="button"
+          className="cta"
+          disabled={changed || busy}
+          onClick={() => apply(draft)}
+        >
           {open ? "Open in builder" : "Apply draft"}
         </button>
       </div>
@@ -292,6 +327,7 @@ export function ReviewDraft({
 export function Assist({
   open = true,
   form,
+  view,
   remote: defaultRemote,
   routes,
   generate,
@@ -316,9 +352,16 @@ export function Assist({
   const [historyStart, setHistoryStart] = useState(0);
   const [messages, setMessages] = useState<Discussion["messages"]>([]);
   const [proposal, setProposal] = useState<
-    AssistantProposal & { request: string; basis: string; activity?: string[] }
+    AssistantProposal & {
+      messageIndex: number;
+      request: string;
+      basis: string;
+      activity?: string[];
+    }
   >();
   const [activity, setActivity] = useState<Record<number, string[]>>({});
+  const [choices, setChoices] = useState<string[]>();
+  const [progress, setProgress] = useState("");
   const [busy, setBusy] = useState<"draft" | "chat" | "reading">();
   const [listening, setListening] = useState(false);
   const [error, setError] = useState("");
@@ -328,16 +371,29 @@ export function Assist({
   const settingsId = useId();
   const text = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const outgoing = prompt.trim() || (brief ? attachmentPrompt(mode) : "");
+  const outgoing = prompt.trim() || (brief && !proposal ? attachmentPrompt(mode) : "");
   const over = outgoing.length > limit;
   const alert = over ? `Shorten your message by ${outgoing.length - limit} characters.` : error;
   const canShare = !proposal && mode !== "draft" && !brief;
   const remote = routes?.[mode].remote ?? defaultRemote;
   const ready = !!remote;
   const activeMode = mode === "draft" ? "draft" : "chat";
-  const basis = JSON.stringify(form);
+  const basis = JSON.stringify([form, view?.page === "Builder" ? view.surveyId : view]);
+  const stale = !!proposal && proposal.basis !== basis;
   const pending = busy === "draft" || busy === "chat";
+  const selected =
+    view?.page === "Builder" ? form.fields.findIndex((f) => f.id === view.selectedQuestionId) : -1;
   const context = pageLabel ? `On ${pageLabel}` : form.title.trim() || "Untitled survey";
+  const focus =
+    selected >= 0
+      ? `Q${selected + 1} · ${form.fields[selected]?.text || "Blank question"}`
+      : view?.page === "Responses" && !brief && mode !== "draft"
+        ? [
+            view.mode === "practice" ? "Test runs" : "Calls",
+            view.campaignId ? "This campaign" : view.surveyId ? "Selected survey" : "All surveys",
+            `Page ${view.pageNumber}`,
+          ].join(" · ")
+        : undefined;
   const greeting = welcome(
     mode,
     pageLabel,
@@ -381,6 +437,7 @@ export function Assist({
     setMessages([]);
     setHistoryStart(0);
     setActivity({});
+    setChoices(undefined);
     setIncludeAnswers(false);
     setProposal(undefined);
     setError("");
@@ -413,7 +470,9 @@ export function Assist({
     },
     [],
   );
-  const openMode = useEffectEvent(switchMode);
+  const openMode = useEffectEvent((next: Mode) => {
+    if (!proposal) switchMode(next);
+  });
   useEffect(() => {
     if (!open) {
       job.current?.abort();
@@ -482,7 +541,7 @@ export function Assist({
       if (recorder.current) return recorder.current.stop();
       const reader = new Recognizer();
       recorder.current = reader;
-      reader.lang = speechLocales[form.language];
+      reader.lang = speechLocales[proposal?.draft.language ?? form.language];
       reader.onend = () => {
         if (recorder.current !== reader) return;
         recorder.current = null;
@@ -508,41 +567,83 @@ export function Assist({
     }
   }
   async function send() {
-    if (!ready || job.current || proposal || listening || !outgoing || over) return;
+    if (!ready || job.current || stale || listening || !outgoing || over) return;
     const controller = new AbortController();
     job.current = controller;
     const { signal } = controller;
-    const current = { ...form, fields: form.fields.filter((f) => f.text.trim()) };
+    const first = form.fields[0];
+    const empty =
+      form.fields.length === 1 &&
+      first &&
+      JSON.stringify(first) === JSON.stringify(blank("", first.id));
+    const current = proposal?.draft ?? (empty ? { ...form, fields: [] } : form);
+    const selectedQuestionId = current.fields.find((f) => f.id === form.fields[selected]?.id)?.id;
     setBusy(activeMode);
+    setProgress("");
     setError("");
     try {
       if (mode === "draft") {
-        const draft = await generate({ current, prompt: outgoing, document: brief?.text }, signal);
+        const draft = await generate(
+          { current, selectedQuestionId, prompt: outgoing, document: brief?.text },
+          signal,
+        );
         if (!signal.aborted)
           setProposal({
             draft,
-            source: current.fields.length ? current : undefined,
+            source: proposal ? proposal.source : current.fields.length ? current : undefined,
+            messageIndex: messages.length,
             request: outgoing,
             basis,
           });
       } else {
         const next: Discussion["messages"] = [...messages, { role: "user", content: outgoing }];
+        const history = [...next];
+        if (proposal)
+          history.splice(
+            proposal.messageIndex,
+            0,
+            { role: "user", content: proposal.request },
+            {
+              role: "assistant",
+              content:
+                "A draft is awaiting review. The latest questionnaire is in the current view.",
+            },
+          );
+        if (choices && last)
+          history[history.length - 2] = {
+            role: "assistant",
+            content: [last, ...choices].join("\n"),
+          };
         const reply = await chat(
           {
             current,
-            messages: next.slice(historyStart).slice(-7),
+            reviewing: !!proposal,
+            view:
+              view?.page === "Builder" ? { ...view, selectedQuestionId } : brief ? undefined : view,
+            messages: history.slice(historyStart).slice(-7),
             mode,
             includeAnswers,
             document: brief?.text,
           },
           signal,
+          (name) => {
+            if (!signal.aborted)
+              setProgress(
+                progressLabels[name] ??
+                  (toolNames[name] ? `Checking ${toolNames[name]?.toLowerCase()}…` : ""),
+              );
+          },
         );
         if (signal.aborted) return;
+        setChoices(reply.choices);
         if (reply.proposal) {
           setProposal({
             ...reply.proposal,
-            source: reply.proposal.source ?? (current.fields.length ? current : undefined),
-            activity: reply.activity,
+            source: proposal
+              ? proposal.source
+              : (reply.proposal.source ?? (current.fields.length ? current : undefined)),
+            activity: [...new Set([...(proposal?.activity ?? []), ...(reply.activity ?? [])])],
+            messageIndex: messages.length,
             request: outgoing,
             basis,
           });
@@ -566,6 +667,27 @@ export function Assist({
       }
     }
   }
+  const entries = messages.map((message, i) => (
+    <div className={message.role === "user" ? "sa-user" : "sa-reply"} key={String(i + 1)}>
+      <Activity steps={activity[i]} />
+      {message.content}
+      {i === messages.length - 1 && !busy && !proposal && !choices && (
+        <button
+          className="plain"
+          type="button"
+          onClick={() => {
+            if (!last || last.length > limit)
+              return setError("Copy a shorter excerpt to use as draft instructions.");
+            switchMode("draft", last);
+            setError("");
+            text.current?.focus();
+          }}
+        >
+          Use reply as draft instructions
+        </button>
+      )}
+    </div>
+  ));
   const placeholder = listening
     ? "Listening…"
     : brief
@@ -731,27 +853,7 @@ export function Assist({
                 </div>
               </div>
             )}
-            {messages.map((message, i) => (
-              <div className={message.role === "user" ? "sa-user" : "sa-reply"} key={String(i + 1)}>
-                <Activity steps={activity[i]} />
-                {message.content}
-                {i === messages.length - 1 && !busy && !proposal && (
-                  <button
-                    className="plain"
-                    type="button"
-                    onClick={() => {
-                      if (!last || last.length > limit)
-                        return setError("Copy a shorter excerpt to use as draft instructions.");
-                      switchMode("draft", last);
-                      setError("");
-                      text.current?.focus();
-                    }}
-                  >
-                    Use reply as draft instructions
-                  </button>
-                )}
-              </div>
-            ))}
+            {entries.slice(0, proposal?.messageIndex)}
             {proposal && (
               <>
                 <div className="sa-user">
@@ -762,15 +864,37 @@ export function Assist({
                 <ReviewDraft
                   source={proposal.source}
                   draft={proposal.draft}
-                  changed={proposal.basis !== basis}
+                  changed={stale}
+                  busy={!!busy || listening}
                   open={!!pageLabel}
                   discard={() => {
                     setProposal(undefined);
+                    setChoices(undefined);
                     setPrompt(proposal.request);
                   }}
                   apply={apply}
                 />
               </>
+            )}
+            {proposal && entries.slice(proposal.messageIndex)}
+            {choices && !pending && !stale && (
+              <fieldset className="sa-choices" aria-label="Suggested replies">
+                {choices.map((choice) => (
+                  <button
+                    key={choice}
+                    type="button"
+                    className="plain"
+                    disabled={!!busy || listening}
+                    onClick={() => {
+                      setPrompt(choice);
+                      setError("");
+                      text.current?.focus();
+                    }}
+                  >
+                    {choice}
+                  </button>
+                ))}
+              </fieldset>
             )}
             {brief && !proposal && !pending && (
               <div className="sa-document">
@@ -803,7 +927,9 @@ export function Assist({
             {pending && (
               <div className="sa-pending">
                 <div className="sa-user">{outgoing}</div>
-                <p>{busy === "draft" ? "Preparing your draft…" : "Thinking…"}</p>
+                <p role="status">
+                  {busy === "draft" ? "Preparing your draft…" : progress || "Thinking…"}
+                </p>
               </div>
             )}
             {alert && <p role="alert">{alert}</p>}
@@ -823,7 +949,7 @@ export function Assist({
               void send();
             }}
           >
-            {!proposal && (
+            {!stale && (
               <div className="sa-box">
                 <input
                   ref={picker}
@@ -837,6 +963,15 @@ export function Assist({
                   }}
                 />
                 {busy === "reading" && <small role="status">Reading document…</small>}
+                {proposal ? (
+                  <small className="sa-focus">Refining · {proposal.draft.title}</small>
+                ) : (
+                  focus && (
+                    <small className="sa-focus" title={focus}>
+                      {focus}
+                    </small>
+                  )
+                )}
                 {canShare && includeAnswers && (
                   <button
                     type="button"
@@ -848,7 +983,7 @@ export function Assist({
                     Sharing answers <X aria-hidden="true" />
                   </button>
                 )}
-                {brief && (
+                {brief && !proposal && (
                   <div className="sa-brief">
                     <FileText />
                     <span title={brief.name}>{brief.name}</span>
@@ -867,7 +1002,7 @@ export function Assist({
                   ref={text}
                   rows={1}
                   aria-label="Message assistant"
-                  placeholder={placeholder}
+                  placeholder={proposal ? "Ask for a change before applying…" : placeholder}
                   value={pending ? "" : prompt}
                   readOnly={!!busy || listening}
                   maxLength={limit}
@@ -885,7 +1020,7 @@ export function Assist({
                     e.preventDefault();
                     if (brief)
                       return setError("Remove the current document before pasting a long text.");
-                    if (pasted.length <= limit)
+                    if (proposal || pasted.length <= limit)
                       return setError("Shorten your message before pasting.");
                     void attach(new File([pasted], "Pasted text.txt", { type: "text/plain" }));
                   }}
@@ -905,12 +1040,13 @@ export function Assist({
                     type="button"
                     className="icon"
                     aria-label="Attach survey brief"
+                    hidden={!!proposal}
                     title={
                       brief
                         ? "Remove the current document first"
                         : "Attach PDF, Word (.docx), TXT, Markdown or CSV"
                     }
-                    disabled={!!busy || listening || !!brief}
+                    disabled={!!busy || listening || !!brief || !!proposal}
                     onClick={() => picker.current?.click()}
                   >
                     <Paperclip />
@@ -920,7 +1056,7 @@ export function Assist({
                       aria-label="Assistant mode"
                       title={greeting.detail}
                       value={mode}
-                      disabled={!!busy}
+                      disabled={!!busy || !!proposal}
                       onChange={(e) => switchMode(e.target.value as Mode)}
                     >
                       <option value="auto">Auto</option>

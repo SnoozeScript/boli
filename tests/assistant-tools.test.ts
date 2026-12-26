@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { inArray } from "drizzle-orm";
 import { blank, type Field } from "../src/builder";
+import { assistantContext } from "../src/server/assistant-context";
 import { surveyContext, workspaceTools } from "../src/server/assistant-tools";
 import { type Database, database, migrate } from "../src/server/db";
 import {
@@ -139,6 +140,56 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         { ...activity(), surveyId: foreign, answers: ["Foreign answer"] },
       ]);
       const tools = workspaceTools(db, uid, { includeAnswers: false });
+      const input = {
+        current: { title: "New unsaved title", language: "English" as const, fields },
+        messages: [{ role: "user" as const, content: "How many answers?" }],
+      };
+      const builder = {
+        page: "Builder",
+        surveyId: own,
+        layout: "flow",
+        inspector: "logic",
+        selectedQuestionId: "delay",
+      } as const;
+      const open = await assistantContext(db, uid, { ...input, view: builder }, "Builder");
+      const snapshot = JSON.stringify(open?.messages);
+      expect(snapshot).toContain("New unsaved title");
+      expect(snapshot).toContain("Water 100%");
+      expect(open?.messages[0]?.content).toContain('"unsavedChanges":true');
+      expect(snapshot).not.toContain("not-public");
+      expect(
+        await assistantContext(db, other, { ...input, view: builder }, "Builder"),
+      ).toBeUndefined();
+      const responses = {
+        page: "Responses",
+        campaignId: campaign,
+        mode: "phone",
+        pageNumber: 1,
+      } as const;
+      const filtered = await assistantContext(db, uid, { ...input, view: responses }, "Responses");
+      expect(filtered?.scope.surveyId).toBe(own);
+      expect(JSON.stringify(filtered?.messages)).not.toContain("9876543210");
+      expect(
+        await assistantContext(db, other, { ...input, view: responses }, "Responses"),
+      ).toBeUndefined();
+      const scoped = workspaceTools(db, uid, { includeAnswers: false }, filtered?.scope);
+      expect(await scoped.responseSummary.execute({}, context)).toMatchObject({ total: 1 });
+      expect(await scoped.responseSummary.execute({ allCampaigns: true }, context)).toMatchObject({
+        total: 2,
+      });
+      expect(await scoped.listResponses.execute({}, context)).toMatchObject({
+        items: [{ surveyId: own }],
+      });
+      const tests = workspaceTools(
+        db,
+        uid,
+        { includeAnswers: false },
+        { surveyId: own, mode: "practice" },
+      );
+      expect(await tests.responseSummary.execute({}, context)).toMatchObject({
+        total: 1,
+        mode: "practice",
+      });
       const withAnswers = workspaceTools(db, uid, { includeAnswers: true });
       const outputs: unknown[] = [];
       const inspect = async (result: unknown) => {

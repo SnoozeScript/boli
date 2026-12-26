@@ -169,10 +169,6 @@ export default function Studio({
       : invalid?.code === "custom"
         ? invalid.message
         : "Complete the choices and conditions.";
-  const readyForAI =
-    valid ||
-    fields.every((f) => !f.text.trim()) ||
-    formSchema.safeParse({ ...form, title: "Draft" }).success;
   function change(patch: Partial<Form>) {
     setHistory([...history.slice(-49), form]);
     setFuture([]);
@@ -531,7 +527,7 @@ export default function Studio({
                 <button
                   className="assist"
                   type="button"
-                  disabled={busy || !readyForAI}
+                  disabled={busy}
                   onClick={() => openAssistant("draft")}
                 >
                   <Sparkles />
@@ -590,6 +586,13 @@ export default function Studio({
             open={!!assistantPanel}
             form={form}
             screen="Builder"
+            view={{
+              page: "Builder",
+              surveyId: existing?.id,
+              selectedQuestionId: step ?? current?.id,
+              layout: flow ? "flow" : outline ? "compact" : "questions",
+              inspector: tab,
+            }}
             initialMode={assistantPanel === "draft" ? "draft" : undefined}
             close={() => setAssistantPanel(false)}
             apply={(proposal) => {
@@ -688,11 +691,7 @@ export default function Studio({
               {tab === "tools" && (
                 <>
                   <div className="model-tools">
-                    <button
-                      type="button"
-                      disabled={busy || !readyForAI}
-                      onClick={() => openAssistant("draft")}
-                    >
+                    <button type="button" disabled={busy} onClick={() => openAssistant("draft")}>
                       <Sparkles />
                       Draft with AI
                     </button>

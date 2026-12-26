@@ -462,7 +462,7 @@ export function modelConfig(
       turn?: AssistantTurn,
       expected?: string,
     ) {
-      return (await connection(uid, id, explicit, turn?.readOnly ? "chat" : "auto", expected)).chat(
+      return (await connection(uid, id, explicit, turn?.chatMode ? "chat" : "auto", expected)).chat(
         messages,
         signal,
         turn,

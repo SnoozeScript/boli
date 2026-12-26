@@ -54,13 +54,17 @@ To keep a practice test, save the survey first. Run the practice conversation to
 
 Open **Assistant** in the toolbar. Connect a model in **AI models** or use a server default enabled for your account. You can type a question, attach a document, or dictate in a supported browser. The panel opens beside your work on desktop. Closing it keeps the chat in memory on that page. **New chat** clears the conversation and attachments.
 
-- **Auto** can look up workspace data and propose a new survey or changes to an existing one. Try “Find my Digital skills survey and ask everyone how they prefer to learn a new skill.”
+- **Auto** can look up workspace data, propose a survey and test its branches with sample answers. **Draft with AI** starts here when an Auto model is configured. Try “Ask whether the caller attended the workshop. Only ask attendees for a rating. Test both paths.”
 - **Chat** can look up the same data and answer questions. Survey editing tools are disabled in this mode.
-- **Draft** sends your description and current survey directly to a model that supports JSON output. It works without tool calling.
+- **Draft** works with JSON output alone. For an existing questionnaire, Boli asks for changes by question ID and checks the merged result.
 
-Look over the proposed questions, conditions and removals. From a workspace page, choose **Open in builder** to review an unsaved copy. In the builder, choose **Apply draft** to update your working survey. **Undo** reverses the change. Save separately to keep it. Your original saved survey stays intact.
+Select a question in the builder and try “Shorten this question” or “Add a follow-up after this question.” The composer shows the current question. If the assistant asks for clarification, choose a suggested reply or type your own. Review the proposed questions, conditions, warnings and removals. You can request more changes in the same panel before applying anything.
 
-The selected provider receives your message, attached brief, recent conversation, page description and the current questionnaire in the builder. In Auto and Chat it can also request your survey definitions, workspace totals, response summaries, call outcomes, campaign details and saved test results. The assistant lists the tools it used with each reply. It cannot place calls, schedule campaigns or save changes.
+From a workspace page, choose **Open in builder** to review an unsaved copy. In the builder, choose **Apply draft** to update your working survey. **Undo** reverses the change. Save separately to keep it. Your original saved survey stays intact.
+
+Auto and Chat receive the current page and relevant filters with each message. In the builder, they use your latest unsaved questions, selection, layout and last inspector tab. Response lookups use the saved survey. On Responses, they default to the current survey, source and campaign filters. On Dashboard and Surveys, survey searches default to your search text. Start a new chat to clear earlier conversation context.
+
+The selected provider receives your message, attached brief and a summary of the current questionnaire when available. Boli omits hidden defaults and masks common contact details in survey context. Auto and Chat also send recent conversation and can request survey definitions, workspace totals, response summaries, call outcomes, campaign details and saved test results. The assistant shows tool activity as it works. It cannot place calls, schedule campaigns or save changes. See the [assistant tool audit](docs/assistant-audit.md) for implementation details and limits.
 
 Individual answers are off by default. **Share individual answers with this model** lets the model request excerpts for this chat. The lookup tools omit contact lists, keys and answers to phone, email and hidden fields. Free text can still contain personal details. Use only providers you trust and keep sensitive content out of messages and survey drafts. Starting a new chat or switching models resets answer sharing.
 

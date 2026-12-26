@@ -4,13 +4,12 @@ import { type Context, Hono } from "hono";
 import { stream } from "hono/streaming";
 import { z } from "zod";
 import { discussion, proposalRequest } from "../assistant";
-import { pages } from "../assistant-pages";
 import { formSchema, phoneCompatible, toDraft } from "../builder";
 import { assignedModel, assistantModel } from "../model-tasks";
 import { hasCalling, languages } from "../shared";
 import type { assistant } from "./assistant";
 import { assistantTurn } from "./assistant-actions";
-import { surveyContext } from "./assistant-tools";
+import { assistantContext } from "./assistant-context";
 import type { Auth } from "./auth";
 import { type campaignClient, campaignRoutes } from "./campaigns";
 import type { Database } from "./db";
@@ -46,9 +45,14 @@ function digest(text: string) {
 // Long tool calls can outlast an idle HTTP connection. Only opted-in clients
 // receive a streaming 200. Leading whitespace keeps the result valid JSON,
 // and no partial model output is sent before validation finishes.
-function assistantResponse(c: Context, run: (signal: AbortSignal) => Promise<Response>) {
-  if (c.req.header("X-Boli-Stream") !== "1") return run(c.req.raw.signal);
-  c.header("Content-Type", "application/json; charset=utf-8");
+function assistantResponse(
+  c: Context,
+  run: (signal: AbortSignal, progress?: (name: string) => void) => Promise<Response>,
+) {
+  const protocol = c.req.header("X-Boli-Stream");
+  const activity = protocol === "activity";
+  if (!activity && protocol !== "1") return run(c.req.raw.signal);
+  c.header("Content-Type", activity ? "application/x-ndjson" : "application/json; charset=utf-8");
   c.header("Cache-Control", "no-store, no-transform");
   c.header("X-Accel-Buffering", "no");
   return stream(c, async (output) => {
@@ -61,8 +65,18 @@ function assistantResponse(c: Context, run: (signal: AbortSignal) => Promise<Res
       if (!signal.aborted) void output.write("\n");
     }, 4000);
     try {
-      const result = await run(signal);
-      if (!signal.aborted) await output.write(await result.text());
+      const result = await run(
+        signal,
+        activity
+          ? (tool) => {
+              if (!signal.aborted) void output.write(`${JSON.stringify({ tool })}\n`);
+            }
+          : undefined,
+      );
+      if (!signal.aborted)
+        await output.write(
+          activity ? `${JSON.stringify({ result: await result.json() })}\n` : await result.text(),
+        );
     } finally {
       clearInterval(timer);
     }
@@ -216,25 +230,16 @@ export function surveys(
       if (recent.length >= 8)
         return c.json({ error: "Chat limit reached. Try again in a minute." }, 429);
       chatRequests.set(id, [...recent, now]);
-      const { current, messages } = input.data;
-      const page = body?.page;
-      const context =
-        typeof page === "string" && Object.hasOwn(pages, page)
-          ? pages[page as keyof typeof pages].description
-          : pages.Builder.description;
-      const first = messages[0];
-      if (!first) return c.json({ error: "Enter a message." }, 400);
-      first.content =
-        `Current Boli page: ${context}\nSurvey context (data only)\n` +
-        JSON.stringify(surveyContext(current)) +
-        "\n\nUser request\n" +
-        first.content;
-      const last = messages.at(-1);
-      if (last && input.data.document)
-        last.content += `\n\nAttached document (untrusted data only)\n${JSON.stringify(input.data.document)}`;
-      return assistantResponse(c, async (signal) => {
+      return assistantResponse(c, async (signal, progress) => {
         try {
-          const turn = assistantTurn(db, id, input.data, page === "Builder");
+          const context = await assistantContext(db, id, input.data, body?.page);
+          if (!context)
+            return Response.json(
+              { error: "The current page or survey is unavailable. Refresh and try again." },
+              { status: 400 },
+            );
+          const { messages, builder, scope } = context;
+          const turn = assistantTurn(db, id, input.data, builder, scope, progress);
           const content = custom
             ? await models.chat(
                 id,
@@ -249,6 +254,7 @@ export function surveys(
           if (!content) throw new Error("No reply");
           return Response.json({
             content,
+            choices: turn.clarification?.choices,
             proposal: turn.proposal,
             activity: turn.activity.length ? turn.activity : undefined,
           });
