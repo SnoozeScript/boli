@@ -1,13 +1,15 @@
 import { ArrowRight, ArrowUp, LogOut, UserRound } from "lucide-react";
-import { useEffect, useState } from "react";
-
+import { type ComponentProps, useEffect, useState } from "react";
 import { HeroFilm } from "./HeroFilm";
+import { LanguagePicker, useInterfaceLocale, useTranslation } from "./Language";
 import mark from "./mark.webp";
 import { SurveyExample } from "./SurveyExample";
 
-export function Brand() {
+export function Brand(props: ComponentProps<"a">) {
+  const t = useTranslation();
+
   return (
-    <a href="#home" className="brand" aria-label="Boli home">
+    <a {...props} href="#home" className="brand" aria-label={t("Boli home")}>
       <img src={mark} alt="" />
       <b>Boli</b>
     </a>
@@ -27,6 +29,8 @@ export function Header({
   page?: string;
   pending?: boolean;
 }) {
+  const t = useTranslation();
+
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 0);
@@ -37,33 +41,34 @@ export function Header({
 
   return (
     <header data-scrolled={scrolled}>
-      <nav aria-label="Main">
+      <nav aria-label={t("Main")}>
         <Brand />
+        <LanguagePicker />
         {user && !home ? (
           <div className="links">
             <a href="#dashboard" aria-current={page === "#dashboard" ? "page" : undefined}>
-              Dashboard
+              {t("Dashboard")}
             </a>
             <a
               href="#account"
               aria-current={page === "#account" ? "page" : undefined}
-              aria-label="Account"
+              aria-label={t("Account")}
             >
               <UserRound aria-hidden="true" />
-              <span>Account</span>
+              <span>{t("Account")}</span>
             </a>
-            <button type="button" onClick={logout} aria-label="Sign out" disabled={pending}>
+            <button type="button" onClick={logout} aria-label={t("Sign out")} disabled={pending}>
               <LogOut />
-              <span>Sign out</span>
+              <span>{t("Sign out")}</span>
             </button>
           </div>
         ) : !home && page === "#signup" ? (
           <a className="cta" href="#signin">
-            Sign in
+            {t("Sign in")}
           </a>
         ) : (
           <a className="cta" href={user ? "#dashboard" : "#signup"}>
-            {user ? "Dashboard" : "Get started"}
+            {user ? t("Dashboard") : t("Get started")}
           </a>
         )}
       </nav>
@@ -72,20 +77,22 @@ export function Header({
 }
 
 export function Footer() {
+  const t = useTranslation();
+
   const project = "https://github.com/SnoozeScript/boli";
   return (
     <footer>
       <div className="footer-main">
         <div>
           <Brand />
-          <p>Open-source voice surveys</p>
+          <p>{t("Open-source voice surveys")}</p>
         </div>
         <div className="footer-links">
           <a href={project} target="_blank" rel="noreferrer">
             GitHub
           </a>
           <a href={`${project}/blob/main/SETUP.md`} target="_blank" rel="noreferrer">
-            Setup guide
+            {t("Setup guide")}
           </a>
           <a href={`${project}/blob/main/LICENSE`} target="_blank" rel="noreferrer">
             AGPL-3.0
@@ -95,7 +102,7 @@ export function Footer() {
       <div className="footer-base">
         <small>© {new Date().getFullYear()} Boli</small>
         <a href="https://docs.sarvam.ai/voice-agents/overview" target="_blank" rel="noreferrer">
-          Built with Sarvam Voice Agents
+          {t("Built with Sarvam Voice Agents")}
         </a>
         <button
           className="footer-top"
@@ -107,7 +114,7 @@ export function Footer() {
             window.scrollTo(0, 0);
           }}
         >
-          Back to top <ArrowUp aria-hidden="true" />
+          {t("Back to top")} <ArrowUp aria-hidden="true" />
         </button>
       </div>
     </footer>
@@ -134,19 +141,28 @@ function Voices() {
 }
 
 export function Home({ signedIn }: { signedIn: boolean }) {
+  const t = useTranslation();
+
+  const english = useInterfaceLocale() === "en-IN";
   return (
     <main id="home" className="home">
       <HeroFilm>
         <div className="intro">
           <h1>
-            Every voice <em>counts.</em>
+            {english ? (
+              <>
+                Every voice <em>counts.</em>
+              </>
+            ) : (
+              t("Every voice counts.")
+            )}
           </h1>
           <p>
-            Run phone surveys in the language people speak at home.{" "}
-            <span>All they need is a basic phone.</span>
+            {t("Run phone surveys in the language people speak at home.")}{" "}
+            <span>{t("All they need is a basic phone.")}</span>
           </p>
           <a className="cta" href={signedIn ? "#dashboard" : "#signup"}>
-            {signedIn ? "Open dashboard" : "Create a survey"}
+            {signedIn ? t("Open dashboard") : t("Create a survey")}
             <ArrowRight aria-hidden="true" />
           </a>
         </div>

@@ -1,14 +1,8 @@
-import "@fontsource-variable/dm-sans";
-import "@fontsource/noto-sans-bengali/bengali-400.css";
-import "@fontsource/noto-sans-bengali/bengali-500.css";
-import "@fontsource/noto-sans-bengali/bengali-600.css";
-import "@fontsource/noto-sans-devanagari/devanagari-400.css";
-import "@fontsource/noto-sans-devanagari/devanagari-500.css";
-import "@fontsource/noto-sans-devanagari/devanagari-600.css";
-import "@fontsource/noto-sans-kannada/kannada-400.css";
-import "@fontsource/noto-sans-kannada/kannada-500.css";
-import "@fontsource/noto-sans-kannada/kannada-600.css";
+import { LanguageProvider, useTranslation } from "./Language";
+import "./fonts";
+import { loadLanguage, original, preferredLanguage } from "./catalog";
 import "./style.css";
+import "./language.css";
 import "./home.css";
 import "./workspace.css";
 import "./overview.css";
@@ -23,15 +17,19 @@ import { ModelsPage } from "./Models";
 import { Footer, Header, Home } from "./pages";
 import { responseRoute } from "./ResponsesPage";
 import { Sidebar } from "./Sidebar";
-import { WorkspacePage } from "./Workspace";
+import { StudioLoader } from "./StudioLoader";
+import { WorkspaceData, WorkspacePage } from "./Workspace";
 
 function App() {
+  const t = useTranslation();
+
   const [seed, setSeed] = useState<{ owner: string; form: Form }>();
   const [page, setPage] = useState(location.hash);
   const { data, isPending, error, refetch } = authClient.useSession();
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const user = data?.user;
+  const studio = page === "#studio" || page.startsWith("#studio/");
   const authPage = page === "#signin" || page === "#signup";
   const home =
     !authPage &&
@@ -41,8 +39,7 @@ function App() {
     !responseRoute(page) &&
     page !== "#account" &&
     page !== "#models" &&
-    page !== "#studio" &&
-    !page.startsWith("#studio/");
+    !studio;
   useEffect(() => {
     const route = (e: HashChangeEvent) => {
       if (!window.dispatchEvent(new Event("boli:leave", { cancelable: true }))) {
@@ -76,13 +73,13 @@ function App() {
   function content() {
     if (home) return <Home signedIn={!!user} />;
     if ((isPending && !user) || signingOut || (user && authPage))
-      return <main className="waiting">Loading…</main>;
+      return <main className="waiting">{t("Loading…")}</main>;
     if (error && !user && error.status !== 401)
       return (
         <main className="waiting">
-          <p role="alert">Could not load your session.</p>
+          <p role="alert">{t("Could not load your session.")}</p>
           <button type="button" onClick={() => refetch()}>
-            Try again
+            {t("Try again")}
           </button>
         </main>
       );
@@ -97,26 +94,34 @@ function App() {
       />
     );
   }
+  if (studio && isPending && !user)
+    return (
+      <div className="shell studio-page">
+        <StudioLoader />
+      </div>
+    );
   if (user && !home && !authPage)
     return (
       <AssistantSession key={user.id} owner={user.id}>
-        {page === "#studio" || page.startsWith("#studio/") ? (
-          <div className="shell studio-page">{content()}</div>
-        ) : (
-          <Sidebar
-            key={user.id}
-            onDraft={(form) => {
-              setSeed({ owner: user.id, form });
-              location.hash = "#studio";
-            }}
-            user={user}
-            page={page}
-            logout={logout}
-          >
-            {logoutError && <p role="alert">{logoutError}</p>}
-            {content()}
-          </Sidebar>
-        )}
+        <WorkspaceData>
+          {studio ? (
+            <div className="shell studio-page">{content()}</div>
+          ) : (
+            <Sidebar
+              key={user.id}
+              onDraft={(form) => {
+                setSeed({ owner: user.id, form });
+                location.hash = "#studio";
+              }}
+              user={user}
+              page={page}
+              logout={logout}
+            >
+              {logoutError && <p role="alert">{t(logoutError)}</p>}
+              {content()}
+            </Sidebar>
+          )}
+        </WorkspaceData>
       </AssistantSession>
     );
   return (
@@ -128,16 +133,20 @@ function App() {
         pending={signingOut}
         logout={logout}
       />
-      {logoutError && <p role="alert">{logoutError}</p>}
+      {logoutError && <p role="alert">{t(logoutError)}</p>}
       {content()}
       <Footer />
     </>
   );
 }
 const root = document.getElementById("root");
-if (root)
+if (root) {
+  const initial = await loadLanguage(preferredLanguage()).catch(() => original);
   createRoot(root).render(
     <AppearanceProvider>
-      <App />
+      <LanguageProvider initial={initial}>
+        <App />
+      </LanguageProvider>
     </AppearanceProvider>,
   );
+}

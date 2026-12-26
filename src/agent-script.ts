@@ -1,4 +1,5 @@
 import { type Field, mapRules } from "./builder";
+import { fixedOptions } from "./language";
 import type { Draft } from "./shared";
 
 export function agentQuestions(survey: Draft & { id?: string }) {
@@ -43,7 +44,9 @@ export function agentQuestions(survey: Draft & { id?: string }) {
       question: f.text,
       type: f.kind,
       required: f.required,
-      spokenOptions: f.spokenOptions,
+      spokenOptions:
+        f.spokenOptions ??
+        (survey.language === "English" ? undefined : fixedOptions(f.kind, survey.language)),
       options: f.options.length ? f.options : undefined,
       min: f.min,
       max: f.max,

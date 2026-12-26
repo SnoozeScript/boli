@@ -51,6 +51,24 @@ test("outline mode keeps question order controls and identifies conditional ques
   expect(html).not.toContain("<textarea");
 });
 
+test("closed docks keep the field picker inert and avoid starting an inspector", () => {
+  const props = { open: false, narrow: false, width: 320, close() {}, resize() {} };
+  const fields = renderToStaticMarkup(
+    <Panel {...props} side="left" label="Fields">
+      <FieldPicker insert={() => {}} disabled={false} />
+    </Panel>,
+  );
+  expect(fields).toContain("inert");
+  expect(fields).toContain("Find a field");
+  const inspector = renderToStaticMarkup(
+    <Panel {...props} side="right" label="Inspector">
+      <button type="button">Start test</button>
+    </Panel>,
+  );
+  expect(inspector).toContain("inert");
+  expect(inspector).not.toContain("Start test");
+});
+
 test("the test inspector stays inline and explains what blocks an incomplete draft", () => {
   const html = renderToStaticMarkup(
     <Panel
@@ -108,5 +126,5 @@ test("language changes on completed forms offer Sarvam review or require confirm
   const multiple = renderToStaticMarkup(<Translation {...props} manual={undefined} enabled />);
   expect(multiple).toContain("Add languages");
   expect(multiple).toContain("Voice Agents");
-  expect(multiple).toContain("Text only");
+  expect(multiple).toContain("Translation and transcription");
 });

@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
+import { nativeName } from "../src/language";
 import { assistant } from "../src/server/assistant";
 import { authentication } from "../src/server/auth";
 import { campaignClient } from "../src/server/campaigns";
 import { database, migrate } from "../src/server/db";
 import { sarvam } from "../src/server/sarvam";
 import { surveys } from "../src/server/surveys";
+import { hasCalling, languages, type Survey } from "../src/shared";
 
 const key = "unit-test-only-operator-access-key";
 const draft = {
@@ -483,6 +485,40 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       expect((await post(path, attempt, interrupted)).status).toBe(502);
       expect((await post(path, attempt, interrupted)).status).toBe(409);
       expect(submissions).toBe(1);
+      const saved = new Map<string, string>();
+      for (const language of languages) {
+        const text = nativeName(language);
+        const create = await post(base, {
+          title: text,
+          language,
+          fields: fields.map((f) => ({ ...f, text })),
+        });
+        expect(create.status).toBe(201);
+        const { id } = (await create.json()) as Survey;
+        saved.set(id, language);
+        const answers = ["Yes", text];
+        expect(
+          (await post(`${base}/${id}/test-responses`, { id: crypto.randomUUID(), answers })).status,
+        ).toBe(201);
+        expect(await read(`${runs}&survey=${id}`)).toMatchObject({
+          total: 1,
+          items: [{ answers }],
+        });
+        if (!hasCalling(language)) {
+          expect(
+            (await post(`${base}/${id}/calls`, { ...input, id: crypto.randomUUID() })).status,
+          ).toBe(400);
+        }
+      }
+      const workspace = (await read("/workspace/data")) as { surveys: Survey[] };
+      for (const survey of workspace.surveys) {
+        if (!saved.has(survey.id)) continue;
+        expect(saved.get(survey.id)).toBe(survey.language);
+        expect(survey.title).toBe(nativeName(survey.language));
+        expect(survey.fields?.[1]?.rules[0]?.value).toBe("Yes");
+        saved.delete(survey.id);
+      }
+      expect(saved.size).toBe(0);
       const logout = await identity.handler(
         new Request(`${origin}/api/auth/sign-out`, { method: "POST", headers: auth, body: "{}" }),
       );

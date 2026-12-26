@@ -1,5 +1,6 @@
 import { Monitor, Moon, Sun } from "lucide-react";
 import { createContext, type ReactNode, useContext, useLayoutEffect, useState } from "react";
+import { useTranslation } from "./Language";
 
 const choices = [
   ["system", "System", Monitor],
@@ -41,21 +42,27 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
 }
 
 export function ThemePicker() {
+  const t = useTranslation();
+
   const appearance = useContext(Appearance);
+  const [slide, setSlide] = useState(false);
   if (!appearance) return null;
   return (
-    <fieldset className="theme-picker" aria-label="Appearance">
+    <fieldset className="theme-picker" aria-label={t("Appearance")} data-slide={slide}>
       {choices.map(([value, label, Icon]) => (
         <button
           key={value}
           type="button"
-          title={label}
-          aria-label={label}
+          title={t(label)}
+          aria-label={t(label)}
           aria-pressed={appearance.theme === value}
-          onClick={() => appearance.choose(value)}
+          onClick={(event) => {
+            setSlide(event.detail > 0);
+            appearance.choose(value);
+          }}
         >
           <Icon aria-hidden="true" />
-          <span>{label}</span>
+          <span>{t(label)}</span>
         </button>
       ))}
     </fieldset>

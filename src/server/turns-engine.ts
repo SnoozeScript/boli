@@ -13,6 +13,7 @@ import {
   visible,
   walk,
 } from "../builder";
+import { fixedOptions } from "../language";
 import { type Draft, hasCalling, type Language } from "../shared";
 import { binary, callingLanguage, canonicalAnswer } from "./turns-values";
 
@@ -193,7 +194,11 @@ function question(form: Form, state: TurnState, notes: string[] = []): TurnDecis
     `Question ${number}. ${current.text}`,
     current.hint,
     current.rows?.join(", "),
-    (current.spokenOptions ?? options).join(", "),
+    (
+      (state.language === form.language && current.spokenOptions) ||
+      fixedOptions(current.kind, state.language) ||
+      options
+    ).join(", "),
     current.kind === "range"
       ? `From ${current.min} to ${current.max} in steps of ${current.step}.`
       : "",

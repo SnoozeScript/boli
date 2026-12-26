@@ -56,7 +56,7 @@ test("survey assistant is an inline panel with composer and disclosed model", ()
   ]) {
     expect(html).toContain(`aria-label="${label}"`);
   }
-  expect(html).toContain('value="auto" selected=""');
+  expect(html).toContain('data-value="auto"');
   expect(html).toContain("Question writer");
   expect(html).toContain("assistant · models.example.com");
   expect(html).toContain('href="#models"');
@@ -140,7 +140,7 @@ test("a configured model is required and model selection is available even witho
     modelChoices: [{ id: "custom", name: "My model" }],
     onModelChange: () => {},
   });
-  expect(saved).toContain("My model");
+  expect(saved).toContain('aria-label="Assistant model"');
   expect(saved).toContain("Select a saved model");
 });
 

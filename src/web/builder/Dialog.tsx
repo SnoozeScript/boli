@@ -1,5 +1,7 @@
 import { X } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
+import { ActionButton, TipContainer } from "../ActionTip";
+import { useTranslation } from "../Language";
 export function Dialog({
   title,
   close,
@@ -11,6 +13,8 @@ export function Dialog({
   pending?: boolean;
   children: ReactNode;
 }) {
+  const t = useTranslation();
+
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -27,19 +31,21 @@ export function Dialog({
       }}
       aria-labelledby="dialog-heading"
     >
-      <div className="row">
-        <h2 id="dialog-heading">{title}</h2>
-        <button
-          className="icon"
-          type="button"
-          aria-label="Close"
-          disabled={pending}
-          onClick={close}
-        >
-          <X />
-        </button>
-      </div>
-      {children}
+      <TipContainer.Provider value={ref}>
+        <div className="row">
+          <h2 id="dialog-heading">{title}</h2>
+          <ActionButton
+            className="icon"
+            type="button"
+            aria-label={t("Close")}
+            disabled={pending}
+            onClick={close}
+          >
+            <X />
+          </ActionButton>
+        </div>
+        {children}
+      </TipContainer.Provider>
     </dialog>
   );
 }

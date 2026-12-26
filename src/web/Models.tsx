@@ -1,3 +1,5 @@
+import { Dropdown } from "./Dropdown";
+import { useTranslation } from "./Language";
 import "./models.css";
 import {
   AudioLines,
@@ -100,6 +102,8 @@ export function ModelEditor({
   firstSarvam?: boolean;
   speechDefault?: boolean;
 }) {
+  const t = useTranslation();
+
   const [provider, setProvider] = useState(initial.provider);
   const existing = initial.existing;
   const [draft, setDraft] = useState(existing ?? preset(provider));
@@ -122,7 +126,8 @@ export function ModelEditor({
   const model = draft.model.trim();
   const unsupported = catalog.other?.find((entry) => entry.id === model);
   const name = draft.name.trim();
-  const copyName = existing ? `${existing.name.slice(0, 73)} (copy)` : "";
+  const suffix = ` (${t("copy")})`;
+  const copyName = existing ? `${existing.name.slice(0, 80 - suffix.length)}${suffix}` : "";
 
   function toggleCopy(enabled: boolean) {
     setCopy(enabled);
@@ -172,7 +177,7 @@ export function ModelEditor({
         setCatalog(result);
         setNote(
           result.models.length
-            ? `${result.models.length} chat models loaded. Choose one or enter a model ID manually.`
+            ? `${result.models.length} ${t("chat models loaded. Choose one or enter a model ID manually.")}`
             : "No models returned. Enter a model ID manually.",
         );
       } else if (action === "test") {
@@ -193,7 +198,7 @@ export function ModelEditor({
   return (
     <Dialog
       pending={progress === "save"}
-      title={copy ? "Copy model" : existing ? "Edit model" : "Add model"}
+      title={copy ? t("Copy model") : existing ? t("Edit model") : t("Add model")}
       close={close}
     >
       <form
@@ -206,35 +211,36 @@ export function ModelEditor({
       >
         <fieldset disabled={!!progress}>
           <label>
-            Provider
-            <select
+            {t("Provider")}
+            <Dropdown
               disabled={copy}
               value={provider}
-              onChange={(e) => {
-                const next = e.target.value as Provider;
+              onValueChange={(selectedValue) => {
+                const next = selectedValue as Provider;
                 setProvider(next);
                 setDraft(existing?.provider === next ? existing : preset(next));
                 resetEndpoint();
               }}
-            >
-              <option value="sarvam">Sarvam Token Factory</option>
-              <option value="custom">Custom endpoint · OpenAI compatible</option>
-            </select>
+              options={[
+                { value: "sarvam", label: "Sarvam Token Factory" },
+                { value: "custom", label: t("Custom endpoint · OpenAI compatible") },
+              ]}
+            />
           </label>
           <label>
-            Display name
+            {t("Display name")}
             <input
               value={draft.name}
               maxLength={80}
               autoComplete="off"
-              placeholder="Survey assistant"
+              placeholder={t("Survey assistant")}
               required
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             />
           </label>
           <div>
             <label>
-              Base URL
+              {t("Base URL")}
               <input
                 type="url"
                 readOnly={provider === "sarvam" || copy}
@@ -256,15 +262,19 @@ export function ModelEditor({
             </label>
             {provider === "custom" && (
               <small id="endpoint-help">
-                {baseUrl && !valid
-                  ? "Enter a public HTTPS URL without credentials, query parameters or fragments."
-                  : "Use a public HTTPS base URL. Boli appends /chat/completions."}
+                {baseUrl && !valid ? (
+                  t("Enter a public HTTPS URL without credentials, query parameters or fragments.")
+                ) : (
+                  <>
+                    {t("Use a public HTTPS base URL. Boli appends")} <code>/chat/completions</code>.
+                  </>
+                )}
               </small>
             )}
           </div>
           <div>
             <label>
-              API key
+              {t("API key")}
               <input
                 type="password"
                 disabled={copy}
@@ -276,10 +286,10 @@ export function ModelEditor({
                 maxLength={2048}
                 placeholder={
                   copy
-                    ? "Use the saved key"
+                    ? t("Use the saved key")
                     : keepKey
-                      ? "Leave blank to keep the saved key"
-                      : "Enter your provider key"
+                      ? t("Leave blank to keep the saved key")
+                      : t("Enter your provider key")
                 }
                 onChange={(e) => {
                   setKey(e.target.value);
@@ -287,7 +297,7 @@ export function ModelEditor({
                 }}
               />
             </label>
-            {existing && !keepKey && <small>Enter a new key for this endpoint.</small>}
+            {existing && !keepKey && <small>{t("Enter a new key for this endpoint.")}</small>}
             {keepKey && !key && canCopy && (
               <label className="model-copy">
                 <input
@@ -295,36 +305,36 @@ export function ModelEditor({
                   checked={copy}
                   onChange={(e) => toggleCopy(e.target.checked)}
                 />
-                Save as a new model with the same key
+                {t("Save as a new model with the same key")}
               </label>
             )}
-            {copy && <small>Choose a model ID. The original profile stays unchanged.</small>}
+            {copy && <small>{t("Choose a model ID. The original profile stays unchanged.")}</small>}
             {firstSarvam && provider === "sarvam" && (
-              <small>Boli will also use this key for voice and translation.</small>
+              <small>{t("Boli will also use this key for voice and translation.")}</small>
             )}
             {existing && !copy && !keepKey && Object.keys(existing.tasks ?? {}).length > 0 && (
-              <small>Changing endpoints resets this connection’s task assignments.</small>
+              <small>{t("Changing endpoints resets this connection’s task assignments.")}</small>
             )}
             {existing?.speech && provider !== "sarvam" && (
-              <small>{speechFallback(speechDefault)}</small>
+              <small>{t(speechFallback(speechDefault))}</small>
             )}
           </div>
           <div className="model-choice">
-            <label htmlFor="connection-model">Model ID</label>
+            <label htmlFor="connection-model">{t("Model ID")}</label>
             <button
               type="button"
               className="plain"
               disabled={!canDiscover}
               onClick={() => run("discover")}
             >
-              {progress === "discover" ? "Loading…" : "Load models"}
+              {progress === "discover" ? t("Loading…") : t("Load models")}
             </button>
             <input
               id="connection-model"
               required
               value={draft.model}
               maxLength={180}
-              placeholder="Enter the provider’s model ID"
+              placeholder={t("Enter the provider’s model ID")}
               autoCapitalize="none"
               autoComplete="off"
               spellCheck={false}
@@ -335,44 +345,51 @@ export function ModelEditor({
                 {options.length > 8 && (
                   <input
                     type="search"
-                    aria-label="Filter available models"
-                    placeholder="Search model IDs"
+                    aria-label={t("Filter available models")}
+                    placeholder={t("Search model IDs")}
                     value={filter}
                     onChange={(e) => setFilter(e.target.value)}
                   />
                 )}
-                <select
-                  aria-label="Available models"
+                <Dropdown
+                  aria-label={t("Available models")}
                   value={options.includes(model) && matchesFilter(model) ? model : ""}
-                  onChange={(e) => chooseModel(e.target.value)}
-                >
-                  <option value="" disabled>
-                    Choose from {options.filter(matchesFilter).length} chat models
-                  </option>
-                  {options.filter(matchesFilter).map((id) => (
-                    <option key={id} value={id}>
-                      {id}
-                      {catalog.provisioned?.includes(id) ? " · Provisioned access" : ""}
-                    </option>
-                  ))}
-                  {catalog.other
-                    ?.filter((entry) => matchesFilter(entry.id))
-                    .map(({ id, label }) => (
-                      <option key={id} disabled value={id}>
-                        {id} · {label}
-                      </option>
-                    ))}
-                </select>
+                  onValueChange={(selectedValue) => chooseModel(selectedValue)}
+                  options={[
+                    {
+                      value: "",
+                      label: `${t("Choose from")} ${options.filter(matchesFilter).length} ${t("chat models")}`,
+                      disabled: true,
+                    },
+                    ...options.filter(matchesFilter).map((id) => ({
+                      value: id,
+                      label:
+                        id + (catalog.provisioned?.includes(id) ? t(" · Provisioned access") : ""),
+                    })),
+                    ...(catalog.other ?? [])
+                      .filter((entry) => matchesFilter(entry.id))
+                      .map(({ id, label }) => ({
+                        value: id,
+                        label: `${id} · ${t(label)}`,
+                        disabled: true,
+                      })),
+                  ]}
+                />
               </>
             )}
           </div>
-          {unsupported && <p role="alert">{unsupported.label}. Select a chat model.</p>}
-          {catalog.provisioned?.includes(model) && (
-            <small>This model requires provisioned access for your organization.</small>
+          {unsupported && (
+            <p role="alert">
+              {t(unsupported.label)}
+              {t(". Select a chat model.")}
+            </p>
           )}
-          {error && <p role="alert">{error}</p>}
-          {note && <p role="status">{note}</p>}
-          <small>Testing sends a short prompt to this provider and may incur charges.</small>
+          {catalog.provisioned?.includes(model) && (
+            <small>{t("This model requires provisioned access for your organization.")}</small>
+          )}
+          {error && <p role="alert">{t(error)}</p>}
+          {note && <p role="status">{t(note)}</p>}
+          <small>{t("Testing sends a short prompt to this provider and may incur charges.")}</small>
           <div className="model-actions">
             <button
               type="button"
@@ -380,10 +397,10 @@ export function ModelEditor({
               onClick={() => run("test")}
             >
               <Radio />
-              {progress === "test" ? "Testing…" : "Test connection"}
+              {progress === "test" ? t("Testing…") : t("Test connection")}
             </button>
             <button type="button" className="plain" onClick={close}>
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="submit"
@@ -391,12 +408,12 @@ export function ModelEditor({
               disabled={!ready || !model || !name || !!unsupported}
             >
               {progress === "save"
-                ? "Saving…"
+                ? t("Saving…")
                 : copy
-                  ? "Save copy"
+                  ? t("Save copy")
                   : existing
-                    ? "Save changes"
-                    : "Save model"}
+                    ? t("Save changes")
+                    : t("Save model")}
             </button>
           </div>
         </fieldset>
@@ -442,13 +459,13 @@ const voiceLabels: Record<string, string> = {
 type Catalog = Partial<ModelCatalog> & { loading?: boolean; error?: string };
 type Catalogs = Record<string, Catalog>;
 
-function fallback(task: TextTask, directory: Directory, settings: ModelSettings) {
+function fallback(task: TextTask, directory: Directory, settings: ModelSettings, off: string) {
   if (task === "report" || task === "turn") {
-    if (!settings.speech && !directory.speechDefault) return "Off";
+    if (!settings.speech && !directory.speechDefault) return off;
     return task === "report" ? "sarvam-105b" : "sarvam-105b-conversations";
   }
   return (
-    directory.models.find((m) => m.id === settings.active)?.model ?? directory.defaultName ?? "Off"
+    directory.models.find((m) => m.id === settings.active)?.model ?? directory.defaultName ?? off
   );
 }
 
@@ -463,50 +480,48 @@ export function ModelDefaults({
   settings?: ModelSettings;
   change: (settings: ModelSettings) => void;
 }) {
+  const t = useTranslation();
+
   const { models, defaultName, speechDefault } = directory;
   const sarvam = models.filter((m) => m.provider === "sarvam");
   return (
     <section className="model-defaults">
       <label>
-        Assistant default
-        <select
-          aria-label="Default model"
+        {t("Assistant default")}
+        <Dropdown
+          aria-label={t("Default model")}
           disabled={busy || !models.length}
           value={settings.active ?? ""}
-          onChange={(e) => change({ ...settings, active: e.target.value || null })}
-        >
-          <option value="">{defaultName ? `Boli default · ${defaultName}` : "Off"}</option>
-          {models.map((item) => (
-            <option value={item.id} key={item.id}>
-              {item.name} · {item.name !== item.model && `${item.model} · `}
-              {new URL(item.baseUrl).host}
-            </option>
-          ))}
-        </select>
+          onValueChange={(selectedValue) => change({ ...settings, active: selectedValue || null })}
+          options={[
+            { value: "", label: defaultName ? `${t("Boli default")} · ${defaultName}` : t("Off") },
+            ...models.map((item) => ({
+              value: item.id,
+              label: `${item.name} · ${item.name !== item.model ? `${item.model} · ` : ""}${new URL(item.baseUrl).host}`,
+            })),
+          ]}
+        />
       </label>
       <label>
-        Voice and translation key
-        <select
-          aria-label="Voice and translation key"
+        {t("Voice and translation key")}
+        <Dropdown
+          aria-label={t("Voice and translation key")}
           disabled={busy || !sarvam.length}
           value={settings.speech ?? ""}
-          onChange={(e) =>
+          onValueChange={(selectedValue) =>
             change({
               ...settings,
-              speech: e.target.value || null,
-              voice: e.target.value ? settings.voice : modelSettings([]).voice,
+              speech: selectedValue || null,
+              voice: selectedValue ? settings.voice : modelSettings([]).voice,
             })
           }
-        >
-          <option value="">{speechDefault ? "Boli default · Sarvam" : "Off"}</option>
-          {sarvam.map((item) => (
-            <option value={item.id} key={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: "", label: speechDefault ? t("Boli default · Sarvam") : t("Off") },
+            ...sarvam.map((item) => ({ value: item.id, label: item.name })),
+          ]}
+        />
         {!sarvam.length && !speechDefault && (
-          <small>Add a Sarvam model to enable voice and translation.</small>
+          <small>{t("Add a Sarvam model to enable voice and translation.")}</small>
         )}
       </label>
     </section>
@@ -514,10 +529,12 @@ export function ModelDefaults({
 }
 
 function LoadModels({ catalog, load }: { catalog?: Catalog; load: () => void }) {
+  const t = useTranslation();
+
   return (
     <button type="button" className="load-models" disabled={catalog?.loading} onClick={load}>
       {catalog?.models?.length ? <RefreshCw /> : <Download />}
-      {catalog?.loading ? "Loading…" : catalog?.models?.length ? "Refresh" : "Load models"}
+      {catalog?.loading ? t("Loading…") : catalog?.models?.length ? t("Refresh") : t("Load models")}
     </button>
   );
 }
@@ -539,6 +556,8 @@ export function TaskPicker({
   select: (choice?: { id: string; model: string }) => void;
   close: () => void;
 }) {
+  const t = useTranslation();
+
   const [query, setQuery] = useState("");
   const current = settings.tasks[task];
   const groups = directory.models.map((profile) => {
@@ -554,19 +573,19 @@ export function TaskPicker({
     return { profile, matches };
   });
   return (
-    <Dialog title={tasks[task].label} close={close}>
+    <Dialog title={t(tasks[task].label)} close={close}>
       <div className="task-picker">
         <p>
           {task === "auto" || task === "chat"
-            ? "Choose a model that supports tool calling."
-            : "Choose a model that supports JSON output."}
+            ? t("Choose a model that supports tool calling.")
+            : t("Choose a model that supports JSON output.")}
         </p>
         <label className="model-search">
           <Search />
           <input
             type="search"
-            aria-label="Search models"
-            placeholder="Search models and connections"
+            aria-label={t("Search models")}
+            placeholder={t("Search models and connections")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -574,12 +593,13 @@ export function TaskPicker({
         <div className="task-options">
           <button type="button" aria-pressed={!current} onClick={() => select()}>
             <span>
-              Use default<small>{fallback(task, directory, settings)}</small>
+              {t("Use default")}
+              <small>{fallback(task, directory, settings, t("Off"))}</small>
             </span>
             {!current && <Check />}
           </button>
           {!groups.some((item) => item.matches.length) && (
-            <p>No matches. Try another search or load more models.</p>
+            <p>{t("No matches. Try another search or load more models.")}</p>
           )}
           {groups.map(({ profile, matches }) => {
             const catalog = catalogs[profile.id];
@@ -592,7 +612,7 @@ export function TaskPicker({
                   </div>
                   <LoadModels catalog={catalog} load={() => load(profile)} />
                 </div>
-                {catalog?.error && <p role="alert">{catalog.error}</p>}
+                {catalog?.error && <p role="alert">{t(catalog.error)}</p>}
                 {matches.map((model) => {
                   const unsupported = catalog?.other?.find((entry) => entry.id === model);
                   const provisioned = catalog?.provisioned?.includes(model);
@@ -606,8 +626,8 @@ export function TaskPicker({
                       onClick={() => select({ id: profile.id, model })}
                     >
                       {model}
-                      {unsupported && <small>{unsupported.label}</small>}
-                      {provisioned && <small>Provisioned access</small>}
+                      {unsupported && <small>{t(unsupported.label)}</small>}
+                      {provisioned && <small>{t("Provisioned access")}</small>}
                       {checked && <Check />}
                     </button>
                   );
@@ -634,19 +654,21 @@ function TaskRows({
   pick: (task: TextTask) => void;
   busy: boolean;
 }) {
+  const t = useTranslation();
+
   const voice = !!settings.speech || directory.speechDefault;
   return (
     <>
       <section className="model-list">
         <div className="model-section-heading">
-          <h2>Models by task</h2>
+          <h2>{t("Models by task")}</h2>
           <button
             type="button"
             className="plain"
             disabled={busy || !textTasks.some((key) => settings.tasks[key])}
             onClick={() => change({ ...settings, tasks: {} })}
           >
-            Use defaults
+            {t("Use defaults")}
           </button>
         </div>
         <div className="model-rows">
@@ -659,25 +681,25 @@ function TaskRows({
               (connection.name === connection.model
                 ? new URL(connection.baseUrl).host
                 : connection.name);
-            const id = selected?.model ?? fallback(task, directory, settings);
+            const id = selected?.model ?? fallback(task, directory, settings, t("Off"));
             return (
               <div className="model-row task-row" key={task}>
                 <Icon />
                 <div>
-                  <b>{label}</b>
-                  <p>{detail}</p>
+                  <b>{t(label)}</b>
+                  <p>{t(detail)}</p>
                 </div>
                 <button
                   type="button"
                   className="task-select"
                   disabled={busy || !directory.models.length}
-                  aria-label={`${label} model, ${id}`}
-                  title={`${id} · ${name ?? "Default"}`}
+                  aria-label={`${t(label)} ${t("model")}, ${id}`}
+                  title={`${id} · ${name ?? t("Default")}`}
                   onClick={() => pick(task)}
                 >
                   <span>
                     {id}
-                    <small>{name ?? "Default"}</small>
+                    <small>{name ?? t("Default")}</small>
                   </span>
                   <ChevronDown />
                 </button>
@@ -686,20 +708,25 @@ function TaskRows({
           })}
         </div>
         <p>
-          Each provider receives the data needed for its task. Individual answers in the assistant
-          require your permission.
+          {t(
+            "Each provider receives the data needed for its task. Individual answers in the assistant require your permission.",
+          )}
         </p>
       </section>
       {voice && (
         <section className="model-list">
           <h2>
             <AudioLines />
-            Voice and translation
+            {t("Voice and translation")}
           </h2>
           <p>
             {settings.speech
-              ? "Sarvam handles audio and translation. Pro requires access and supports up to 500 characters per clip."
-              : "Using the server’s Sarvam settings. Select a personal key to customize these models."}
+              ? t(
+                  "Sarvam handles audio and translation. Pro requires access and supports up to 500 characters per clip.",
+                )
+              : t(
+                  "Using the server’s Sarvam settings. Select a personal key to customize these models.",
+                )}
           </p>
           <div className="model-rows">
             {(Object.keys(voiceTasks) as VoiceTask[]).map((task) => {
@@ -708,31 +735,34 @@ function TaskRows({
                 <div className="model-row task-row" key={task}>
                   <Icon />
                   <div>
-                    <b>{label}</b>
+                    <b>{t(label)}</b>
                   </div>
-                  <select
-                    aria-label={label}
+                  <Dropdown
+                    aria-label={t(label)}
                     disabled={busy || !settings.speech}
                     value={settings.voice[task]}
-                    onChange={(e) =>
-                      change({ ...settings, voice: { ...settings.voice, [task]: e.target.value } })
+                    onValueChange={(selectedValue) =>
+                      change({ ...settings, voice: { ...settings.voice, [task]: selectedValue } })
                     }
-                  >
-                    {voiceOptions[task].map((value) => (
-                      <option key={value} value={value}>
-                        {voiceLabels[value]}
-                      </option>
-                    ))}
-                  </select>
+                    options={voiceOptions[task].map((value) => ({
+                      value,
+                      label:
+                        value === "auto"
+                          ? t("Automatic by language")
+                          : value === "sarvam-translate:v1"
+                            ? `Sarvam Translate v1 · ${t("Formal")}`
+                            : (voiceLabels[value] ?? value),
+                    }))}
+                  />
                 </div>
               );
             })}
             <div className="model-row task-row">
               <Mic />
               <div>
-                <b>Speech recognition</b>
+                <b>{t("Speech recognition")}</b>
               </div>
-              <small>Saaras v4</small>
+              <small>{"Saaras v4"}</small>
             </div>
           </div>
         </section>
@@ -742,6 +772,8 @@ function TaskRows({
 }
 
 export function ModelsPage() {
+  const t = useTranslation();
+
   const [directory, setDirectory] = useState<Directory>();
   const [draft, setDraft] = useState<ModelSettings>();
   const [catalogs, setCatalogs] = useState<Catalogs>({});
@@ -772,7 +804,7 @@ export function ModelsPage() {
   useEffect(() => {
     if (!dirty) return;
     const leave = (event: Event) => {
-      if (!window.confirm("Discard unsaved model settings?")) event.preventDefault();
+      if (!window.confirm(t("Discard unsaved model settings?"))) event.preventDefault();
     };
     const unload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
@@ -784,7 +816,7 @@ export function ModelsPage() {
       window.removeEventListener("boli:leave", leave);
       window.removeEventListener("beforeunload", unload);
     };
-  }, [dirty]);
+  }, [dirty, t]);
 
   function change(next: ModelSettings) {
     const same =
@@ -851,133 +883,147 @@ export function ModelsPage() {
   return (
     <main className="workspace models">
       <Toolbar>
-        {dirty && (
-          <button type="button" className="plain" disabled={busy} onClick={() => change(saved)}>
-            Discard
+        {dirty ? (
+          <>
+            <button type="button" className="plain" disabled={busy} onClick={() => change(saved)}>
+              {t("Discard")}
+            </button>
+            <button
+              type="button"
+              className="cta"
+              disabled={busy}
+              onClick={() => update("/settings", "Model settings saved.", settings)}
+            >
+              {busy ? t("Saving…") : t("Save changes")}
+            </button>
+          </>
+        ) : directory?.available ? (
+          <button
+            type="button"
+            className="cta"
+            disabled={busy || models.length >= 20}
+            onClick={() => open({ provider: "sarvam" })}
+          >
+            <Plus />
+            {t("Add model")}
           </button>
-        )}
-        <button
-          type="button"
-          className="cta"
-          disabled={busy || !dirty}
-          onClick={() => update("/settings", "Model settings saved.", settings)}
-        >
-          {busy && dirty ? "Saving…" : "Save changes"}
-        </button>
+        ) : null}
       </Toolbar>
       {error && (
         <p role="alert" className="model-feedback">
-          {error}
+          {t(error)}
         </p>
       )}
       {notice && (
         <p role="status" className="model-feedback">
-          {notice}
+          {t(notice)}
         </p>
       )}
       {!directory ? (
         error ? (
           <button disabled={busy} type="button" onClick={() => update("", "")}>
-            Try again
+            {t("Try again")}
           </button>
         ) : (
-          <p>Loading models…</p>
+          <div role="status" className="workspace-loading">
+            {t("Loading models…")}
+          </div>
         )
       ) : !directory.available ? (
         <p>
-          Model settings are unavailable. Ask your administrator to enable encrypted key storage.
+          {t(
+            "Model settings are unavailable. Ask your administrator to enable encrypted key storage.",
+          )}
         </p>
       ) : (
         <>
-          <div className="model-section-heading">
-            <h2>Connections</h2>
-            <button
-              type="button"
-              disabled={busy || dirty || models.length >= 20}
-              onClick={() => open({ provider: "sarvam" })}
-            >
-              <Plus />
-              Add model
-            </button>
-          </div>
-          <p>
-            {!models.length
-              ? "Connect a provider to load available models and choose one for each task."
-              : dirty
-                ? "Save or discard changes before editing connections."
-                : "Load models from a connection to use them in the task list below."}
-          </p>
-          {models.length >= 20 && <p>You’ve reached the limit of 20 saved models.</p>}
-          <div className="model-rows">
-            {models.length ? (
-              models.map((item) => {
-                const catalog = catalogs[item.id];
-                return (
-                  <div key={item.id} className="model-row connection-row">
-                    <Cpu />
-                    <div>
-                      <b>{item.name}</b>
-                      {!!catalog?.models?.length && (
-                        <small className="model-badge">{catalog.models.length} chat models</small>
-                      )}
-                      <p>
-                        {item.name !== item.model && `${item.model} · `}
-                        {new URL(item.baseUrl).host}
-                      </p>
-                      {catalog?.error && <p role="alert">{catalog.error}</p>}
-                    </div>
-                    <LoadModels catalog={catalog} load={() => load(item)} />
+          <div className="model-setup">
+            <section className="connections">
+              <h2>{t("Connections")}</h2>
+              <p>
+                {!models.length
+                  ? t("Connect a provider to load available models and choose one for each task.")
+                  : dirty
+                    ? t("Save or discard changes before editing connections.")
+                    : t("Load models from a connection to use them in the task list below.")}
+              </p>
+              {models.length >= 20 && <p>{t("You’ve reached the limit of 20 saved models.")}</p>}
+              <div className="model-rows">
+                {models.length ? (
+                  models.map((item) => {
+                    const catalog = catalogs[item.id];
+                    return (
+                      <div key={item.id} className="model-row connection-row">
+                        <Cpu />
+                        <div>
+                          <b>{item.name}</b>
+                          {!!catalog?.models?.length && (
+                            <small className="model-badge">
+                              {catalog.models.length} {t("chat models")}
+                            </small>
+                          )}
+                          <p>
+                            {item.name !== item.model && `${item.model} · `}
+                            {new URL(item.baseUrl).host}
+                          </p>
+                          {catalog?.error && <p role="alert">{t(catalog.error)}</p>}
+                        </div>
+                        <LoadModels catalog={catalog} load={() => load(item)} />
+                        <button
+                          className="icon"
+                          type="button"
+                          disabled={busy || dirty || catalog?.loading}
+                          aria-label={`${t("Edit")} ${item.name}`}
+                          title={t("Edit, copy or test")}
+                          onClick={() => open({ provider: item.provider, existing: item })}
+                        >
+                          <Pencil />
+                        </button>
+                        <button
+                          className="icon"
+                          type="button"
+                          disabled={busy || dirty || catalog?.loading}
+                          aria-label={`${t("Remove")} ${item.name}`}
+                          title={t("Remove")}
+                          onClick={() => remove(item)}
+                        >
+                          <Trash2 />
+                        </button>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <>
                     <button
-                      className="icon"
                       type="button"
-                      disabled={busy || dirty || catalog?.loading}
-                      aria-label={`Edit ${item.name}`}
-                      title="Edit, copy or test"
-                      onClick={() => open({ provider: item.provider, existing: item })}
+                      className="model-row"
+                      onClick={() => open({ provider: "sarvam" })}
                     >
-                      <Pencil />
+                      <Server />
+                      <span>
+                        {"Sarvam Token Factory"}
+                        <small>{t("Chat, survey tools, speech and translation")}</small>
+                      </span>
+                      <ChevronRight />
                     </button>
                     <button
-                      className="icon"
                       type="button"
-                      disabled={busy || dirty || catalog?.loading}
-                      aria-label={`Remove ${item.name}`}
-                      title="Remove"
-                      onClick={() => remove(item)}
+                      className="model-row"
+                      onClick={() => open({ provider: "custom" })}
                     >
-                      <Trash2 />
+                      <Cable />
+                      <span>
+                        {t("Custom endpoint")}
+                        <small>{t("Custom endpoint · OpenAI compatible")}</small>
+                      </span>
+                      <ChevronRight />
                     </button>
-                  </div>
-                );
-              })
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="model-row"
-                  onClick={() => open({ provider: "sarvam" })}
-                >
-                  <Server />
-                  <span>
-                    Sarvam Token Factory<small>Chat, survey tools, speech and translation</small>
-                  </span>
-                  <ChevronRight />
-                </button>
-                <button
-                  type="button"
-                  className="model-row"
-                  onClick={() => open({ provider: "custom" })}
-                >
-                  <Cable />
-                  <span>
-                    Custom endpoint<small>OpenAI-compatible Chat Completions</small>
-                  </span>
-                  <ChevronRight />
-                </button>
-              </>
-            )}
+                  </>
+                )}
+              </div>
+            </section>
+            <ModelDefaults directory={directory} settings={settings} busy={busy} change={change} />
           </div>
-          <ModelDefaults directory={directory} settings={settings} busy={busy} change={change} />
           <TaskRows
             directory={directory}
             settings={settings}
@@ -1019,20 +1065,20 @@ export function ModelsPage() {
         />
       )}
       {removal && (
-        <Dialog title="Remove model?" close={() => remove(undefined)}>
+        <Dialog title={t("Remove model?")} close={() => remove(undefined)}>
           <p>
-            Remove {removal.name} and its saved API key from this account?{" "}
+            {t("Remove")} {removal.name} {t("and its saved API key from this account?")}{" "}
             {removal.active &&
               (directory?.defaultName
-                ? `The assistant will use ${directory.defaultName}.`
-                : "Choose another default to use the assistant again.")}{" "}
-            {removal.speech && speechFallback(directory?.speechDefault)}{" "}
+                ? `${t("The assistant will use")} ${directory.defaultName}.`
+                : t("Choose another default to use the assistant again."))}{" "}
+            {removal.speech && t(speechFallback(directory?.speechDefault))}{" "}
             {Object.keys(removal.tasks ?? {}).length > 0 &&
-              "Tasks using this connection will return to their defaults."}
+              t("Tasks using this connection will return to their defaults.")}
           </p>
           <div className="model-actions">
             <button type="button" onClick={() => remove(undefined)}>
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               className="model-remove"
@@ -1042,7 +1088,7 @@ export function ModelsPage() {
                 void update(`/${removal.id}/delete`, "Model removed.", {});
               }}
             >
-              Remove model
+              {t("Remove model")}
             </button>
           </div>
         </Dialog>

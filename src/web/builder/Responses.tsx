@@ -1,5 +1,8 @@
 import { useState } from "react";
 import { type Answer, type Field, grid, numeric, temporal, timeInput } from "../../builder";
+import { decimalDigits } from "../../language";
+import { Dropdown } from "../Dropdown";
+import { useTranslation } from "../Language";
 
 type Props = {
   f: Field;
@@ -9,6 +12,8 @@ type Props = {
   labels: string[];
 };
 export function Responses(props: Props) {
+  const t = useTranslation();
+
   const { f, values, labels, answer, set } = props;
   const list = Array.isArray(answer) ? answer : [];
   const [other, setOther] = useState("");
@@ -20,18 +25,17 @@ export function Responses(props: Props) {
         {f.rows?.map((row, i) => (
           <label key={row}>
             {row}
-            <select
+            <Dropdown
               aria-label={row}
               value={list[i] ?? ""}
-              onChange={(e) =>
-                set((f.rows ?? []).map((_, j) => (i === j ? e.target.value : (list[j] ?? ""))))
+              onValueChange={(selectedValue) =>
+                set((f.rows ?? []).map((_, j) => (i === j ? selectedValue : (list[j] ?? ""))))
               }
-            >
-              <option value="">Select…</option>
-              {values.map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: t("Select…") },
+                ...values.map((v) => ({ value: v, label: v })),
+              ]}
+            />
           </label>
         ))}
       </div>
@@ -40,7 +44,7 @@ export function Responses(props: Props) {
     const rank = f.kind === "rank";
     return (
       <>
-        {rank && <p>Choose in order of preference. Tap a choice again to remove it.</p>}
+        {rank && <p>{t("Choose in order of preference. Tap a choice again to remove it.")}</p>}
         <div className="answer-options">
           {values.map((value, i) => {
             const active = Array.isArray(answer) ? list.includes(value) : value === answer;
@@ -67,7 +71,7 @@ export function Responses(props: Props) {
         </div>
         {f.other && (
           <label>
-            Other
+            {t("Other")}
             <input
               maxLength={70}
               value={other}
@@ -90,13 +94,14 @@ export function Responses(props: Props) {
   if (f.kind === "long")
     return (
       <label>
-        Your answer
+        {t("Your answer")}
         <textarea
           rows={4}
           maxLength={2000}
+          dir="auto"
           value={answer}
           onChange={(e) => set(e.target.value)}
-          placeholder="Type a test answer"
+          placeholder={t("Type a test answer")}
         />
       </label>
     );
@@ -106,7 +111,7 @@ export function Responses(props: Props) {
       {f.kind === "range" && (
         <input
           type="range"
-          aria-label="Range"
+          aria-label={t("Range")}
           min={f.min}
           max={f.max}
           step={f.step}
@@ -115,7 +120,7 @@ export function Responses(props: Props) {
         />
       )}
       <label>
-        Your answer
+        {t("Your answer")}
         <input
           type={
             temporal(f.kind)
@@ -126,12 +131,15 @@ export function Responses(props: Props) {
                   ? f.kind
                   : "text"
           }
+          dir="auto"
           inputMode={number ? "decimal" : undefined}
-          placeholder="Type a test answer"
+          placeholder={t("Type a test answer")}
           autoComplete="off"
           value={answer}
           maxLength={2000}
-          onChange={(e) => set(e.target.value)}
+          onChange={(e) =>
+            set(number || f.kind === "phone" ? decimalDigits(e.target.value) : e.target.value)
+          }
         />
       </label>
       {f.kind === "counter" && (

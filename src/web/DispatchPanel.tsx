@@ -1,3 +1,5 @@
+import { decimalDigits } from "../language";
+import { useInterfaceLocale, useTranslation } from "./Language";
 import "./dispatch.css";
 import { ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -23,10 +25,13 @@ export function DispatchPanel({
   agent: NonNullable<Workspace["liveAgent"]>;
   request: CallRequest;
 }) {
+  const t = useTranslation();
+  const uiLocale = useInterfaceLocale();
+
   const [health, setHealth] = useState<DispatchHealth>();
   const [phone, setPhone] = useState("");
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<string | number>("");
   const [failed, setFailed] = useState(false);
   const check = useCallback(
     async (signal?: AbortSignal) => {
@@ -59,11 +64,7 @@ export function DispatchPanel({
         phone,
       });
       setPhone("");
-      setNotice(
-        reviewCampaigns
-          ? `Blocked in Boli. Check ${reviewCampaigns} uploaded campaign(s) in Sarvam before the next dial.`
-          : "Blocked for future Boli calls.",
-      );
+      setNotice(reviewCampaigns ? reviewCampaigns : "Blocked for future Boli calls.");
       await check();
     } catch {
       setNotice("Couldn’t confirm the block. Check the number and try again.");
@@ -72,38 +73,44 @@ export function DispatchPanel({
     }
   }
   return (
-    <section className="dispatch-panel" aria-label="Outbound controls">
+    <section className="dispatch-panel" aria-label={t("Outbound controls")}>
       <div>
         <ShieldCheck aria-hidden="true" size={16} />
-        <b>Outbound only</b>
+        <b>{t("Outbound only")}</b>
         <span>
-          Agent v{agent.version} · •••• {agent.phone.slice(-4)}
+          {t("Agent v")}
+          {agent.version} · •••• {agent.phone.slice(-4)}
         </span>
       </div>
       {health && (
         <>
           <p>
-            {health.callingHours} · {health.pending} pending · {health.uncertain} to review ·{" "}
-            {health.suppressed} blocked
+            {health.callingHours} · {health.pending} {t("pending ·")} {health.uncertain}{" "}
+            {t("to review ·")} {health.suppressed} {t("blocked")}
           </p>
           {health.reason && <p role="alert">{health.reason}</p>}
           {health.syncError && (
-            <p role="status">Result sync delayed. Sarvam will be checked again automatically.</p>
+            <p role="status">
+              {t("Result sync delayed. Sarvam will be checked again automatically.")}
+            </p>
           )}
         </>
       )}
-      {failed && <p role="alert">Couldn’t verify outbound status.</p>}
+      {failed && <p role="alert">{t("Couldn’t verify outbound status.")}</p>}
       <details>
-        <summary>Calling limits and opt-outs</summary>
+        <summary>{t("Calling limits and opt-outs")}</summary>
         {health && (
           <p>
-            Up to {health.dayLimit} recipients a day and {health.cohortLimit} per list.{" "}
-            {health.lastSync && `Last results check ${new Date(health.lastSync).toLocaleString()}.`}
+            {t("Up to")} {health.dayLimit} {t("recipients a day and")} {health.cohortLimit}{" "}
+            {t("per list.")}{" "}
+            {health.lastSync &&
+              `${t("Last results check")} ${new Date(health.lastSync).toLocaleString(uiLocale)}.`}
           </p>
         )}
         <p>
-          Block a number for future calls and lists. For lists already sent, add the number to
-          Sarvam’s DND list too.
+          {t(
+            "Block a number for future calls and lists. For lists already sent, add the number to Sarvam’s DND list too.",
+          )}
         </p>
         <form
           onSubmit={(e) => {
@@ -113,22 +120,28 @@ export function DispatchPanel({
         >
           <input
             type="tel"
-            aria-label="Number to block"
+            aria-label={t("Number to block")}
             placeholder="+91 98765 43210"
             required
             autoComplete="off"
             value={phone}
             disabled={saving}
             onChange={(e) => {
-              setPhone(e.target.value.replace(/[\s()-]/g, ""));
+              setPhone(decimalDigits(e.target.value).replace(/[\s()-]/g, ""));
               setNotice("");
             }}
           />
           <button type="submit" disabled={!internationalNumber.test(phone) || saving}>
-            {saving ? "Blocking…" : "Block number"}
+            {saving ? t("Blocking…") : t("Block number")}
           </button>
         </form>
-        {notice && <p role="status">{notice}</p>}
+        {notice && (
+          <p role="status">
+            {typeof notice === "number"
+              ? `${t("Blocked in Boli. Check")} ${notice} ${t("uploaded campaigns in Sarvam before the next dial.")}`
+              : t(notice)}
+          </p>
+        )}
       </details>
     </section>
   );

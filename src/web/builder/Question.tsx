@@ -55,6 +55,9 @@ import {
   numeric,
   types,
 } from "../../builder";
+import { ActionButton } from "../ActionTip";
+import { Dropdown } from "../Dropdown";
+import { useInterfaceLocale, useTranslation } from "../Language";
 import { describe } from "./Logic";
 import { Details, ImportList, sectionLabel } from "./Settings";
 
@@ -104,6 +107,8 @@ export function FieldPicker({
   insert: (kind: Field["kind"]) => void;
   disabled: boolean;
 }) {
+  const t = useTranslation();
+
   const [filter, setFilter] = useState("");
 
   const groups: Record<string, Field["kind"][]> = {
@@ -137,7 +142,12 @@ export function FieldPicker({
   const matches = Object.entries(groups)
     .map(([title, kinds]) => ({
       title,
-      kinds: kinds.filter((k) => [fieldNames[k], k, title].join(" ").toLowerCase().includes(query)),
+      kinds: kinds.filter((k) =>
+        [fieldNames[k], t(fieldNames[k]), k, title, t(title)]
+          .join(" ")
+          .toLowerCase()
+          .includes(query),
+      ),
     }))
     .filter((g) => g.kinds.length);
   return (
@@ -146,17 +156,17 @@ export function FieldPicker({
         <Search />
         <input
           type="search"
-          placeholder="Find a field"
-          aria-label="Find a field"
+          placeholder={t("Find a field")}
+          aria-label={t("Find a field")}
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         />
       </div>
-      {!matches.length && <small>No matching fields</small>}
+      {!matches.length && <small>{t("No matching fields")}</small>}
       {matches.map(({ title, kinds }) => (
         <details key={title + (query ? "-filtered" : "")} open={!!query || title === "Common"}>
           <summary>
-            {title}
+            {t(title)}
             <ChevronDown />
           </summary>
           {kinds.map((kind) => {
@@ -166,11 +176,11 @@ export function FieldPicker({
                 type="button"
                 key={kind}
                 disabled={disabled}
-                title={fieldNames[kind]}
+                title={t(fieldNames[kind])}
                 onClick={() => insert(kind)}
               >
                 <Icon />
-                {fieldNames[kind]}
+                {t(fieldNames[kind])}
                 <Plus className="picker-add" />
               </button>
             );
@@ -231,6 +241,9 @@ export function Question({
   duplicate: () => void;
   remove: () => void;
 }) {
+  const t = useTranslation();
+
+  const english = useInterfaceLocale() === "en-IN";
   const f = fields[index];
   if (!f) return null;
   const n = index + 1;
@@ -244,7 +257,7 @@ export function Question({
       data-active={active}
       onFocus={select}
       id={`field-${f.id}`}
-      aria-label={`Question ${n}`}
+      aria-label={`${t("Question")} ${n}`}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("application/x-boli-question")) e.preventDefault();
       }}
@@ -258,134 +271,135 @@ export function Question({
     >
       {sectionLabel(fields, index) && <small className="section-name">{f.section}</small>}
       <div className="field-bar">
-        <button
+        <ActionButton
           type="button"
-          aria-label={`Focus question ${n} or drag to reorder`}
+          aria-label={`${t("Focus question")} ${n} · ${t("Drag to reorder")}`}
           onClick={focus}
           draggable="true"
           className="grip"
-          title="Drag to reorder"
+          title={t("Drag to reorder")}
           onDragStart={(e) => e.dataTransfer.setData("application/x-boli-question", String(index))}
         >
           <GripVertical />
           {String(n).padStart(2, "0")}
-        </button>
+        </ActionButton>
         {outline ? (
           <button
             type="button"
             className="outline-row"
             onClick={focus}
-            aria-label={`Edit question ${n}`}
+            aria-label={`${t("Edit question")} ${n}`}
           >
-            <Icon aria-label={fieldNames[f.kind]} />
-            <span>{f.text || "Untitled question"}</span>
-            {f.required && <b title="Required">*</b>}
+            <Icon aria-label={t(fieldNames[f.kind])} />
+            <span>{f.text || t("Untitled question")}</span>
+            {f.required && <b title={t("Required")}>*</b>}
             {f.rules.length ||
             f.groups?.length ||
             f.sectionIf ||
             f.requiredIf ||
             f.routes?.length ? (
-              <GitBranch aria-label="Conditional" />
+              <GitBranch aria-label={t("Conditional")} />
             ) : null}
           </button>
         ) : (
           <div className="kind-control">
             <Icon />
-            {fieldNames[f.kind]}
+            {t(fieldNames[f.kind])}
             <ChevronDown />
-            <select
-              aria-label={`Question ${n} type`}
+            <Dropdown
+              aria-label={`${t("Question type")} ${n}`}
               value={f.kind}
-              onChange={(e) => change(withType(f, e.target.value as Field["kind"]))}
-            >
-              {device(f.kind) && (
-                <option value={f.kind} disabled>
-                  Replace field
-                </option>
-              )}
-              {Object.entries(types).map(([v, name]) => (
-                <option value={v} key={v}>
-                  {name}
-                </option>
-              ))}
-            </select>
+              onValueChange={(selectedValue) => change(withType(f, selectedValue as Field["kind"]))}
+              options={[
+                ...(device(f.kind)
+                  ? [{ value: f.kind, label: t("Replace field"), disabled: true }]
+                  : []),
+                ...Object.entries(types).map(([value, name]) => ({ value, label: t(name) })),
+              ]}
+            />
           </div>
         )}
         <div className="field-tools">
-          <button
+          <ActionButton
             type="button"
-            title="Move up"
-            aria-label={`Move question ${n} up`}
+            title={t("Move up")}
+            aria-label={
+              english ? `Move question ${n} up` : `${t("Move up")} · ${t("Question")} ${n}`
+            }
             disabled={!index}
             onClick={() => move(index, index - 1)}
           >
             <ChevronUp />
-          </button>
-          <button
+          </ActionButton>
+          <ActionButton
             type="button"
-            title="Move down"
-            aria-label={`Move question ${n} down`}
+            title={t("Move down")}
+            aria-label={
+              english ? `Move question ${n} down` : `${t("Move down")} · ${t("Question")} ${n}`
+            }
             disabled={n === fields.length}
             onClick={() => move(index, index + 1)}
           >
             <ChevronDown />
-          </button>
-          <button
+          </ActionButton>
+          <ActionButton
             type="button"
-            title="Duplicate question"
-            aria-label={`Duplicate question ${n}`}
+            title={t("Duplicate question")}
+            aria-label={`${t("Duplicate question")} ${n}`}
             disabled={fields.length === 10}
             onClick={duplicate}
           >
             <Copy />
-          </button>
-          <button
+          </ActionButton>
+          <ActionButton
             type="button"
             title={
               referenced
-                ? "Remove dependent conditions before deleting this question"
-                : "Delete question"
+                ? t("Remove dependent conditions before deleting this question")
+                : t("Delete question")
             }
-            aria-label={`Delete question ${n}`}
+            aria-label={`${t("Delete question")} ${n}`}
             disabled={fields.length === 1 || referenced}
             onClick={remove}
           >
             <Trash2 />
-          </button>
+          </ActionButton>
         </div>
       </div>
       {!outline && (
         <>
           <textarea
             rows={1}
-            aria-label={`Question ${n}`}
+            aria-label={`${t("Question")} ${n}`}
+            dir="auto"
             value={f.text}
-            placeholder="What should the agent ask?"
+            placeholder={t("What should the agent ask?")}
             maxLength={400}
             onChange={(e) => set({ text: e.target.value })}
           />
           <Details field={f} fields={fields} set={set} />
           {multipleOptions(f.kind) && (
             <div className="options">
-              {f.kind === "matrix" && <small>Columns</small>}
+              {f.kind === "matrix" && <small>{t("Columns")}</small>}
               {f.options.map((v, i) => (
                 <div className="row" key={String(i + 1)}>
                   <input
-                    aria-label={`Choice ${i + 1}`}
+                    aria-label={`${t("Choice")} ${i + 1}`}
+                    dir="auto"
                     value={v}
-                    placeholder={`Choice ${i + 1}`}
+                    placeholder={`${t("Choice")} ${i + 1}`}
                     maxLength={80}
                     onChange={(e) => set({ options: f.options.with(i, e.target.value) })}
                   />
-                  <button
+                  <ActionButton
                     className="icon"
                     type="button"
-                    aria-label={`Remove choice ${i + 1}`}
+                    aria-label={`${t("Remove choice")} ${i + 1}`}
                     disabled={f.options.length <= 2}
                     onClick={() => set({ options: f.options.filter((_, j) => j !== i) })}
                   >
                     <X />
-                  </button>
+                  </ActionButton>
                 </div>
               ))}
               <button
@@ -395,7 +409,7 @@ export function Question({
                 onClick={() => set({ options: [...f.options, ""] })}
               >
                 <Plus />
-                Add choice
+                {t("Add choice")}
               </button>
               <ImportList set={set} />
             </div>
@@ -407,11 +421,11 @@ export function Question({
                 : (["min", "max"] as const)
               ).map((k) => (
                 <label key={k}>
-                  {k === "step" ? "Step" : k === "min" ? "Minimum" : "Maximum"}
+                  {k === "step" ? t("Step") : k === "min" ? t("Minimum") : t("Maximum")}
                   <input
                     type="number"
                     step="any"
-                    placeholder="No limit"
+                    placeholder={t("No limit")}
                     value={f[k] ?? ""}
                     onChange={(e) =>
                       set({ [k]: e.target.value ? Number(e.target.value) : undefined })
@@ -423,28 +437,37 @@ export function Question({
           )}
           {(f.kind === "rating" || f.kind === "score") && (
             <label className="limits">
-              Scale
-              <select value={f.max} onChange={(e) => set({ max: Number(e.target.value) })}>
-                <option value={5}>1 to 5</option>
-                <option value={10}>1 to 10</option>
-              </select>
+              {t("Scale")}
+              <Dropdown
+                value={f.max}
+                onValueChange={(selectedValue) => set({ max: Number(selectedValue) })}
+                options={[
+                  { value: 5, label: t("1 to 5") },
+                  { value: 10, label: t("1 to 10") },
+                ]}
+              />
             </label>
           )}
           <div className="field-foot">
             <button
               type="button"
               className="plain edit-logic"
-              aria-label={`Logic for question ${n}`}
+              aria-label={`${t("Logic for question")} ${n}`}
               onClick={openLogic}
             >
               <GitBranch />
-              Logic{f.rules.length || f.groups?.length ? ` · Ask if ${describe(f, fields)}` : ""}
-              {f.routes?.length
-                ? ` · ${f.routes.length} ${f.routes.length === 1 ? "link" : "links"}`
+              {t("Logic")}
+              {f.rules.length || f.groups?.length
+                ? ` · ${t("Ask if")} ${describe(f, fields, undefined, t)}`
                 : ""}
-              {f.sectionIf ? ` · Section if ${describe(f.sectionIf, fields)}` : ""}
-              {f.checks?.length ? " · Validation" : ""}
-              {f.requiredIf ? " · Conditional requirement" : ""}
+              {f.routes?.length
+                ? ` · ${f.routes.length} ${f.routes.length === 1 ? t("link") : t("links")}`
+                : ""}
+              {f.sectionIf
+                ? ` · ${t("Section when")} ${describe(f.sectionIf, fields, undefined, t)}`
+                : ""}
+              {f.checks?.length ? t(" · Validation") : ""}
+              {f.requiredIf ? t(" · Conditional requirement") : ""}
             </button>
             {!automatic(f.kind) && f.kind !== "note" && (
               <label>
@@ -453,7 +476,7 @@ export function Question({
                   checked={f.required}
                   onChange={(e) => set({ required: e.target.checked, requiredIf: undefined })}
                 />
-                Required
+                {t("Required")}
               </label>
             )}
           </div>

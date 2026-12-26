@@ -1,22 +1,6 @@
 import { type Answer, arrayAnswer, choices, type Field, numeric, temporal } from "../builder";
-import { type Language, speechLocales, templateLanguages } from "../shared";
-
-type CallingLanguage = (typeof templateLanguages)[number];
-type Labels = [name: string, yes: string, no: string];
-const labels: Record<CallingLanguage, Labels> = {
-  English: ["English", "Yes", "No"],
-  Hindi: ["हिन्दी", "हाँ", "नहीं"],
-  Tamil: ["தமிழ்", "ஆம்", "இல்லை"],
-  Telugu: ["తెలుగు", "అవును", "కాదు"],
-  Bengali: ["বাংলা", "হ্যাঁ", "না"],
-  Marathi: ["मराठी", "हो", "नाही"],
-  Gujarati: ["ગુજરાતી", "હા", "ના"],
-  Kannada: ["ಕನ್ನಡ", "ಹೌದು", "ಇಲ್ಲ"],
-  Malayalam: ["മലയാളം", "അതെ", "ഇല്ല"],
-  Punjabi: ["ਪੰਜਾਬੀ", "ਹਾਂ", "ਨਹੀਂ"],
-  Odia: ["ଓଡ଼ିଆ", "ହଁ", "ନା"],
-  Assamese: ["অসমীয়া", "হয়", "নহয়"],
-};
+import { decimalDigits, languageDetails, languageFromCode, nativeName } from "../language";
+import { type Language, templateLanguages } from "../shared";
 
 function clean(text: string) {
   return text
@@ -29,10 +13,9 @@ function clean(text: string) {
 
 export function callingLanguage(text: string): Language | undefined {
   const name = clean(text);
-  return templateLanguages.find((l) =>
-    [l, speechLocales[l], speechLocales[l].split("-")[0] ?? "", labels[l][0]].some(
-      (alias) => clean(alias) === name,
-    ),
+  const code = languageFromCode(name);
+  return templateLanguages.find(
+    (l) => code === l || clean(l) === name || clean(nativeName(l)) === name,
   );
 }
 
@@ -49,7 +32,8 @@ export function binary(value: string, field?: Field) {
   )
     return "No";
   if (/^(?:yes|yes please|yes i do|(?:yes )?i (?:consent|agree)|haan|हां)$/u.test(v)) return "Yes";
-  for (const [, yes, no] of Object.values(labels)) {
+  for (const language of templateLanguages) {
+    const [, yes, no] = languageDetails[language];
     if (clean(yes) === v) return "Yes";
     if (clean(no) === v) return "No";
   }
@@ -59,21 +43,20 @@ export function binary(value: string, field?: Field) {
   }
 }
 
-const digits = (s: string) =>
-  s.replace(
-    /[\u0966-\u096f\u09e6-\u09ef\u0a66-\u0a6f\u0ae6-\u0aef\u0b66-\u0b6f\u0be6-\u0bef\u0c66-\u0c6f\u0ce6-\u0cef\u0d66-\u0d6f]/gu,
-    (d) => String((d.charCodeAt(0) & 15) - 6),
-  );
-
 export function canonicalAnswer(f: Field, raw: Answer): Answer {
   const options = choices(f);
   function scalar(s: string) {
     const text = s.trim();
     if (!text) return "";
     if (f.kind === "yesno") return binary(text, f) ?? text;
-    if (f.kind === "acknowledge" && binary(text) === "Yes") return "Acknowledged";
+    if (
+      f.kind === "acknowledge" &&
+      (binary(text) === "Yes" ||
+        templateLanguages.some((l) => clean(languageDetails[l][3]) === clean(text)))
+    )
+      return "Acknowledged";
     if (numeric(f.kind) || f.kind === "score" || temporal(f.kind) || f.kind === "phone")
-      return digits(f.kind === "percentage" ? text.replace(/\s*%$/, "") : text);
+      return decimalDigits(f.kind === "percentage" ? text.replace(/\s*%$/, "") : text);
     if (options.length) {
       const label = text.normalize("NFC").toLowerCase();
       const i = (f.spokenOptions ?? options).findIndex(

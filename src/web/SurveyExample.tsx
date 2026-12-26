@@ -9,7 +9,9 @@ import {
   PhoneCall,
 } from "lucide-react";
 import { useRef, useState } from "react";
+import { Dropdown } from "./Dropdown";
 import { example } from "./example";
+import { useInterfaceLocale, useTranslation } from "./Language";
 import mark from "./mark.webp";
 import workshop from "./workshop.webp";
 
@@ -94,6 +96,7 @@ function Conversation({
   questions: string[];
   index: number;
 }) {
+  const t = useTranslation();
   return (
     <div className="exchange" aria-live="polite" aria-atomic="true">
       {sample.answers.map(([answer, meaning], i) => (
@@ -103,12 +106,12 @@ function Conversation({
               <img src={mark} width="24" height="24" alt="" /> Boli
             </b>
             <p lang={sample.lang}>{questions[i]}</p>
-            <p>{english.questions[i]}</p>
+            <p>{t(english.questions[i] ?? "")}</p>
           </div>
           <div className="speech reply">
-            <b>{sample.participant}</b>
+            <b>{t(sample.participant)}</b>
             <p lang={sample.lang}>{answer}</p>
-            <p>{meaning}</p>
+            <p>{t(meaning)}</p>
           </div>
         </div>
       ))}
@@ -125,6 +128,8 @@ function SurveyList({
   questions: string[];
   review: boolean;
 }) {
+  const t = useTranslation();
+
   return (
     <ol className="sample-list">
       {sample.answers.map(([, meaning], i) => (
@@ -133,14 +138,14 @@ function SurveyList({
           <div>
             {review ? (
               <>
-                <p>{english.questions[i]}</p>
-                <b>{meaning}</b>
+                <p>{t(english.questions[i] ?? "")}</p>
+                <b>{t(meaning)}</b>
               </>
             ) : (
               <>
-                {i === 1 && <small>If they answer yes</small>}
+                {i === 1 && <small>{t("If they answer yes")}</small>}
                 <b lang={sample.lang}>{questions[i]}</b>
-                <p>{english.questions[i]}</p>
+                <p>{t(english.questions[i] ?? "")}</p>
               </>
             )}
           </div>
@@ -151,6 +156,9 @@ function SurveyList({
 }
 
 export function SurveyExample() {
+  const t = useTranslation();
+
+  const englishUI = useInterfaceLocale() === "en-IN";
   const [step, setStep] = useState<Step>("call");
   const [language, setLanguage] = useState("hi");
   const [index, setIndex] = useState(2);
@@ -158,16 +166,24 @@ export function SurveyExample() {
   const sample = samples.find(({ lang }) => lang === language) ?? samples[0];
   const survey = example(sample.language);
   const caption = {
-    write: "Sample survey",
-    call: "Sample call",
-    review: `${sample.participant}’s answers`,
+    write: t("Sample survey"),
+    call: t("Sample call"),
+    review: englishUI
+      ? `${sample.participant}’s answers`
+      : `${t(sample.participant)} · ${t("Responses")}`,
   }[step];
 
   return (
     <section className="walkthrough" aria-labelledby="how-it-works">
       <div>
         <h2 id="how-it-works">
-          How <em>Boli</em> works
+          {englishUI ? (
+            <>
+              How <em>Boli</em> works
+            </>
+          ) : (
+            t("How Boli works")
+          )}
         </h2>
         <ol className="steps">
           {steps.map(({ id, icon: Icon, title, label, description }) => (
@@ -184,12 +200,12 @@ export function SurveyExample() {
                   <Icon aria-hidden="true" />
                 </span>
                 <span className="step-title">
-                  {title}
+                  {t(title)}
                   <ArrowRight aria-hidden="true" />
                 </span>
-                <span className="step-short">{label}</span>
+                <span className="step-short">{t(label)}</span>
               </button>
-              <p id={`step-${id}`}>{description}</p>
+              <p id={`step-${id}`}>{t(description)}</p>
             </li>
           ))}
         </ol>
@@ -202,21 +218,16 @@ export function SurveyExample() {
               {step === "call" && <AudioLines aria-hidden="true" />}
               {caption}
             </small>
-            <h3>{survey.title}</h3>
+            <h3>{t("Digital skills")}</h3>
           </div>
           <label>
             <Languages aria-hidden="true" />
-            <select
-              aria-label="Sample call language"
+            <Dropdown
+              aria-label={t("Sample call language")}
               value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-            >
-              {samples.map(({ lang, language }) => (
-                <option key={lang} value={lang}>
-                  {language}
-                </option>
-              ))}
-            </select>
+              onValueChange={(selectedValue) => setLanguage(selectedValue)}
+              options={samples.map(({ lang, language }) => ({ value: lang, label: t(language) }))}
+            />
             <ChevronDown aria-hidden="true" />
           </label>
         </div>
@@ -225,13 +236,13 @@ export function SurveyExample() {
           <>
             <Conversation sample={sample} questions={survey.questions} index={index} />
             <div className="respondent" data-language={sample.lang} aria-hidden="true" />
-            <fieldset className="sample-controls" aria-label="Survey questions">
-              <span>Question</span>
+            <fieldset className="sample-controls" aria-label={t("Survey questions")}>
+              <span>{t("Question")}</span>
               {english.questions.map((question, i) => (
                 <button
                   key={question}
                   type="button"
-                  aria-label={`Question ${i + 1}`}
+                  aria-label={`${t("Question")} ${i + 1}`}
                   aria-pressed={i === index}
                   onClick={() => setIndex(i)}
                 >
@@ -259,7 +270,7 @@ export function SurveyExample() {
                 callStep.current?.focus({ preventScroll: true });
               }}
             >
-              View sample call <ArrowRight aria-hidden="true" />
+              {t("View sample call")} <ArrowRight aria-hidden="true" />
             </button>
           </>
         )}

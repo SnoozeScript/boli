@@ -3,6 +3,7 @@ import { useState } from "react";
 import { agentQuestions } from "../../agent-script";
 import { type Form, toDraft } from "../../builder";
 import { hasCalling, templateLanguages } from "../../shared";
+import { useTranslation } from "../Language";
 import { Dialog } from "./Dialog";
 
 const greeting =
@@ -29,6 +30,8 @@ After each eligible entry follow the first matching route, including end. A rout
 const extraction = `Return ONLY a flat JSON object as a string. If participation is refused, consent withdrawn or no clear answers were given, return {}. Match replies to the question NUMBER SPOKEN by the interviewer in any language. Keys are answer_1 through answer_10. Never renumber or count turns. Include numbered participation consent if given. Ignore greeting, language preferences and switches, sound checks, unnumbered permission, interviewer examples and requests for explanation. Omit skipped, refused, unclear or unanswered questions. Use the last clear correction. Values must be strings. Use Yes or No for binary replies in any language, digits for ratings and numbers, exact original choice labels, ISO dates, 24-hour times, JSON array strings for lists, and verbatim free text. Do not invent answers. No code fences or explanation. Example for consent at Q1, No at Q2 and a rating at Q4 with Q3 skipped: {"answer_1":"Yes","answer_2":"No","answer_4":"4"}`;
 
 function Snippet({ name, value }: { name: string; value: string }) {
+  const t = useTranslation();
+
   const [copied, setCopied] = useState("");
   const [error, setError] = useState(false);
   return (
@@ -38,7 +41,7 @@ function Snippet({ name, value }: { name: string; value: string }) {
         <button
           className="plain"
           type="button"
-          aria-label={`Copy ${name}`}
+          aria-label={`${t("Copy")} ${name}`}
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(value);
@@ -50,7 +53,7 @@ function Snippet({ name, value }: { name: string; value: string }) {
           }}
         >
           <Copy />
-          {copied === value ? "Copied" : "Copy"}
+          {copied === value ? t("Copied") : t("Copy")}
         </button>
       </div>
       <textarea
@@ -59,7 +62,7 @@ function Snippet({ name, value }: { name: string; value: string }) {
         rows={value.length > 180 ? 4 : value.length > 70 ? 3 : 1}
         value={value}
       />
-      {error && <small>Select the text to copy it manually.</small>}
+      {error && <small>{t("Select the text to copy it manually.")}</small>}
     </div>
   );
 }
@@ -73,40 +76,50 @@ export function AgentSetup({
   close: () => void;
   live: boolean;
 }) {
+  const t = useTranslation();
+
   return (
-    <Dialog title="Agent setup" close={close}>
+    <Dialog title={t("Agent setup")} close={close}>
       <div className="agent-setup">
         <p>
           {live
-            ? "This account has calling enabled. Check the committed agent version before scheduling."
-            : "Calling is disabled for this account. You can prepare the agent and test its instructions in Sarvam."}
+            ? t(
+                "This account has calling enabled. Check the committed agent version before scheduling.",
+              )
+            : t(
+                "Calling is disabled for this account. You can prepare the agent and test its instructions in Sarvam.",
+              )}
         </p>
         <details open>
-          <summary>1. Create the agent</summary>
+          <summary>{t("1. Create the agent")}</summary>
           <p>
-            In{" "}
+            {t("In")}{" "}
             <a
               href="https://indus.sarvam.ai/samvaad"
               className="return-link"
               target="_blank"
               rel="noreferrer"
             >
-              Sarvam Voice Agents
+              {"Sarvam Voice Agents"}
             </a>
-            , enable all {templateLanguages.length} calling languages. Set the greeting separately
-            so the agent asks for a language before consent.
+            {t(", enable all")} {templateLanguages.length}{" "}
+            {t(
+              "calling languages. Set the greeting separately so the agent asks for a language before consent.",
+            )}
           </p>
-          <Snippet name="Greeting" value={greeting} />
+          <Snippet name={t("Greeting")} value={greeting} />
           <p>
-            Add two text inputs named survey_title and survey_questions. Include both in the model
-            context. In the instruction editor, replace each @name with its variable from the @
-            menu.
+            {t("Add two text inputs named")} <code>survey_title</code> {t("and")}{" "}
+            <code>survey_questions</code>.{" "}
+            {t(
+              "Include both in the model context. In the instruction editor, replace each name with its variable from the menu.",
+            )}
           </p>
-          <Snippet name="Agent instructions" value={instructions} />
+          <Snippet name={t("Agent instructions")} value={instructions} />
           <p>
-            Set speech speed to 0.9× and turn-taking to Relaxed. Allow interruptions, set the volume
-            threshold to Moderate and turn off background audio. Set the two silence reminders to 10
-            and 14 seconds. Translate both reminders and the greeting for each enabled language.
+            {t(
+              "Set speech speed to 0.9× and turn-taking to Relaxed. Allow interruptions, set the volume threshold to Moderate and turn off background audio. Set the two silence reminders to 10 and 14 seconds. Translate both reminders and the greeting for each enabled language.",
+            )}
           </p>
           <p>
             Sarvam{" "}
@@ -116,33 +129,38 @@ export function AgentSetup({
               target="_blank"
               rel="noreferrer"
             >
-              chooses the live conversation model automatically
+              {t("chooses the live conversation model automatically")}
             </a>
-            . The model you select in Boli’s AI models powers the dashboard assistant.
+            {t(". The model you select in Boli’s AI models powers the dashboard assistant.")}
           </p>
         </details>
         <details>
-          <summary>2. Capture answers</summary>
+          <summary>{t("2. Capture answers")}</summary>
           <p>
-            Create one string output named <code>survey_answers</code> and paste this extraction
-            prompt. The agent must say each original question number aloud, including numbered
-            consent. Keep introductory permission unnumbered when the survey has no consent field.
+            {t("Create one string output named")} <code>survey_answers</code>{" "}
+            {t(
+              "and paste this extraction prompt. The agent must say each original question number aloud, including numbered consent. Keep introductory permission unnumbered when the survey has no consent field.",
+            )}
           </p>
-          <Snippet name="survey_answers extraction" value={extraction} />
+          <Snippet name={`survey_answers ${t("extraction")}`} value={extraction} />
           <p>
-            Boli reads older individual outputs only when <code>survey_answers</code> is absent. A
-            blank or invalid value records no answers.
+            {t("Boli reads older individual outputs only when")} <code>survey_answers</code>{" "}
+            {t("is absent. A blank or invalid value records no answers.")}
           </p>
         </details>
         <details>
-          <summary>3. Test the questionnaire</summary>
+          <summary>{t("3. Test the questionnaire")}</summary>
           {form && hasCalling(form.language) ? (
             <>
               <p>
-                Start in {form.language} with these inputs. Try a pause, a mid-call language switch,
-                a correction and every branch. Check that consent is asked once, refusal returns{" "}
-                <code>{"{}"}</code> and spoken numbers still match the keys after skips. Verify the
-                output before enabling calls. Only use survey text you can share with Sarvam.
+                {t("Start in")} {t(form.language)}{" "}
+                {t(
+                  "with these inputs. Try a pause, a mid-call language switch, a correction and every branch. Check that consent is asked once, refusal returns",
+                )}{" "}
+                <code>{"{}"}</code>{" "}
+                {t(
+                  "and spoken numbers still match the keys after skips. Verify the output before enabling calls. Only use survey text you can share with Sarvam.",
+                )}
               </p>
               <Snippet name="survey_title" value={form.title} />
               <Snippet
@@ -153,31 +171,31 @@ export function AgentSetup({
           ) : (
             <p>
               {form
-                ? `Choose a supported Voice Agents language to test this survey. ${form.language} is available for text only.`
-                : "Finish your questions to see the exact survey inputs here."}
+                ? t("Voice Agents does not support calls in this language.")
+                : t("Finish your questions to see the exact survey inputs here.")}
             </p>
           )}
         </details>
         <details>
-          <summary>4. Connect the outbound number</summary>
+          <summary>{t("4. Connect the outbound number")}</summary>
           <p>
-            In Sarvam, open Deploy with code and choose batch outbound calling. Select your agent
-            version and active connection. The server operator sets the Voice Agents key, workspace,
-            version and phone details in the{" "}
+            {t(
+              "In Sarvam, open Deploy with code and choose batch outbound calling. Select your agent version and active connection. The server operator sets the Voice Agents key, workspace, version and phone details in the",
+            )}{" "}
             <a
               href="https://github.com/SnoozeScript/boli/blob/main/SETUP.md#connect-sarvam-voice-agents"
               target="_blank"
               rel="noreferrer"
               className="return-link"
             >
-              deployment environment
+              {t("deployment environment")}
             </a>
             .
           </p>
           <p>
-            Save the survey in the language you expect most people to use. They can switch to
-            another enabled language during the call. Open Call campaigns to import the list and
-            review the calling window.
+            {t(
+              "Save the survey in the language you expect most people to use. They can switch to another enabled language during the call. Open Call campaigns to import the list and review the calling window.",
+            )}
           </p>
         </details>
       </div>

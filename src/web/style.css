@@ -4,6 +4,7 @@
 :root {
   font:
     16px "DM Sans Variable",
+    var(--indic),
     sans-serif;
   --paper: #fcfaf5;
   --line: #deded5;
@@ -25,13 +26,13 @@ fieldset {
 button,
 input,
 textarea,
-select {
+.dropdown {
   font: inherit;
   color: inherit;
 }
 button,
 summary,
-select {
+.dropdown {
   cursor: pointer;
 }
 button,
@@ -155,12 +156,12 @@ label {
   font-weight: 650;
 }
 input,
-select {
+.dropdown {
   margin-top: 9px;
 }
 input:not([type="checkbox"]),
 textarea,
-select {
+.dropdown {
   display: block;
   min-width: 0;
   width: 100%;
@@ -414,5 +415,81 @@ footer .footer-top:hover {
     grid-row: 2;
     grid-column: 1 / -1;
     justify-self: start;
+  }
+}
+
+button.dropdown {
+  display: flex;
+  justify-content: space-between;
+  text-align: start;
+  max-width: 100%;
+}
+.dropdown-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dropdown-icon {
+  flex: none;
+}
+:is(.starter-language, .sa-mode, .sample-heading, .survey-filter, .survey-order) .dropdown-icon {
+  display: none;
+}
+.dropdown-position {
+  z-index: 2000;
+  width: max-content;
+  min-width: min(max(var(--anchor-width), 180px), var(--available-width));
+  max-width: min(max(var(--anchor-width), 360px), var(--available-width));
+}
+.dropdown-popup {
+  background: var(--panel, white);
+  color: var(--ink, #193b32);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 32px #172e2624;
+  border-radius: 12px;
+  overflow: hidden;
+  text-align: start;
+}
+.dropdown-list {
+  max-height: min(calc(var(--available-height) - 2px), 21rem);
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.dropdown-group {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 10px 10px 4px;
+  color: var(--muted);
+}
+.dropdown-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  border-radius: 8px;
+  padding: 7px 10px;
+  min-height: 36px;
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 450;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  user-select: none;
+}
+.dropdown-option[data-selected] {
+  font-weight: 650;
+}
+.dropdown-option[data-highlighted] {
+  background: var(--selected, #e3f3e9);
+}
+.dropdown-option[data-disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+@media (pointer: coarse) {
+  .dropdown-option {
+    min-height: 44px;
   }
 }

@@ -1,3 +1,4 @@
+import { useTranslation } from "../Language";
 import "@xyflow/react/dist/style.css";
 import {
   Background,
@@ -22,6 +23,8 @@ import { icons } from "./Question";
 
 type Card = Node<{ field?: Field; index: number; active: boolean; ports: string[] }, "card">;
 function Step({ data: { field: f, index, active, ports } }: NodeProps<Card>) {
+  const t = useTranslation();
+
   const Icon = f ? icons[f.kind] : Flag;
   return (
     <div className="flow-step" data-active={active}>
@@ -29,31 +32,31 @@ function Step({ data: { field: f, index, active, ports } }: NodeProps<Card>) {
       {index > 0 && <Handle type="target" position={Position.Right} id="jump" />}
       <span>
         <Icon />
-        {f ? `Q${index + 1} · ${fieldNames[f.kind]}` : "End survey"}
+        {f ? `Q${index + 1} · ${t(fieldNames[f.kind])}` : t("End survey")}
         {f && !!inbound(f).length && <GitBranch />}
       </span>
       {f && (
         <>
-          <strong>{f.text || "Untitled question"}</strong>
+          <strong>{f.text || t("Untitled question")}</strong>
           {ports.map((label, i) => (
             <div className="answer-port" key={String(i + 1)}>
-              <small>{label}</small>
+              <small>{f.kind === "yesno" ? t(label) : label}</small>
               <Handle
                 type="source"
                 id={String(i)}
                 position={Position.Right}
-                title={`Link ${label}`}
+                title={`${t("Link")} ${f.kind === "yesno" ? t(label) : label}`}
               />
             </div>
           ))}
           {!ports.length && (
             <div className="answer-port">
-              <small>Link an answer</small>
+              <small>{t("Link an answer")}</small>
               <Handle type="source" position={Position.Right} id="answer" />
             </div>
           )}
           <Handle type="source" id="bypass" position={Position.Right} isConnectable={false} />
-          <Handle type="source" position={Position.Bottom} id="next" title="Otherwise" />
+          <Handle type="source" position={Position.Bottom} id="next" title={t("Otherwise")} />
           <Handle type="source" position={Position.Left} id="rule" isConnectable={false} />
           <Handle type="target" position={Position.Left} id="condition" isConnectable={false} />
         </>
@@ -105,6 +108,8 @@ export default function Flow({
   selected: string;
   select: (id: string) => void;
 }) {
+  const t = useTranslation();
+
   const map = useRef<HTMLDivElement>(null);
   const [canvas, setCanvas] = useState<ReactFlowInstance<Card, Edge>>();
   const [message, setMessage] = useState("");
@@ -115,6 +120,8 @@ export default function Flow({
     const node: Card = {
       id: f.id,
       type: "card",
+      initialWidth: 244,
+      initialHeight: 115 + Math.max(1, ports.length) * 24,
       position: { x: 0, y },
       data: { field: f, index, active: f === current, ports },
     };
@@ -123,6 +130,8 @@ export default function Flow({
   });
   nodes.push({
     id: "@end",
+    initialWidth: 244,
+    initialHeight: 44,
     type: "card",
     position: { x: 0, y },
     data: { index: fields.length, active: false, ports: [] },
@@ -175,7 +184,7 @@ export default function Flow({
       targetHandle: fallback && fallback.to !== next ? "jump" : "in",
       data: { lane: routes.length },
       type: fallback && fallback.to !== next ? "arc" : "straight",
-      label: routes.length ? "Otherwise" : undefined,
+      label: routes.length ? t("Otherwise") : undefined,
       markerEnd: { type: MarkerType.ArrowClosed, color },
       style: { stroke: color, strokeWidth: 1.4 },
     });
@@ -196,8 +205,10 @@ export default function Flow({
         type: "arc",
         label:
           port >= 0 && r.rules.length === 1 && !r.groups?.length
-            ? first?.value
-            : describe(r, fields, f.id),
+            ? f.kind === "yesno" && first
+              ? t(first.value)
+              : first?.value
+            : describe(r, fields, f.id, t),
         data: { lane: j },
         markerEnd: { type: MarkerType.ArrowClosed, color: stroke },
         style: { stroke, strokeWidth: 1.8 },
@@ -213,9 +224,13 @@ export default function Flow({
         targetHandle: "condition",
         type: "arc",
         label: [
-          f.rules.length || f.groups?.length ? `Ask if ${describe(f, fields)}` : "",
-          f.sectionIf ? `Section if ${describe(f.sectionIf, fields)}` : "",
-          f.requiredIf ? `Required if ${describe(f.requiredIf, fields)}` : "",
+          f.rules.length || f.groups?.length
+            ? `${t("Ask if")} ${describe(f, fields, undefined, t)}`
+            : "",
+          f.sectionIf ? `${t("Section when")} ${describe(f.sectionIf, fields, undefined, t)}` : "",
+          f.requiredIf
+            ? `${t("Required when")} ${describe(f.requiredIf, fields, undefined, t)}`
+            : "",
         ]
           .filter(Boolean)
           .join(" · "),
@@ -229,6 +244,15 @@ export default function Flow({
   return (
     <div ref={map} className="flow-map">
       <ReactFlow
+        ariaLabelConfig={{
+          "controls.ariaLabel": t("Flow controls"),
+          "controls.zoomIn.ariaLabel": t("Zoom in"),
+          "controls.zoomOut.ariaLabel": t("Zoom out"),
+          "controls.fitView.ariaLabel": t("Fit view"),
+          "handle.ariaLabel": t("Connection"),
+          "node.a11yDescription.default": t("Select a question to edit it."),
+          "edge.a11yDescription.default": t("Select a link to edit it."),
+        }}
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
@@ -298,7 +322,7 @@ export default function Flow({
         <Background gap={18} size={1.15} color="light-dark(#d9dee4, #383c40)" />
         <Controls showInteractive={false} />
       </ReactFlow>
-      {message && <p role="alert">{message}</p>}
+      {message && <p role="alert">{t(message)}</p>}
     </div>
   );
 }

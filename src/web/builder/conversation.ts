@@ -8,8 +8,10 @@ import {
   grid,
   numeric,
   requiredNow,
+  temporal,
   walk,
 } from "../../builder";
+import { decimalDigits, fixedOptions } from "../../language";
 import type { Language } from "../../shared";
 import type { TurnResult } from "../../voice-survey";
 import { spokenLabels } from "./labels";
@@ -75,20 +77,21 @@ export function agentPrompt(language: Language, current?: Field, previous?: Exch
   return previous ? thanks[language] : "";
 }
 
-export function replyHint(f: Field) {
-  if (grid(f.kind)) return "Give one answer per row, in order, separated by commas.";
-  if (f.kind === "rank") return "List all choices in order of preference, separated by commas.";
-  if (f.kind === "multiple") return "Separate multiple choices with commas.";
-  if (f.kind === "date") return "Use YYYY-MM-DD.";
-  if (f.kind === "datetime") return "Use YYYY-MM-DDTHH:mm.";
-  if (f.kind === "time") return "Use HH:mm.";
-  if (f.other) return "For another choice, start with “Other:”.";
+export function replyHint(f: Field, t: (text: string) => string = (text) => text) {
+  if (grid(f.kind)) return t("Give one answer per row, in order, separated by commas.");
+  if (f.kind === "rank") return t("List all choices in order of preference, separated by commas.");
+  if (f.kind === "multiple") return t("Separate multiple choices with commas.");
+  if (f.kind === "date") return `${t("Use")} YYYY-MM-DD.`;
+  if (f.kind === "datetime") return `${t("Use")} YYYY-MM-DDTHH:mm.`;
+  if (f.kind === "time") return `${t("Use")} HH:mm.`;
+  if (f.other) return `${t("For another choice, start with")} “${t("Other")}:”.`;
 }
 
 const clean = (s: string) =>
   s
+    .normalize("NFC")
     .trim()
-    .replace(/[.।!?]+$/u, "")
+    .replace(/[.।!?۔؟꯫᱾]+$/u, "")
     .trim()
     .toLowerCase();
 const numbers = [
@@ -105,10 +108,7 @@ const numbers = [
   "ten",
 ];
 function numeral(text: string) {
-  const value = text.replace(
-    /[\u0966-\u096f\u09e6-\u09ef\u0a66-\u0a6f\u0ae6-\u0aef\u0b66-\u0b6f\u0be6-\u0bef\u0c66-\u0c6f\u0ce6-\u0cef\u0d66-\u0d6f]/gu,
-    (d) => String((d.charCodeAt(0) & 15) - 6),
-  );
+  const value = decimalDigits(text);
   const normalized = clean(value).replace(/^(?:about|around|i'd say|i think)\s+/, "");
   const index = numbers.indexOf(normalized);
   return index >= 0 ? String(index) : normalized;
@@ -144,18 +144,25 @@ function binaryAnswer(f: Field, language: Language, text: string, detected?: Lan
     return "Yes";
   const locales = detected && detected !== language ? [language, detected] : [language];
   for (const locale of locales) {
-    const labels = spokenLabels(f, locale);
-    const index = labels.findIndex((label) => normalize(label) === value);
-    if (index !== -1) return index === 0 ? "Yes" : "No";
+    for (const labels of [fixedOptions("yesno", locale), f.spokenOptions]) {
+      const index = labels?.findIndex((label) => normalize(label) === value);
+      if (index === 0 || index === 1) return index === 0 ? "Yes" : "No";
+    }
   }
 }
 
 // Literal interpretation for browser speech, keyboard-only tests and Sarvam outages.
 // Ambiguous replies must pass the same field and cross-question checks as a saved run.
-function localAnswer(f: Field, language: Language, text: string): Answer {
+function localAnswer(
+  f: Field,
+  language: Language,
+  text: string,
+  translate: (text: string) => string,
+): Answer {
   if (f.kind === "text" || f.kind === "long") return text;
-  const said = text.replace(/[.।!?]+$/u, "").trim();
+  const said = text.replace(/[.।!?۔؟꯫᱾]+$/u, "").trim();
   if (numeric(f.kind)) return numeral(f.kind === "percentage" ? said.replace(/\s*%$/, "") : said);
+  if (temporal(f.kind) || f.kind === "phone") return decimalDigits(said);
   const values = choices(f);
   const labels = spokenLabels(f, language);
   function match(raw: string) {
@@ -164,12 +171,14 @@ function localAnswer(f: Field, language: Language, text: string): Answer {
     if (index >= 0) return values[index] ?? raw;
     if (f.kind === "acknowledge" && /^(ok|okay|i agree|yes|i understand)$/.test(value))
       return "Acknowledged";
+    if (f.other && raw.trimStart().startsWith(`${translate("Other")}:`))
+      return `Other: ${raw.slice(raw.indexOf(":") + 1).trim()}`;
     if (f.other && /^other:\s*\S/i.test(raw)) return raw.replace(/^other:\s*/i, "Other: ");
     return f.kind === "score" ? numeral(raw) : raw;
   }
   if (!arrayAnswer(f.kind)) return match(said);
   if (values.some((v) => clean(v) === clean(said))) return [match(said)];
-  return said.split(/\s*[,;\n]\s*|\s+and\s+/i).map(match);
+  return said.split(/\s*[,،;؛\n]\s*|\s+and\s+/i).map(match);
 }
 
 export function interpret(
@@ -179,6 +188,7 @@ export function interpret(
   text: string,
   turn?: TurnResult,
   detected?: Language,
+  translate: (text: string) => string = (text) => text,
 ): Exchange {
   const base = { id: question.id, text: text.trim(), detected };
   const instruction = clean(text);
@@ -187,20 +197,33 @@ export function interpret(
   const action = binary
     ? "answer"
     : (turn?.action ??
-      (/^(repeat|repeat that|say that again|please repeat)$/.test(instruction)
+      (/^(repeat|repeat that|say that again|please repeat)$/.test(instruction) ||
+      instruction === clean(translate("Repeat"))
         ? "repeat"
-        : /^(skip|skip this question)$/.test(instruction)
+        : /^(skip|skip this question)$/.test(instruction) ||
+            instruction === clean(translate("Skip"))
           ? "skip"
           : "answer"));
   if (action === "repeat") return { ...base, reply: questionText(question, form.language) };
-  if (action === "clarify") return { ...base, reply: turn?.reply || "Could you say that again?" };
+  if (action === "clarify")
+    return { ...base, reply: turn?.reply || translate("Could you say that again?") };
   const answer =
     binary ??
-    (action === "skip" ? "" : turn ? turn.answer : localAnswer(question, form.language, base.text));
+    (action === "skip"
+      ? ""
+      : turn
+        ? turn.answer
+        : localAnswer(question, form.language, base.text, translate));
   const result = typeof answer === "string" ? answer.trim() : answer;
   if (result === null || (action === "answer" && !result.length))
-    return { ...base, reply: "I missed that. Could you say it again?" };
+    return { ...base, reply: translate("I missed that. Could you say it again?") };
   const error = answerError(question, result, answers, form.fields);
-  if (error) return { ...base, reply: error };
+  if (error) {
+    if (error === question.invalidMessage || error === question.requiredMessage)
+      return { ...base, reply: error };
+    const limit = /^(Enter at least|Enter at most|Use steps of) (.+)\.$/.exec(error);
+    const reply = limit?.[1] ? `${translate(limit[1])} ${limit[2]}.` : translate(error);
+    return { ...base, reply };
+  }
   return { ...base, answer: result, reply: "" };
 }

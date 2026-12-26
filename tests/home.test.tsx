@@ -75,9 +75,9 @@ test("the sample call opens on the farmer’s digital skills request with an Eng
   expect(html).toContain("घर से ही मंडी के भाव पता करना।");
   expect(html).toContain("How to check crop prices from home.");
   expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
-  for (const language of ["Hindi", "Bengali", "Kannada", "Marathi"]) {
-    expect(html).toContain(language);
-  }
+  expect(html).toContain('aria-label="Sample call language"');
+  expect(html).toContain('data-value="hi"');
+  expect(html).toContain(">Hindi<");
 });
 
 test("signed-in users return to their workspace from the homepage", () => {

@@ -1,10 +1,8 @@
 import { z } from "zod";
 import { type Field, field, formSchema } from "./builder";
-import { type Language, languages, speechLocales } from "./shared";
+import { languages } from "./shared";
 
-export const languageCode = (l: Language) => (l === "Odia" ? "od-IN" : speechLocales[l]);
-export const languageFromCode = (code?: string | null) =>
-  languages.find((l) => languageCode(l) === code || speechLocales[l] === code);
+export { languageCode, languageFromCode } from "./language";
 export const translationInput = z
   .object({ form: formSchema, target: z.enum(languages) })
   .refine((v) => v.form.language !== v.target);

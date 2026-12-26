@@ -31,7 +31,7 @@ export type Language = (typeof languages)[number];
 export function hasCalling(language: Language) {
   return templateLanguages.some((l) => l === language);
 }
-export function hasVoice(language: Language) {
+export function hasVoice(language: Language): language is (typeof bulbulLanguages)[number] {
   return bulbulLanguages.some((l) => l === language);
 }
 export type Draft = {

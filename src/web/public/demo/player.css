@@ -91,3 +91,15 @@ details p {
     display: none;
   }
 }
+
+html:not(:lang(en)) body {
+  font-family: system-ui, var(--indic), sans-serif;
+  overflow-wrap: anywhere;
+}
+html:not(:lang(en)) :is(h1, h2, em, button, nav, header, .kicker, .event) {
+  letter-spacing: normal;
+  line-height: 1.35;
+}
+html[dir="rtl"] :is(.controls, video, time) {
+  direction: ltr;
+}

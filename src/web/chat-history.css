@@ -6,10 +6,13 @@
   width: min(320px, calc(100vw - 28px));
   max-height: min(480px, 70dvh);
   padding: 12px;
-  top: calc(var(--bar) + var(--panel-header) + var(--frame));
+  top: calc(var(--panel-header) + var(--frame));
   right: 12px;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+:where(.studio-body > .assistant-dock:not(:modal)) .sa-header .sa-history {
+  top: calc(var(--bar) + var(--panel-header));
 }
 @supports (position-anchor: --assistant-history) {
   .sa-header .sa-history {

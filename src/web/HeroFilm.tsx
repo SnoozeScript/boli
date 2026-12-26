@@ -1,9 +1,16 @@
 import { Pause, Play, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
+import { nativeName } from "../language";
+import { localizeCaptions } from "./catalog";
 import poster from "./film-intro.webp";
+import { useInterfaceLanguage, useInterfaceLocale, useTranslation } from "./Language";
 import "./hero-film.css";
 
 export function HeroFilm({ children }: { children: ReactNode }) {
+  const t = useTranslation();
+  const language = useInterfaceLanguage();
+  const locale = useInterfaceLocale();
+
   const frame = useRef<HTMLDivElement>(null);
   const player = useRef<HTMLVideoElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -40,12 +47,12 @@ export function HeroFilm({ children }: { children: ReactNode }) {
           <button
             type="button"
             className="watch-film"
-            aria-label="Watch demo, 36 seconds"
+            aria-label={t("Watch demo, 36 seconds")}
             aria-controls="boli-film"
             onClick={() => watch(true)}
           >
             <Play aria-hidden="true" />
-            <span>Watch demo</span>
+            <span>{t("Watch demo")}</span>
             <small>0:36</small>
           </button>
         )}
@@ -61,16 +68,17 @@ export function HeroFilm({ children }: { children: ReactNode }) {
       >
         <div className="film-intro">
           <h2 id="film-title">
-            Boli in <em>action</em>
+            {t("Boli in")} <em>{t("action")}</em>
           </h2>
           <p>
-            A village is planning a digital skills workshop. See how local trainers use a phone
-            survey to decide what to teach.
+            {t(
+              "A village is planning a digital skills workshop. See how local trainers use a phone survey to decide what to teach.",
+            )}
           </p>
           <div className="film-action">
             {unavailable ? (
               <a className="cta" href="/demo/#title">
-                Read the story
+                {t("Read the story")}
               </a>
             ) : (
               <button
@@ -81,7 +89,7 @@ export function HeroFilm({ children }: { children: ReactNode }) {
                 onClick={() => (playing ? player.current?.pause() : watch())}
               >
                 {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-                {playing ? "Pause video" : "Play video"}
+                {playing ? t("Pause video") : t("Play video")}
               </button>
             )}
             {!unavailable && <small>0:36</small>}
@@ -89,13 +97,13 @@ export function HeroFilm({ children }: { children: ReactNode }) {
         </div>
         <div className="film-frame" ref={frame}>
           {unavailable && (
-            <p aria-live="polite">The video couldn’t load. You can still read the story.</p>
+            <p aria-live="polite">{t("The video couldn’t load. You can still read the story.")}</p>
           )}
           {!unavailable && !open && (
             <button
               className="film-poster"
               type="button"
-              aria-label="Play Digital skills for everyone"
+              aria-label={t("Play Digital skills for everyone")}
               aria-controls="boli-film"
               onClick={() => watch()}
             >
@@ -105,13 +113,18 @@ export function HeroFilm({ children }: { children: ReactNode }) {
           )}
           {!unavailable && (
             <div className="hero-film" hidden={!open}>
-              <button type="button" className="close-film" aria-label="Close demo" onClick={close}>
+              <button
+                type="button"
+                className="close-film"
+                aria-label={t("Close demo")}
+                onClick={close}
+              >
                 <X aria-hidden="true" />
               </button>
               <video
                 id="boli-film"
                 ref={player}
-                aria-label="Digital skills for everyone, a Boli phone survey"
+                aria-label={t("Digital skills for everyone, a Boli phone survey")}
                 src="/demo/boli-demo.mp4"
                 poster={poster}
                 width="1920"
@@ -124,7 +137,14 @@ export function HeroFilm({ children }: { children: ReactNode }) {
                 onEnded={() => setPlaying(false)}
                 onError={() => setUnavailable(true)}
               >
-                <track kind="captions" src="/demo/en.vtt" srcLang="en" label="English" />
+                <track
+                  key={locale}
+                  kind="captions"
+                  src="/demo/en.vtt"
+                  srcLang={locale}
+                  label={nativeName(language)}
+                  onLoad={(event) => localizeCaptions(event.currentTarget, t)}
+                />
               </video>
             </div>
           )}

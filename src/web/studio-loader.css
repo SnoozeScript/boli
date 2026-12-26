@@ -1,0 +1,90 @@
+.studio-page .waiting {
+  min-height: 100dvh;
+}
+.studio-loading {
+  display: grid;
+  grid-template-rows: var(--bar) 1fr;
+  width: 100%;
+  height: 100dvh;
+}
+.studio-loading .app-bar {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding-inline: 16px;
+}
+.studio-loading i {
+  width: min(20vw, 128px);
+  height: 14px;
+  border-radius: 6px;
+  background: var(--paper);
+}
+.studio-loading i:nth-child(2) {
+  height: 32px;
+  width: min(26vw, 168px);
+}
+.studio-loading i:last-child {
+  height: 30px;
+  width: min(20vw, 96px);
+  border-radius: 99px;
+}
+.loading-panels {
+  display: grid;
+  grid-template-columns: min(222px, 48vw - 251px) 1fr min(366px, max(300px, 52vw - 206px));
+}
+.loading-editor {
+  display: grid;
+  place-items: center;
+  border-inline: 1px solid var(--line);
+  background: light-dark(#fafafa, #131415);
+}
+.workspace-pane > .waiting {
+  min-height: 70%;
+}
+.workspace-pane .workspace-loading[role="status"] {
+  text-align: center;
+  font-size: 14px;
+  padding-block: clamp(40px, 14dvh, 140px);
+}
+.workspace-pane .workspace-loading[role="status"],
+.loading-editor [role="status"] {
+  margin: 0;
+  background: none;
+  color: var(--muted);
+}
+.workspace-loading::before,
+.loading-editor [role="status"]::before {
+  content: "";
+  display: block;
+  width: 72px;
+  height: 42px;
+  margin: 0 auto 12px;
+  background: var(--green);
+  mask: url("./waveform.svg") center / contain no-repeat;
+}
+@media (max-width: 1020px) {
+  .loading-panels {
+    grid-template-columns: 0 1fr min(366px, max(300px, 52vw - 206px));
+  }
+  .loading-editor {
+    border-left: 0;
+  }
+}
+@media (max-width: 769px) {
+  .loading-panels {
+    grid-template-columns: 0 1fr 0;
+  }
+  .loading-editor {
+    border: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-loading::before,
+  .loading-editor [role="status"]::before {
+    animation: studio-pulse 950ms ease-in-out infinite alternate;
+  }
+}
+@keyframes studio-pulse {
+  from {
+    opacity: 0.35;
+  }
+}

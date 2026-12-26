@@ -118,7 +118,7 @@ test("Bulbul returns MP3 bytes and Saaras receives the browser capture as multip
     }
     expect(JSON.parse(String(init?.body))).toEqual({
       model: "bulbul:v4-flash",
-      speaker: "aparna_en_companion",
+      speaker: "ipsita_or_customer",
       text: "ପାଣି",
       language_code: "od-IN",
       output_audio_codec: "mp3",
@@ -284,16 +284,19 @@ test("insights suppress phone fields and refuse invented answers or sources", as
     answers: [["Yes", null]],
     findings: [{ text: "Water", rows: [1] }],
   };
-  const send = (output: unknown) =>
+  const send = (output: unknown, outputLanguage?: string) =>
     demo(async (_, init) => {
       const body = JSON.parse(String(init?.body));
       expect(body.model).toBe("sarvam-105b");
+      expect(body.messages[0].content).toContain(`observations in ${outputLanguage ?? "English"}.`);
       expect(body.response_format.type).toBe("json_schema");
       expect(body.response_format.json_schema.schema.properties.answers).toBeDefined();
       expect(JSON.parse(body.messages[1].content).rows).toEqual([["Yes", null]]);
       return completion(output);
-    }).request("/demo/report", jsonPost({ form, rows: [["Yes", "+12025550107"]] }));
+    }).request("/demo/report", jsonPost({ form, outputLanguage, rows: [["Yes", "+12025550107"]] }));
   expect(await (await send(report)).json()).toEqual(report);
+  expect((await send(report, "Sindhi")).status).toBe(200);
+  expect((await send(report, "Unknown")).status).toBe(400);
   expect((await send({ ...report, answers: [["Yes", "fabricated"]] })).status).toBe(502);
   expect((await send({ ...report, findings: [{ text: "Water", rows: [2] }] })).status).toBe(502);
 });

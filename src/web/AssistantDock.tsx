@@ -14,6 +14,7 @@ import type { AssistantTask, Directory } from "../model-tasks";
 import { type Preferences, useAssistantSession } from "./AssistantSession";
 import { Assist, Thinking } from "./builder/Assist";
 import { useNarrow } from "./builder/Panel";
+import { useTranslation } from "./Language";
 import "./assistant-dock.css";
 
 const empty: Form = { language: "English", fields: [], title: "" };
@@ -63,7 +64,7 @@ async function assistantRequest<T>(
   if (!response.ok || !result || result.error) {
     const message = response.ok
       ? "The reply was interrupted. Your message is still here. Try again."
-      : `Could not reach Boli (HTTP ${response.status}). Try again.`;
+      : "Could not reach Boli. Try again.";
     throw new Error(result?.error || message);
   }
   return result;
@@ -85,6 +86,8 @@ export default function AssistantDock({
   close: () => void;
   initialMode?: "draft" | "chat";
 }) {
+  const t = useTranslation();
+
   const [expanded, expand] = useState(false);
   const [directoryState, setDirectory] = useState<{ generation: number; data: Directory }>();
   const [error, setError] = useState(false);
@@ -185,7 +188,7 @@ export default function AssistantDock({
     "auto";
   const modelChoices = models.map((m) => ({ id: m.id, name: m.name }));
   const taskDefault = directory && chatTarget(directory, mode);
-  if (taskDefault) modelChoices.unshift({ id: "", name: "Task default" });
+  if (taskDefault) modelChoices.unshift({ id: "", name: t("Task default") });
   const selected = models.find((m) => m.id === selection);
   const effort =
     loaded?.effort && thinkingLevels(routes[mode].target).includes(loaded.effort)
@@ -284,7 +287,7 @@ export default function AssistantDock({
       ref={ref}
       className="assistant-dock"
       data-expanded={expanded}
-      aria-label="Assistant"
+      aria-label={t("Assistant")}
       onCancel={close}
       onKeyDown={(event) => {
         if (!small && event.key === "Escape" && !event.currentTarget.querySelector(":popover-open"))
@@ -293,15 +296,15 @@ export default function AssistantDock({
     >
       {loadError ? (
         <div className="assistant-status">
-          <p role="alert">{loadError}</p>
+          <p role="alert">{t(loadError)}</p>
           <button type="button" onClick={() => loadChat(session.prefs.id)}>
-            Retry
+            {t("Retry")}
           </button>
           <button type="button" onClick={() => loadChat()}>
-            New chat
+            {t("New chat")}
           </button>
           <button type="button" onClick={close}>
-            Close
+            {t("Close")}
           </button>
         </div>
       ) : directory && loaded ? (
@@ -366,20 +369,20 @@ export default function AssistantDock({
         <div className="assistant-status">
           {session.pending ? (
             <>
-              <Thinking stage={`Finishing reply from ${session.pending.screen}…`} />
+              <Thinking stage={`${t("Finishing reply from")} ${t(session.pending.screen)}…`} />
               <button type="button" onClick={session.pending.stop}>
-                Stop
+                {t("Stop")}
               </button>
             </>
           ) : (
             <p role="status">
               {error
-                ? "Could not load AI settings. Reopen the assistant to retry."
-                : "Loading assistant…"}
+                ? t("Could not load AI settings. Reopen the assistant to retry.")
+                : t("Loading assistant…")}
             </p>
           )}
           <button type="button" onClick={close}>
-            Close
+            {t("Close")}
           </button>
         </div>
       )}

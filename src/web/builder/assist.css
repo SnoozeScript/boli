@@ -316,7 +316,7 @@
   height: 13px;
   pointer-events: none;
 }
-.sa-box select {
+.sa-box .dropdown {
   min-width: 0;
   height: 30px;
   font-weight: 500;
@@ -329,12 +329,12 @@
   border-radius: 99px;
   border: 0;
 }
-.sa-mode select {
+.sa-mode .dropdown {
   appearance: none;
   padding: 5px 22px 5px 9px;
   background: transparent;
 }
-.sa-mode select:where(:hover) {
+.sa-mode .dropdown:where(:hover) {
   background: var(--hover);
 }
 .sa-spacer {
@@ -379,7 +379,7 @@
     font-size: 16px;
   }
 }
-.sa-connect select {
+.sa-connect .dropdown {
   margin: 0 0 12px;
   padding: 7px 9px;
   font-size: 14px;

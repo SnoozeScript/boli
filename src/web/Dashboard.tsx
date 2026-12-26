@@ -1,10 +1,14 @@
 import {
+  ArrowDown,
+  ArrowRight,
   ArrowUp,
-  ChartColumn,
+  ArrowUpDown,
   ChevronDown,
   ChevronRight,
+  Files,
   FileText,
   Languages,
+  MessageSquareText,
   PhoneCall,
   PhoneOutgoing,
   Plus,
@@ -13,66 +17,119 @@ import {
 } from "lucide-react";
 import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { toForm } from "../builder";
-import { type Call, type Language, languages, type Workspace } from "../shared";
+import { nativeName } from "../language";
+import { type Call, hasCalling, type Language, type Workspace } from "../shared";
 import { type CallRequest, DirectCall, evidence, hasResponse } from "./DirectCall";
 import { DispatchPanel } from "./DispatchPanel";
+import { Dropdown } from "./Dropdown";
+import { surveyOptions, useInterfaceLocale, useTranslation } from "./Language";
+import { AnswerList, Records, SurveyFilter, surveyAnswers } from "./Records";
 import { SetAssistantView, StartSurvey, Toolbar } from "./Sidebar";
+import { preloadStudio } from "./StudioLoader";
 
 function SurveyStarter({ first }: { first: boolean }) {
+  const t = useTranslation();
+
   const start = useContext(StartSurvey);
+  const [title, setTitle] = useState("");
   const [question, setQuestion] = useState("");
   const [language, setLanguage] = useState<Language>("English");
-  const text = question.trim();
   return (
     <section className="survey-starter">
-      <h2>{first ? "Create your first survey" : "Start a voice survey"}</h2>
+      <h2>{first ? t("Create your first survey") : t("Start a voice survey")}</h2>
       <form
+        onFocus={preloadStudio}
         onSubmit={(event) => {
           event.preventDefault();
-          if (text) start?.(toForm({ title: "", language, questions: [text] }));
+          start?.(toForm({ title: title.trim(), language, questions: [question.trim()] }));
         }}
       >
-        <textarea
-          rows={2}
-          aria-label="First survey question"
-          placeholder="Write your first question…"
-          maxLength={400}
-          value={question}
-          onChange={(event) => setQuestion(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              event.currentTarget.form?.requestSubmit();
-            }
-          }}
-        />
-        <div className="row">
-          <label className="starter-language">
+        <label>
+          {t("Survey name")}
+          <input
+            type="text"
+            placeholder={t("Customer feedback")}
+            maxLength={100}
+            dir="auto"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+          />
+        </label>
+        <label>
+          {t("Language")}
+          <span className="starter-language">
             <Languages aria-hidden="true" />
-            {language}
-            <ChevronDown aria-hidden="true" />
-            <select
-              aria-label="Survey language"
+            <Dropdown
+              aria-label={t("Survey language")}
               value={language}
-              onChange={(event) => setLanguage(event.target.value as Language)}
-            >
-              {languages.map((name) => (
-                <option key={name}>{name}</option>
-              ))}
-            </select>
-          </label>
-          <button
-            className="cta"
-            type="submit"
-            disabled={!text || !start}
-            title="Continue in Studio"
-            aria-label="Continue in Studio"
-          >
-            <ArrowUp aria-hidden="true" />
+              onValueChange={(selectedValue) => setLanguage(selectedValue as Language)}
+              options={surveyOptions(t)}
+            />
+            <ChevronDown aria-hidden="true" />
+          </span>
+        </label>
+        <label className="starter-question">
+          {t("First question")}
+          <textarea
+            rows={1}
+            aria-label={t("First survey question")}
+            placeholder={t("How was your visit?")}
+            maxLength={400}
+            dir="auto"
+            value={question}
+            onChange={(event) => setQuestion(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }
+            }}
+          />
+        </label>
+        <div className="starter-actions">
+          <p>
+            {hasCalling(language)
+              ? t("Add more questions and test your survey in the builder.")
+              : t("This language supports transcription but not phone calls.")}
+          </p>
+          <button className="cta" type="submit" disabled={!start} onPointerEnter={preloadStudio}>
+            {t("Open builder")}
+            <ArrowRight aria-hidden="true" />
           </button>
         </div>
       </form>
     </section>
+  );
+}
+
+const surveyColumns = ["Survey", "Language", "Questions", "Recent responses"] as const;
+type SurveySort = { column: (typeof surveyColumns)[number]; direction: "ascending" | "descending" };
+const sortOptions = surveyColumns.flatMap((column): SurveySort[] => [
+  { column, direction: "ascending" },
+  { column, direction: "descending" },
+]);
+
+function SurveyOrder({ sort, change }: { sort?: SurveySort; change: (next?: SurveySort) => void }) {
+  const t = useTranslation();
+  const value = sortOptions.findIndex(
+    (option) => option.column === sort?.column && option.direction === sort.direction,
+  );
+  return (
+    <label className="survey-order">
+      <ArrowUpDown aria-hidden="true" />
+      <Dropdown
+        aria-label={t("Sort surveys")}
+        value={value}
+        onValueChange={(selectedValue) => change(sortOptions[Number(selectedValue)])}
+        options={[
+          { value: -1, label: `${t("Date")} ↓` },
+          ...sortOptions.map(({ column, direction }, value) => ({
+            value,
+            label: `${t(column)} ${direction === "ascending" ? "↑" : "↓"}`,
+          })),
+        ]}
+      />
+    </label>
   );
 }
 
@@ -91,84 +148,124 @@ export function Dashboard({
   request: CallRequest;
   onUpdate: (call: Call) => void;
 }) {
+  const t = useTranslation();
+
+  const uiLocale = useInterfaceLocale();
   const overview = page === "#dashboard";
   const { surveys, calls } = workspace;
+  const showStarter = overview || (page === "#surveys" && !surveys.length);
+  const [sort, setSort] = useState<SurveySort>();
   const [search, setSearch] = useState("");
   const setView = useContext(SetAssistantView);
-  useLayoutEffect(() => {
-    if (!search.trim()) return;
-    setView?.({ page: overview ? "Dashboard" : "Surveys", search: search.trim().slice(0, 100) });
-    return () => setView?.();
-  }, [setView, overview, search]);
   const searchInput = useRef<HTMLInputElement>(null);
+  const [callFilter, setCallFilter] = useState("");
+  const byId = new Map(surveys.map((s) => [s.id, s]));
+  const callSurvey = surveys.length > 1 && byId.has(callFilter) ? callFilter : "";
+  useLayoutEffect(() => {
+    if (callSurvey) setView?.({ page: "Call history", surveyId: callSurvey });
+    else if (search.trim())
+      setView?.({ page: overview ? "Dashboard" : "Surveys", search: search.trim().slice(0, 100) });
+    else return;
+    return () => setView?.();
+  }, [setView, overview, search, callSurvey]);
+  const visibleCalls = overview
+    ? calls.slice(0, 5)
+    : callSurvey
+      ? calls.filter((call) => call.surveyId === callSurvey)
+      : calls;
   const [calling, setCalling] = useState<string>();
   const query = search.trim().toLowerCase();
   const filtered = surveys.filter((s) =>
-    [s.title, s.language].some((text) => text.toLowerCase().includes(query)),
+    [s.title, s.language, nativeName(s.language), t(s.language)].some((text) =>
+      text.toLowerCase().includes(query),
+    ),
   );
-  const byId = new Map(surveys.map((s) => [s.id, s]));
+  const responseCounts = new Map<string, number>();
+  let responses = 0;
+  for (const call of calls) {
+    if (!hasResponse(call, byId.get(call.surveyId))) continue;
+    responses++;
+    responseCounts.set(call.surveyId, (responseCounts.get(call.surveyId) ?? 0) + 1);
+  }
+  // Filtering creates a new array, preserving the workspace's original recency order.
+  if (sort) {
+    const collator = new Intl.Collator(uiLocale, { numeric: true, sensitivity: "base" });
+    filtered.sort((a, b) => {
+      const direction = sort.direction === "ascending" ? 1 : -1;
+      switch (sort.column) {
+        case "Survey":
+          return direction * collator.compare(a.title, b.title);
+        case "Language":
+          return direction * collator.compare(t(a.language), t(b.language));
+        case "Questions":
+          return direction * (a.questions.length - b.questions.length);
+        default:
+          return direction * ((responseCounts.get(a.id) ?? 0) - (responseCounts.get(b.id) ?? 0));
+      }
+    });
+  }
   const selected = workspace.live && calling && byId.get(calling);
   const create = (
-    <a href="#studio" className="cta">
+    <a
+      href="#studio"
+      className={showStarter ? "blank-survey" : "cta"}
+      onPointerEnter={preloadStudio}
+      onFocus={preloadStudio}
+    >
       <Plus />
-      New survey
+      {showStarter ? t("Blank survey") : t("New survey")}
     </a>
   );
-  if (page === "#surveys" && !surveys.length)
-    return (
-      <main className="workspace first-survey">
-        <h2>Create your first survey</h2>
-        <p>Start with a question or draft a survey with AI.</p>
-        {create}
-      </main>
-    );
   return (
     <main className="workspace dashboard" data-overview={overview}>
-      <Toolbar>
-        {overview && surveys.length > 0 && (
-          <button
-            type="button"
-            className="plain overview-trigger"
-            popoverTarget="survey-overview"
-            aria-label="Survey overview"
-            title="Survey overview"
-          >
-            <ChartColumn />
-            <span>Overview</span>
-          </button>
-        )}
-        {create}
-      </Toolbar>
-      {overview && <SurveyStarter first={!surveys.length} />}
-      {overview && surveys.length > 0 && (
-        <section popover="auto" id="survey-overview" aria-label="Survey overview">
-          <div className="row">
-            <h2>Overview</h2>
-            <button type="button" className="plain" onClick={refresh} disabled={busy}>
-              <RefreshCw />
-              {busy ? "Refreshing…" : "Refresh"}
-            </button>
-          </div>
-          <div className="stats">
-            <div>
-              Saved surveys<strong>{surveys.length}</strong>
-            </div>
-            <div>
-              Languages<strong>{new Set(surveys.map((s) => s.language)).size}</strong>
-            </div>
-            <div>
-              <a href="#responses">
-                Recent responses
-                <strong>{calls.filter((c) => hasResponse(c, byId.get(c.surveyId))).length}</strong>
-              </a>
-            </div>
-          </div>
-        </section>
+      <Toolbar>{create}</Toolbar>
+      {showStarter && (
+        <div className="dashboard-top">
+          <SurveyStarter first={!surveys.length} />
+          {surveys.length > 0 && (
+            <section id="survey-overview" aria-label={t("Survey overview")}>
+              <div className="row">
+                <h2>{t("Overview")}</h2>
+                <button
+                  type="button"
+                  className="icon"
+                  onClick={refresh}
+                  disabled={busy}
+                  aria-label={busy ? t("Refreshing overview") : t("Refresh overview")}
+                  title={t("Refresh overview")}
+                >
+                  <RefreshCw />
+                </button>
+              </div>
+              <div className="stats">
+                <a href="#surveys">
+                  <Files aria-hidden="true" />
+                  {t("Saved surveys")}
+                  <strong>{surveys.length}</strong>
+                </a>
+                <div>
+                  <Languages aria-hidden="true" />
+                  {t("Languages")}
+                  <strong>{new Set(surveys.map((s) => s.language)).size}</strong>
+                </div>
+                <a href="#responses">
+                  <MessageSquareText aria-hidden="true" />
+                  {t("Recent responses")}
+                  <strong>{responses}</strong>
+                </a>
+              </div>
+            </section>
+          )}
+        </div>
       )}
       {page !== "#calls" && surveys.length > 0 && (
         <section className="history survey-history">
           <div className="row">
-            <h2>{overview ? "Recent surveys" : "All surveys"}</h2>
+            <h2 id="survey-list-title">
+              {overview ? t("Recent surveys") : t("All surveys")}
+              {!overview && <span className="survey-total">{filtered.length}</span>}
+            </h2>
+            {!overview && <SurveyOrder sort={sort} change={setSort} />}
             <div className="search">
               <Search aria-hidden="true" />
               <input
@@ -176,67 +273,128 @@ export function Dashboard({
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder={overview ? "Search" : "Search by name or language"}
-                title="Search by name or language"
-                aria-label="Search surveys"
+                placeholder={overview ? t("Search surveys") : t("Search by name or language")}
+                title={t("Search by name or language")}
+                aria-label={t("Search surveys")}
               />
             </div>
           </div>
-          {filtered.length === 0 ? (
-            <div className="no-matches">
-              <p>No surveys match your search.</p>
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch("");
-                  searchInput.current?.focus();
-                }}
-              >
-                Clear search
-              </button>
-            </div>
-          ) : (
-            <div className="survey-list" data-live={workspace.live}>
-              <div className="list-labels" aria-hidden="true">
-                <span>Survey</span>
-                <span>Questions</span>
-              </div>
-              <ul className="surveys">
-                {(overview && !query ? filtered.slice(0, 5) : filtered).map((s) => (
-                  <li key={s.id}>
-                    <a
-                      href={`#studio/${s.id}`}
-                      aria-label={`${s.title}, ${s.language}, ${s.questions.length} ${s.questions.length === 1 ? "question" : "questions"}`}
-                    >
-                      <FileText aria-hidden="true" />
-                      <b>{s.title}</b>
-                      <small>{s.language}</small>
-                      <span className="question-count">
-                        {s.questions.length}
-                        <span>{s.questions.length === 1 ? "question" : "questions"}</span>
-                      </span>
-                    </a>
-                    {workspace.live && (
-                      <button
-                        type="button"
-                        className="survey-call"
-                        aria-label={`Call with ${s.title} in ${s.language}`}
-                        aria-haspopup="dialog"
-                        disabled={busy}
-                        onClick={() => setCalling(s.id)}
+          <div className="survey-list">
+            <table aria-labelledby="survey-list-title">
+              <thead>
+                <tr>
+                  {surveyColumns.map((column) => {
+                    const direction = sort?.column === column ? sort.direction : undefined;
+                    const Icon =
+                      direction === "ascending" ? ArrowUp : direction ? ArrowDown : ArrowUpDown;
+                    return (
+                      <th
+                        key={column}
+                        scope="col"
+                        aria-sort={direction}
+                        className={
+                          column === "Survey" || column === "Language" ? undefined : "numeric"
+                        }
                       >
-                        <PhoneOutgoing aria-hidden="true" />
-                        Call
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+                        {overview ? (
+                          t(column)
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSort(
+                                direction === "descending"
+                                  ? undefined
+                                  : { column, direction: direction ? "descending" : "ascending" },
+                              )
+                            }
+                          >
+                            {t(column)}
+                            <Icon aria-hidden="true" />
+                          </button>
+                        )}
+                      </th>
+                    );
+                  })}
+                  <th scope="col" aria-label={t("Actions")} />
+                </tr>
+              </thead>
+              <tbody>
+                {(overview && !query ? filtered.slice(0, 5) : filtered).map((s) => {
+                  const questions = `${s.questions.length} ${t(s.questions.length === 1 ? "question" : "questions")}`;
+                  const count = responseCounts.get(s.id) ?? 0;
+                  return (
+                    <tr key={s.id} onPointerEnter={preloadStudio}>
+                      <th scope="row">
+                        <a
+                          href={`#studio/${s.id}`}
+                          onFocus={preloadStudio}
+                          aria-label={`${s.title}, ${t(s.language)}, ${questions}`}
+                          aria-describedby={`responses-${s.id}`}
+                        >
+                          <FileText aria-hidden="true" />
+                          <div>
+                            <bdi>{s.title}</bdi>
+                            <small>
+                              {t(s.language)} · {questions.replace(" ", "\u00a0")}
+                              {sort?.column === "Recent responses" &&
+                                ` · ${count} ${t("recent")} ${t(count === 1 ? "response" : "responses")}`}
+                            </small>
+                          </div>
+                        </a>
+                      </th>
+                      <td>{t(s.language)}</td>
+                      <td className="numeric">{s.questions.length}</td>
+                      <td className="numeric" id={`responses-${s.id}`}>
+                        {count}
+                        <span>
+                          {" "}
+                          {t("recent")} {count === 1 ? t("response") : t("responses")}
+                        </span>
+                      </td>
+                      <td className="survey-action">
+                        {workspace.live ? (
+                          <button
+                            type="button"
+                            aria-label={`${t("Call with")} ${s.title} ${t("in")} ${t(s.language)}`}
+                            aria-haspopup="dialog"
+                            disabled={busy}
+                            onClick={() => setCalling(s.id)}
+                          >
+                            <PhoneOutgoing aria-hidden="true" />
+                            {t("Call")}
+                          </button>
+                        ) : (
+                          <ChevronRight aria-hidden="true" />
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {filtered.length === 0 && (
+                  <tr>
+                    <td colSpan={5}>
+                      <div className="no-matches">
+                        <p>{t("No surveys match your search.")}</p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearch("");
+                            searchInput.current?.focus();
+                          }}
+                        >
+                          {t("Clear search")}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
           {overview && surveys.length > 5 && !query && (
             <a className="view-all" href="#surveys">
-              View all surveys
+              {t("View all surveys")}
             </a>
           )}
         </section>
@@ -247,66 +405,81 @@ export function Dashboard({
       {(page === "#calls" || (overview && calls.length > 0)) && (
         <section className="history">
           <div className="row">
-            <h2>{overview ? "Recent calls" : "Latest 100 calls"}</h2>
-            <button type="button" onClick={refresh} disabled={busy}>
-              <RefreshCw />
-              {busy ? "Refreshing…" : "Refresh"}
-            </button>
+            <h2>{overview ? t("Recent calls") : t("Latest 100 calls")}</h2>
+            <div className="call-filters">
+              {!overview && surveys.length > 1 && (
+                <SurveyFilter surveys={surveys} value={callSurvey} onChange={setCallFilter} />
+              )}
+              <button type="button" onClick={refresh} disabled={busy}>
+                <RefreshCw />
+                {busy ? t("Refreshing…") : t("Refresh")}
+              </button>
+            </div>
           </div>
-          {calls.length === 0 ? (
-            <div className="no-calls">
+          {visibleCalls.length === 0 ? (
+            <div className="first-survey">
               <PhoneCall aria-hidden="true" />
-              No calls yet
+              <h2>{t("No calls yet")}</h2>
+              {callSurvey ? (
+                <button type="button" onClick={() => setCallFilter("")}>
+                  {t("All surveys")}
+                </button>
+              ) : (
+                <a href="#surveys" className="cta">
+                  {t("View surveys")}
+                </a>
+              )}
             </div>
           ) : (
-            (overview ? calls.slice(0, 5) : calls).map((call) => {
-              const survey = byId.get(call.surveyId);
-              return (
-                <details key={call.id} className="call-entry">
-                  <summary>
-                    <ChevronRight aria-hidden="true" />
-                    <div>
-                      <b>{survey?.title}</b>
-                      <small>
-                        {call.spokenLanguage ?? survey?.language} ·{" "}
-                        {call.campaignId
-                          ? "Campaign"
-                          : call.mode === "phone"
-                            ? "Phone"
-                            : "Practice"}
-                      </small>
+            <Records calls>
+              {visibleCalls.map((call) => {
+                const survey = byId.get(call.surveyId);
+                return (
+                  <details key={call.id} className="call-entry">
+                    <summary>
+                      <ChevronRight aria-hidden="true" />
+                      <div>
+                        <b dir="auto">{survey?.title ?? t("Survey")}</b>
+                        <small>
+                          {t(call.spokenLanguage ?? survey?.language ?? "")} ·{" "}
+                          {call.campaignId
+                            ? t("Campaign")
+                            : call.mode === "phone"
+                              ? t("Phone")
+                              : t("Practice")}
+                        </small>
+                      </div>
+                      <span data-connected={call.status === "connected"}>
+                        {t(call.status.replaceAll("_", " "))}
+                      </span>
+                      <time dateTime={call.createdAt}>
+                        {new Date(call.createdAt).toLocaleString(uiLocale, {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}
+                      </time>
+                    </summary>
+                    <div className="response-detail">
+                      {evidence(call, t) && <p>{evidence(call, t)}</p>}
+                      {survey && call.answers && hasResponse(call, survey) ? (
+                        <AnswerList questions={surveyAnswers(survey, call.answers)} />
+                      ) : (
+                        !call.quality && <p>{t("No answers recorded.")}</p>
+                      )}
+                      {survey && (
+                        <a className="view-all" href={`#studio/${survey.id}`}>
+                          {t("Open survey")}
+                        </a>
+                      )}
                     </div>
-                    <time dateTime={call.createdAt}>
-                      {new Date(call.createdAt).toLocaleString(undefined, {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      })}
-                    </time>
-                    <span data-connected={call.status === "connected"}>
-                      {call.status.replaceAll("_", " ")}
-                    </span>
-                  </summary>
-                  {evidence(call) && <p>{evidence(call)}</p>}
-                  {hasResponse(call, survey)
-                    ? call.answers?.map((answer, i) => (
-                        <p key={String(i + 1)}>
-                          {survey?.questions[i]}
-                          <strong>{answer || "No answer"}</strong>
-                        </p>
-                      ))
-                    : !call.quality && <p>No answers recorded.</p>}
-                  {survey && (
-                    <a className="view-all" href={`#studio/${survey.id}`}>
-                      Open survey
-                    </a>
-                  )}
-                </details>
-              );
-            })
+                  </details>
+                );
+              })}
+            </Records>
           )}
           {overview && calls.length > 5 && (
             <a className="view-all" href="#calls">
-              View call history
+              {t("View call history")}
             </a>
           )}
         </section>

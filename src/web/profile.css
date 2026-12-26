@@ -8,12 +8,23 @@
 }
 .rail .account-trigger {
   width: 100%;
-  padding: 6px;
-  gap: 9px;
+  padding: 6px 0;
+  gap: 0;
   border: 0;
   background: transparent;
   justify-content: start;
   text-align: left;
+  transition: background-color 120ms ease;
+}
+.account-details {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 5px 8px;
+  gap: 9px;
+}
+.desktop .account-details {
+  flex: none;
+  width: calc(var(--rail-expanded) - var(--rail-compact));
 }
 .avatar {
   display: grid;
@@ -26,7 +37,10 @@
   background: var(--tint);
   font-weight: 500;
 }
-.account-trigger span {
+.account-trigger .avatar {
+  margin-inline: 4px;
+}
+.account-name {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -34,22 +48,56 @@
 }
 .account-trigger svg {
   color: var(--muted);
-  margin-right: 4px;
 }
 .rail .account-trigger[aria-current],
 .identity:has(:popover-open) .account-trigger {
   background: var(--selected);
 }
-[data-compact="true"] > .desktop .account-trigger {
-  justify-content: center;
-  padding-inline: 0;
-}
-[data-compact="true"] > .desktop .account-trigger :is(svg, span) {
-  display: none;
+:where(.identity:has(:popover-open)) .account-trigger svg {
+  transform: rotate(180deg);
 }
 .identity .account-menu {
   left: 14px;
   bottom: 72px;
+}
+[data-menu-motion="true"] {
+  --account-transition: 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+[data-menu-motion="true"] .account-menu {
+  /* Keep the popover in the top layer until its exit finishes. */
+  transition:
+    opacity var(--account-transition),
+    transform var(--account-transition),
+    display 180ms allow-discrete,
+    overlay 180ms allow-discrete;
+}
+.account-menu:not(:popover-open) {
+  pointer-events: none;
+  opacity: 0;
+  transform: var(--account-rest, none);
+}
+@starting-style {
+  .account-menu:popover-open {
+    opacity: 0;
+    transform: var(--account-rest, none);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .account-menu {
+    /* Avatar center relative to the menu's inline edge. */
+    --avatar-offset: 24px;
+    --account-rest: translateY(4px) scale(0.95);
+    transform-origin: var(--avatar-offset) bottom;
+  }
+  .drawer .account-menu {
+    --avatar-offset: 16px;
+  }
+  .account-menu:dir(rtl) {
+    transform-origin: calc(100% - var(--avatar-offset)) bottom;
+  }
+  :where([data-menu-motion="true"]) .account-trigger svg {
+    transition: transform var(--account-transition);
+  }
 }
 .account-menu strong,
 .account-menu small {
@@ -87,7 +135,8 @@
   gap: 6px;
 }
 .theme-picker {
-  gap: 2px;
+  --theme-gap: 2px;
+  gap: var(--theme-gap);
   background: var(--paper);
   padding: 3px;
   border-radius: 99px;
@@ -101,32 +150,99 @@
 }
 .theme-picker button[aria-pressed="true"] {
   color: var(--ink);
+}
+.settings .theme-picker button[aria-pressed="true"] {
   background: var(--panel);
   box-shadow: 0 1px 4px #0002;
 }
+.account-menu .theme-picker {
+  --theme-size: 34px;
+  position: relative;
+  isolation: isolate;
+}
+.account-menu .theme-picker::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  width: var(--theme-size);
+  height: var(--theme-size);
+  border-radius: 50%;
+  background: light-dark(var(--panel), var(--selected));
+  box-shadow: 0 1px 4px #0002;
+  --step: calc(100% + var(--theme-gap));
+}
+.account-menu .theme-picker:dir(rtl)::before {
+  --step: calc(-100% - var(--theme-gap));
+}
+:root[data-appearance="light"] .account-menu .theme-picker::before {
+  transform: translateX(var(--step));
+}
+:root[data-appearance="dark"] .account-menu .theme-picker::before {
+  transform: translateX(calc(2 * var(--step)));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .account-menu .theme-picker[data-slide="true"]::before {
+    transition: transform 180ms cubic-bezier(0.2, 0.75, 0.3, 1);
+  }
+}
 .account-menu .theme-picker button {
   padding: 0;
-  min-width: 34px;
-  min-height: 34px;
-  height: 34px;
+  min-width: var(--theme-size);
+  min-height: var(--theme-size);
+  height: var(--theme-size);
+  background: transparent;
 }
 .account-menu .theme-picker span {
   display: none;
 }
-.shell .workspace.account {
-  max-width: 700px;
+.settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(16px, 2cqi, 30px);
+  align-items: start;
+  --inset: clamp(16px, 2.2cqi, 32px);
 }
 .settings > * {
-  padding: 24px 0;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding-inline: var(--inset);
+}
+.profile-options > * {
+  padding: 20px 0;
   margin: 0;
+}
+.profile-options > * + * {
   border-block-start: 1px solid var(--line);
+}
+.profile-options .interface-language {
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  padding-inline: 14px;
 }
 .settings .profile-info {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 20px;
-  border: 0;
-  padding: 12px 0 32px;
+  padding-block: var(--inset);
+  background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--tint) 58%, var(--panel)),
+    var(--panel)
+  );
+}
+@container workspace (min-width: 980px) {
+  .settings {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+  .settings .profile-info {
+    flex-direction: column;
+    align-items: start;
+  }
+  .profile-info > div {
+    width: 100%;
+  }
 }
 .profile-info .avatar {
   width: 64px;
@@ -137,7 +253,7 @@
   min-width: 0;
   flex: 1;
 }
-.shell .profile-name h2 {
+.account .profile-name h2 {
   font: 400 26px / 1.25 var(--display);
 }
 .profile-name .icon {
@@ -161,6 +277,13 @@
   border: 0;
   border-radius: 0;
   background: transparent;
+}
+.settings .theme-picker {
+  max-width: 100%;
+}
+.settings .theme-picker button {
+  min-width: 0;
+  height: auto;
 }
 .settings form fieldset {
   width: min(100%, 420px);
@@ -190,6 +313,9 @@
   .settings .profile-info {
     gap: 12px;
   }
+  .profile-info:where(:has(fieldset)) .avatar {
+    display: none;
+  }
   .profile-info .avatar {
     width: 48px;
     height: 48px;
@@ -209,7 +335,7 @@
     font-size: 13px;
   }
 }
-@container workspace (max-width: 375px) {
+@container workspace (max-width: 400px) {
   .settings .theme-picker svg {
     display: none;
   }

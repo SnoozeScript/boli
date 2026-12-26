@@ -1,11 +1,19 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import type { Form } from "../builder";
 import type { Call, Workspace } from "../shared";
 import { authClient } from "./auth";
 import { Dashboard } from "./Dashboard";
+import { useTranslation } from "./Language";
 import { ResponsesPage, responseRoute } from "./ResponsesPage";
+import { preloadStudio, Studio, StudioLoader } from "./StudioLoader";
 
-const Studio = lazy(() => import("./builder/Studio"));
+// Keep data across the sidebar / full-screen editor switch, scoped to the signed-in user.
+const Data = createContext<ReturnType<typeof useState<Workspace>> | null>(null);
+
+export function WorkspaceData({ children }: { children: ReactNode }) {
+  const state = useState<Workspace>();
+  return <Data.Provider value={state}>{children}</Data.Provider>;
+}
 
 async function request<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`/api/workspace/${path}`, {
@@ -27,7 +35,17 @@ async function request<T>(path: string, body?: unknown, signal?: AbortSignal): P
 }
 
 export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
-  const [workspace, setWorkspace] = useState<Workspace>();
+  const t = useTranslation();
+
+  const data = useContext(Data);
+  if (!data) throw new Error("Workspace data unavailable.");
+  const [workspace, setWorkspace] = data;
+  const studio = page.startsWith("#studio");
+  const id = page.split("/")[1];
+  const existing = workspace?.surveys.find((s) => s.id === id);
+  const missingId = studio && id && !existing ? id : undefined;
+  const [notFound, setNotFound] = useState<string>();
+  const needsData = !studio || !workspace || !!missingId;
   const updateCall = useCallback(
     (call: Call) =>
       setWorkspace((previous) =>
@@ -40,15 +58,21 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
             }
           : previous,
       ),
-    [],
+    [setWorkspace],
   );
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const { refetch } = authClient.useSession();
   useEffect(() => {
+    if (!needsData) return;
+    if (studio) preloadStudio();
     const controller = new AbortController();
     request<Workspace>("data", undefined, controller.signal)
-      .then(setWorkspace)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setWorkspace(data);
+        setNotFound(missingId);
+      })
       .catch((e) => {
         if (!controller.signal.aborted) {
           setMessage(e.message);
@@ -56,12 +80,13 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
         }
       });
     return () => controller.abort();
-  }, [refetch]);
+  }, [needsData, studio, refetch, setWorkspace, missingId]);
   async function refresh() {
     setBusy(true);
     setMessage("");
     try {
       setWorkspace(await request<Workspace>("data"));
+      setNotFound(missingId);
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Could not refresh.");
       await refetch();
@@ -69,41 +94,43 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
       setBusy(false);
     }
   }
-  if (!workspace)
+  if (!workspace || (missingId && missingId !== notFound)) {
+    if (studio && !message) return <StudioLoader />;
     return (
       <main className="waiting">
         {message ? (
           <>
-            <p role="alert">{message}</p>
+            <p role="alert">{t(message)}</p>
             <button type="button" onClick={refresh} disabled={busy}>
-              Try again
+              {t("Try again")}
             </button>
           </>
         ) : (
-          "Loading your workspace…"
+          <div className="workspace-loading" role="status">
+            {t("Loading your workspace…")}
+          </div>
         )}
       </main>
     );
+  }
   const responses = responseRoute(page);
   if (responses)
     return (
       <ResponsesPage key={page} {...responses} surveys={workspace.surveys} request={request} />
     );
-  const id = page.split("/")[1];
-  const existing = workspace.surveys.find((s) => s.id === id);
   if (id && !existing)
     return (
       <main className="waiting">
-        <p>Survey not found.</p>
+        <p>{t("Survey not found.")}</p>
         <a className="cta" href="#dashboard">
-          Return to dashboard
+          {t("Return to dashboard")}
         </a>
       </main>
     );
   return (
     <>
-      {message && <p role="alert">{message}</p>}
-      {!page.startsWith("#studio") ? (
+      {message && <p role="alert">{t(message)}</p>}
+      {!studio ? (
         <Dashboard
           page={page}
           key={page}
@@ -114,33 +141,31 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
           onUpdate={updateCall}
         />
       ) : (
-        <Suspense fallback={<main className="waiting">Loading builder…</main>}>
-          <Studio
-            request={request}
-            assistant={workspace.assistant}
-            analysis={workspace.analysis}
-            seed={seed}
-            onCopy={(survey) =>
-              setWorkspace(
-                (current) => current && { ...current, surveys: [survey, ...current.surveys] },
-              )
-            }
-            key={page}
-            existing={existing}
-            rows={workspace.calls
-              .filter((c) => c.surveyId === existing?.id && c.answers?.some(Boolean))
-              .slice(0, 10)
-              .flatMap((c) => (c.answers ? [c.answers] : []))}
-            live={workspace.live}
-            onSave={(survey) => {
-              setWorkspace(
-                (current) => current && { ...current, surveys: [survey, ...current.surveys] },
-              );
-              location.replace(`#studio/${survey.id}`);
-            }}
-            refresh={refresh}
-          />
-        </Suspense>
+        <Studio
+          request={request}
+          assistant={workspace.assistant}
+          analysis={workspace.analysis}
+          seed={seed}
+          onCopy={(survey) =>
+            setWorkspace(
+              (current) => current && { ...current, surveys: [survey, ...current.surveys] },
+            )
+          }
+          key={page}
+          existing={existing}
+          rows={workspace.calls
+            .filter((c) => c.surveyId === existing?.id && c.answers?.some(Boolean))
+            .slice(0, 10)
+            .flatMap((c) => (c.answers ? [c.answers] : []))}
+          live={workspace.live}
+          onSave={(survey) => {
+            setWorkspace(
+              (current) => current && { ...current, surveys: [survey, ...current.surveys] },
+            );
+            location.replace(`#studio/${survey.id}`);
+          }}
+          refresh={refresh}
+        />
       )}
     </>
   );

@@ -1,5 +1,14 @@
 import { X } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { ActionButton, TipContainer } from "../ActionTip";
+import { useTranslation } from "../Language";
 
 export function useNarrow(query: string) {
   const [media] = useState(() => window.matchMedia(query));
@@ -14,6 +23,7 @@ export function useNarrow(query: string) {
 
 export function Panel({
   children,
+  open = true,
   side,
   narrow,
   close,
@@ -22,6 +32,7 @@ export function Panel({
   resize,
 }: {
   children: ReactNode;
+  open?: boolean;
   side: "left" | "right";
   narrow: boolean;
   close: () => void;
@@ -29,29 +40,51 @@ export function Panel({
   width: number;
   resize: (width: number) => void;
 }) {
+  const t = useTranslation();
+
   const dialog = useRef<HTMLDialogElement>(null);
   const left = side === "left";
   const min = left ? 190 : 300,
     max = left ? 320 : 466;
   const clamp = (n: number) => resize(Math.min(max, Math.max(min, n)));
-  useEffect(() => {
-    if (!narrow) return;
-    const el = dialog.current;
-    el?.showModal();
-    return () => el?.close();
-  }, [narrow]);
-  const content = (
+  const dock = useRef<HTMLDivElement>(null);
+  const [present, setPresent] = useState(open);
+  useLayoutEffect(() => {
+    const sheet = narrow ? dialog.current : null;
+    if (open) {
+      setPresent(true);
+      if (sheet && !sheet.open) sheet.showModal();
+    } else {
+      // Close while still mounted so the browser restores the opening control's focus.
+      sheet?.close();
+      if (left || !present) return;
+      // Release the test inspector after the exit, including canceled transitions.
+      const exits = (sheet ?? dock.current)?.getAnimations() ?? [];
+      if (!exits.length) {
+        setPresent(false);
+        return;
+      }
+      let canceled = false;
+      Promise.allSettled(exits.map((animation) => animation.finished)).then(() => {
+        if (!canceled) setPresent(false);
+      });
+      return () => {
+        canceled = true;
+      };
+    }
+  }, [open, narrow, left, present]);
+  const content = (left || open || present) && (
     <aside aria-label={label} className={left ? "field-sidebar" : "inspector"}>
       {children}
-      <button
+      <ActionButton
         className="icon close-panel"
         type="button"
-        aria-label={narrow ? "Close" : `Hide ${label}`}
-        title={`Hide ${label}`}
+        aria-label={narrow ? t("Close") : `${t("Hide")} ${label}`}
+        title={`${t("Hide")} ${label}`}
         onClick={close}
       >
         <X />
-      </button>
+      </ActionButton>
     </aside>
   );
   if (narrow)
@@ -60,21 +93,30 @@ export function Panel({
         aria-label={label}
         className={`panel-sheet ${side}`}
         ref={dialog}
-        onCancel={close}
+        onCancel={(event) => {
+          event.preventDefault();
+          close();
+        }}
         onPointerDown={(e) => {
           if (e.target === e.currentTarget) close();
         }}
       >
-        {content}
+        <TipContainer.Provider value={dialog}>{content}</TipContainer.Provider>
       </dialog>
     );
   return (
-    <div className={`dock ${side}`} style={{ width }}>
+    <div
+      ref={dock}
+      className={`dock ${side}`}
+      style={{ "--dock-width": `${width}px` } as CSSProperties}
+      data-open={open}
+      inert={!open}
+    >
       {content}
       <input
         type="range"
         className="resize-panel"
-        aria-label={`Resize ${label}`}
+        aria-label={`${t("Resize")} ${label}`}
         min={min}
         max={max}
         value={width}

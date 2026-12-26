@@ -30,6 +30,10 @@ test("campaign history distinguishes connections from responses and links empty 
 });
 
 test("pasted numbers normalize before deduplication and keep their order", () => {
+  expect(parseRecipients("९८७६५४३२१०, +৯১ ৯৮৭৬৫৪৩২১০")).toMatchObject({
+    phones: ["+919876543210"],
+    duplicates: 1,
+  });
   expect(parseRecipients("98765 43210, +91 98765-43210\n+1 (202) 555-0101")).toEqual({
     phones: ["+919876543210", "+12025550101"],
     duplicates: 1,

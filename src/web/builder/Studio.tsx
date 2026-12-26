@@ -1,3 +1,5 @@
+import { Dropdown } from "../Dropdown";
+import { LanguagePicker, surveyOptions, useTranslation } from "../Language";
 import "./builder.css";
 import {
   ArrowLeft,
@@ -42,7 +44,8 @@ import {
   toDraft,
   toForm,
 } from "../../builder";
-import { hasCalling, hasVoice, languages, type Survey, type Workspace } from "../../shared";
+import { hasCalling, hasVoice, type Survey, type Workspace } from "../../shared";
+import { ActionButton, ActionTip } from "../ActionTip";
 import AssistantDock from "../AssistantDock";
 import { useAssistantSession } from "../AssistantSession";
 import { authClient } from "../auth";
@@ -51,6 +54,7 @@ import { AgentSetup } from "./AgentSetup";
 import { Campaigns } from "./Campaigns";
 import { Dialog } from "./Dialog";
 import { LogicEditor, questionName } from "./Logic";
+import { SlidingTabs, StudioFrame, useQuestionMotion } from "./Motion";
 import { Panel, useNarrow } from "./Panel";
 import { FieldPicker, Question, withType } from "./Question";
 import { Section } from "./Section";
@@ -80,6 +84,8 @@ export default function Studio({
   refresh: () => Promise<void>;
   request: <T>(path: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
 }) {
+  const t = useTranslation();
+
   const [initial] = useState(() =>
     existing ? toForm(existing) : toForm({ title: "", language: "English", questions: [""] }),
   );
@@ -106,6 +112,7 @@ export default function Studio({
   const [translationTarget, setTranslationTarget] = useState<Form["language"]>();
   const [tree, setTree] = useState(false);
   const [tab, setTab] = useState<"logic" | "test" | "tools">("test");
+  const testTab = useRef<HTMLButtonElement>(null);
   const [selected, select] = useState(form.fields[0]?.id);
   const [rehearsal, setRun] = useState<Rehearsal>();
   const [step, setStep] = useState<string>();
@@ -132,6 +139,7 @@ export default function Studio({
     if (error) document.querySelector(".studio [role=alert]")?.scrollIntoView({ block: "nearest" });
   }, [error]);
   const fields = form.fields;
+  const questions = useQuestionMotion();
   const callable = phoneCompatible(fields);
   const canDial = live && callable && hasCalling(form.language);
   const current = fields.find((f) => f.id === selected) ?? fields[0];
@@ -146,7 +154,7 @@ export default function Studio({
       e.returnValue = true;
     };
     const leave = (e: Event) => {
-      if (!committed.current && !window.confirm("Leave without saving this survey?"))
+      if (!committed.current && !window.confirm(t("Leave without saving this survey?")))
         e.preventDefault();
     };
     window.addEventListener("beforeunload", warn);
@@ -155,7 +163,7 @@ export default function Studio({
       window.removeEventListener("beforeunload", warn);
       window.removeEventListener("boli:leave", leave);
     };
-  }, [dirty]);
+  }, [dirty, t]);
   useEffect(() => {
     if (!step || flow || narrowRight) return;
     document.getElementById(`field-${step}`)?.scrollIntoView({ block: "nearest" });
@@ -171,6 +179,7 @@ export default function Studio({
         ? invalid.message
         : "Complete the choices and conditions.";
   function change(patch: Partial<Form>) {
+    if (patch.fields && patch.fields.length !== fields.length) questions.capture();
     setHistory([...history.slice(-49), form]);
     setFuture([]);
     setRun(undefined);
@@ -182,6 +191,11 @@ export default function Studio({
     const previous = undo ? history : future;
     const next = previous.at(-1);
     if (!next) return;
+    if (
+      next.fields.length !== fields.length ||
+      next.fields.some((field, i) => field.id !== fields[i]?.id)
+    )
+      questions.capture();
     setHistory(undo ? history.slice(0, -1) : [...history, form]);
     setFuture(undo ? [...future, form] : future.slice(0, -1));
     setRun(undefined);
@@ -244,6 +258,7 @@ export default function Studio({
         setError("Keep links pointing forward and dependencies before their questions.");
       return;
     }
+    questions.capture();
     change({ fields: next });
   }
   async function run(fn: () => Promise<void>) {
@@ -269,38 +284,40 @@ export default function Studio({
     });
   }
   return (
-    <main className="workspace studio">
+    <StudioFrame>
       <div className="app-bar builder-bar">
         <div className="builder-id">
-          <a href="#surveys" className="icon" title="Back to surveys" aria-label="Back to surveys">
-            <ArrowLeft />
-          </a>
-          <button
+          <ActionTip label={t("Back to surveys")}>
+            <a href="#surveys" className="icon" aria-label={t("Back to surveys")}>
+              <ArrowLeft />
+            </a>
+          </ActionTip>
+          <ActionButton
             type="button"
-            aria-label="Field sidebar"
-            title="Toggle field sidebar"
+            aria-label={t("Field sidebar")}
+            title={t("Toggle field sidebar")}
             className="icon"
             aria-expanded={showLeft}
             onClick={toggleLeft}
           >
             <PanelLeft />
-          </button>
-          <h1>{form.title.trim() || "New survey"}</h1>
-          {!saved && <small>Draft</small>}
+          </ActionButton>
+          <h1 dir="auto">{form.title.trim() || t("New survey")}</h1>
+          {!saved && <small>{t("Draft")}</small>}
         </div>
-        <div className="mode-switch">
-          <button
+        <SlidingTabs className="mode-switch" value={flow}>
+          <ActionButton
             type="button"
-            aria-label="Editor"
+            aria-label={t("Editor")}
             aria-pressed={!flow}
             onClick={() => setFlow(false)}
           >
             <SquarePen />
-            <span>Editor</span>
-          </button>
-          <button
+            <span>{t("Editor")}</span>
+          </ActionButton>
+          <ActionButton
             type="button"
-            aria-label="Flow"
+            aria-label={t("Flow")}
             aria-pressed={flow}
             onClick={() => {
               setFlow(true);
@@ -308,80 +325,83 @@ export default function Studio({
             }}
           >
             <Network />
-            <span>Flow</span>
-          </button>
-        </div>
+            <span>{t("Flow")}</span>
+          </ActionButton>
+        </SlidingTabs>
 
         <div className="builder-tools">
-          <button
+          <LanguagePicker iconOnly />
+          <ActionButton
             className="icon"
             type="button"
             disabled={!history.length || busy}
-            aria-label="Undo"
-            title="Undo"
+            data-action="undo"
+            aria-label={t("Undo")}
             onClick={() => travel(true)}
           >
             <Undo2 />
-          </button>
-          <button
+          </ActionButton>
+          <ActionButton
             className="icon"
             type="button"
             disabled={!future.length || busy}
-            aria-label="Redo"
-            title="Redo"
+            data-action="redo"
+            aria-label={t("Redo")}
             onClick={() => travel(false)}
           >
             <Redo2 />
-          </button>
+          </ActionButton>
 
-          {(!showRight || tab === "test") && (
-            <button
-              type="button"
-              className="icon"
-              aria-label={showRight ? "Collapse inspector" : "Open inspector"}
-              title={showRight ? "Collapse inspector" : "Open inspector"}
-              onClick={() => (showRight ? setRight(false) : openRight(tab))}
-            >
-              <PanelRight />
-            </button>
-          )}
-          {(!showRight || tab !== "test") && (
-            <button
-              className="try-agent"
-              type="button"
-              aria-label="Try the agent"
-              title="Try the agent"
-              onClick={() => openRight("test")}
-            >
-              <AudioLines />
-              <span>Try the agent</span>
-            </button>
-          )}
-          <button
+          <ActionButton
             type="button"
-            title="Assistant"
+            className="icon"
+            data-action="inspect"
+            aria-expanded={showRight}
+            aria-label={showRight ? t("Collapse inspector") : t("Open inspector")}
+            onClick={() =>
+              showRight ? (narrowRight ? setSheet(undefined) : setRight(false)) : openRight(tab)
+            }
+          >
+            <PanelRight />
+          </ActionButton>
+
+          <ActionButton
+            className="try-agent"
+            aria-pressed={showRight && tab === "test"}
+            type="button"
+            aria-label={t("Try the agent")}
+            onClick={() => {
+              openRight("test");
+              if (showRight) testTab.current?.focus();
+            }}
+          >
+            <AudioLines />
+            <span>{t("Try the agent")}</span>
+          </ActionButton>
+          <ActionButton
+            type="button"
             className="icon assistant-trigger"
-            aria-label="Assistant"
+            aria-label={t("Assistant")}
             aria-expanded={!!assistantPanel}
             disabled={busy}
             onClick={() => (assistantPanel ? setAssistantPanel(false) : openAssistant("auto"))}
           >
             <MessageCircle />
-          </button>
+          </ActionButton>
           <button
             type="button"
             className="cta"
             disabled={!valid || !!saved || busy}
             onClick={save}
-            title={valid ? undefined : reason}
+            title={valid ? undefined : t(reason)}
           >
             {saved && <Check />}
-            {saved ? "Saved" : existing ? "Save as copy" : "Save survey"}
+            {saved ? t("Saved") : existing ? t("Save as copy") : t("Save survey")}
           </button>
         </div>
       </div>
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
+      {error && <p role="alert">{t(error)}</p>}
+      {notice && <p role="status">{t(notice)}</p>}
       <div
         className="studio-body"
         inert={busy}
@@ -392,70 +412,61 @@ export default function Studio({
           } as CSSProperties
         }
       >
-        {showLeft && (
-          <Panel
-            side="left"
-            label="Field sidebar"
-            narrow={narrowLeft}
-            width={leftWidth}
-            resize={setLeftWidth}
-            close={toggleLeft}
-          >
-            <div className="panel-tabs">
-              <button type="button" aria-pressed={!tree} onClick={() => setTree(false)}>
-                <LayoutGrid />
-                Fields
-              </button>
-              <button type="button" aria-pressed={tree} onClick={() => setTree(true)}>
-                <List />
-                Outline
-              </button>
+        <Panel
+          open={showLeft}
+          side="left"
+          label={t("Field sidebar")}
+          narrow={narrowLeft}
+          width={leftWidth}
+          resize={setLeftWidth}
+          close={toggleLeft}
+        >
+          <SlidingTabs className="panel-tabs" value={tree}>
+            <button type="button" aria-pressed={!tree} onClick={() => setTree(false)}>
+              <LayoutGrid />
+              {t("Fields")}
+            </button>
+            <button type="button" aria-pressed={tree} onClick={() => setTree(true)}>
+              <List />
+              {t("Outline")}
+            </button>
+          </SlidingTabs>
+          <div className="panel-content" hidden={!tree}>
+            <div className="survey-tree">
+              {fields.map((f, i) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  aria-current={(step ?? current?.id) === f.id}
+                  onClick={() => {
+                    if (!flow) return focusQuestion(f.id);
+                    select(f.id);
+                    setSheet(undefined);
+                    openRight("logic");
+                  }}
+                >
+                  <b>{i + 1}</b>
+                  <span>{f.text || t("Untitled question")}</span>
+                  {f.routes?.length || f.rules.length || f.groups?.length || f.sectionIf ? (
+                    <GitBranch />
+                  ) : null}
+                </button>
+              ))}
             </div>
-            <div className="panel-content">
-              {tree ? (
-                <div className="survey-tree">
-                  {fields.map((f, i) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      aria-current={(step ?? current?.id) === f.id}
-                      onClick={() => {
-                        if (!flow) return focusQuestion(f.id);
-                        select(f.id);
-                        setSheet(undefined);
-                        openRight("logic");
-                      }}
-                    >
-                      <b>{i + 1}</b>
-                      <span>{f.text || "Untitled question"}</span>
-                      {f.routes?.length || f.rules.length || f.groups?.length || f.sectionIf ? (
-                        <GitBranch />
-                      ) : null}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <FieldPicker
-                  disabled={busy || (!emptyTail && fields.length >= 10)}
-                  insert={addType}
-                />
-              )}
-            </div>
-            <div className="panel-foot">
-              <button
-                className="campaign-trigger"
-                type="button"
-                onClick={() => setDialog("section")}
-              >
-                <SquareStack />
-                Group questions
-              </button>
-            </div>
-          </Panel>
-        )}
+          </div>
+          <div className="panel-content" hidden={tree}>
+            <FieldPicker disabled={busy || (!emptyTail && fields.length >= 10)} insert={addType} />
+          </div>
+          <div className="panel-foot">
+            <button className="campaign-trigger" type="button" onClick={() => setDialog("section")}>
+              <SquareStack />
+              {t("Group questions")}
+            </button>
+          </div>
+        </Panel>
         <div className={flow ? "canvas" : "question-scroll"}>
           {flow ? (
-            <Suspense fallback={<p>Loading flow…</p>}>
+            <Suspense fallback={<p>{t("Loading flow…")}</p>}>
               <Flow
                 fields={fields}
                 edit={edit}
@@ -467,7 +478,7 @@ export default function Studio({
               />
             </Suspense>
           ) : (
-            <fieldset disabled={busy} className="editor">
+            <fieldset ref={questions.editor} disabled={busy} className="editor">
               <textarea
                 rows={1}
                 onKeyDown={(e) => {
@@ -477,25 +488,28 @@ export default function Studio({
                   }
                 }}
                 className="survey-title"
-                aria-label="Survey name"
+                dir="auto"
+                aria-label={t("Survey name")}
                 maxLength={100}
-                placeholder="Untitled survey"
+                placeholder={t("Untitled survey")}
                 value={form.title}
                 onChange={(e) => change({ title: e.target.value.replace(/[\r\n]+/g, " ") })}
               />
               <div className="survey-meta">
                 <div className="kind-control">
                   <Languages />
-                  {form.language}
+                  {t(form.language)}
                   <ChevronDown />
-                  <select
-                    aria-label="Call language"
+                  <Dropdown
+                    aria-label={t("Survey language")}
                     value={form.language}
-                    onChange={(e) => {
-                      const language = e.target.value as Form["language"];
+                    onValueChange={(selectedValue) => {
+                      const language = selectedValue as Form["language"];
                       if (fields.some((f) => f.text.trim())) {
                         if (!valid && assistant === "Sarvam")
-                          return setError(`Finish the survey before translating it. ${reason}`);
+                          return setError(
+                            `${t("Finish the survey before translating it.")} ${t(reason)}`,
+                          );
                         setTranslationTarget(language);
                         setDialog("translate");
                         return;
@@ -505,25 +519,24 @@ export default function Studio({
                         fields: fields.map((f) => ({ ...f, spokenOptions: undefined })),
                       });
                     }}
-                  >
-                    {languages.map((l) => (
-                      <option key={l}>{l}</option>
-                    ))}
-                  </select>
+                    options={surveyOptions(t)}
+                  />
                 </div>
-                <small>{fields.length} / 10 questions</small>
+                <small>
+                  {fields.length} {t("/ 10 questions")}
+                </small>
                 {(fields.length > 1 || outline) && (
-                  <button
+                  <ActionButton
                     className="outline-toggle"
-                    aria-label="Compact"
-                    title="Compact"
+                    aria-label={t("Compact")}
+                    title={t("Compact")}
                     type="button"
                     aria-pressed={outline}
                     onClick={() => setOutline(!outline)}
                   >
                     <List />
-                    <span>Compact</span>
-                  </button>
+                    <span>{t("Compact")}</span>
+                  </ActionButton>
                 )}
                 <button
                   className="assist"
@@ -532,7 +545,7 @@ export default function Studio({
                   onClick={() => openAssistant("draft")}
                 >
                   <Sparkles />
-                  Draft with AI
+                  {t("Draft with AI")}
                 </button>
               </div>
               {fields.map((f, i) => (
@@ -561,7 +574,7 @@ export default function Studio({
                 onClick={() => insert(fields.length)}
               >
                 <Plus />
-                Add question
+                {t("Add question")}
               </button>
               <button
                 type="button"
@@ -571,13 +584,13 @@ export default function Studio({
                   toggleLeft();
                 }}
               >
-                Choose field type
+                {t("Choose field type")}
               </button>
               {!valid && (form.title || fields.some((f) => f.text)) && (
-                <p className="validation">{reason}</p>
+                <p className="validation">{t(reason)}</p>
               )}
               {existing && !saved && (
-                <p>Saving a copy keeps earlier responses with the original questions.</p>
+                <p>{t("Saving a copy keeps earlier responses with the original questions.")}</p>
               )}
             </fieldset>
           )}
@@ -605,29 +618,35 @@ export default function Studio({
             }}
           />
         )}
-        {showRight && (
+        {!assistantPanel && (
           <Panel
+            open={showRight}
             side="right"
-            label="Inspector"
+            label={t("Inspector")}
             narrow={narrowRight}
             width={rightWidth}
             resize={setRightWidth}
             close={() => (narrowRight ? setSheet(undefined) : setRight(false))}
           >
-            <div className="panel-tabs">
-              <button type="button" aria-pressed={tab === "test"} onClick={() => setTab("test")}>
+            <SlidingTabs className="panel-tabs" value={tab}>
+              <button
+                ref={testTab}
+                type="button"
+                aria-pressed={tab === "test"}
+                onClick={() => setTab("test")}
+              >
                 <AudioLines />
-                Test
+                {t("Test")}
               </button>
               <button type="button" aria-pressed={tab === "logic"} onClick={() => setTab("logic")}>
                 <GitBranch />
-                Logic
+                {t("Logic")}
               </button>
               <button type="button" aria-pressed={tab === "tools"} onClick={() => setTab("tools")}>
                 <SlidersHorizontal />
-                Tools
+                {t("Tools")}
               </button>
-            </div>
+            </SlidingTabs>
             <div className="panel-content" key={tab === "logic" ? current?.id : tab}>
               {tab === "test" && (
                 <Agent
@@ -650,24 +669,22 @@ export default function Studio({
               )}
               {tab === "logic" && current && (
                 <>
-                  <select
-                    aria-label="Question to configure"
+                  <Dropdown
+                    aria-label={t("Question to configure")}
                     className="logic-source"
                     value={current.id}
-                    onChange={(e) => {
-                      select(e.target.value);
+                    onValueChange={(selectedValue) => {
+                      select(selectedValue);
                       if (!flow)
                         document
-                          .getElementById(`field-${e.target.value}`)
+                          .getElementById(`field-${selectedValue}`)
                           ?.scrollIntoView({ block: "nearest" });
                     }}
-                  >
-                    {fields.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {questionName(fields, f.id)}
-                      </option>
-                    ))}
-                  </select>
+                    options={fields.map((f) => ({
+                      value: f.id,
+                      label: questionName(fields, f.id, t),
+                    }))}
+                  />
                   {flow && (
                     <>
                       <button
@@ -676,9 +693,11 @@ export default function Studio({
                         onClick={() => focusQuestion(current.id)}
                       >
                         <SquarePen />
-                        Edit question
+                        {t("Edit question")}
                       </button>
-                      <small>Drag an answer dot to a later question or add a link below.</small>
+                      <small>
+                        {t("Drag an answer dot to a later question or add a link below.")}
+                      </small>
                     </>
                   )}
                   <LogicEditor
@@ -694,23 +713,23 @@ export default function Studio({
                   <div className="model-tools">
                     <button type="button" disabled={busy} onClick={() => openAssistant("draft")}>
                       <Sparkles />
-                      Draft with AI
+                      {t("Draft with AI")}
                     </button>
                     <button type="button" onClick={() => setDialog("section")}>
                       <SquareStack />
-                      Group questions
+                      {t("Group questions")}
                     </button>
                   </div>
                   {!callable && (
                     <p className="validation">
-                      Replace unsupported fields to save and test by phone.
+                      {t("Replace unsupported fields to save and test by phone.")}
                     </p>
                   )}
                   {assistant !== "Sarvam" && (
                     <p className="validation">
-                      For translations and speech, connect Sarvam in{" "}
+                      {t("For translations and speech, connect Sarvam in")}{" "}
                       <a className="return-link" href="#models">
-                        AI models
+                        {t("AI models")}
                       </a>
                       .
                     </p>
@@ -726,7 +745,7 @@ export default function Studio({
                         }}
                       >
                         <Languages />
-                        Translate survey
+                        {t("Translate survey")}
                       </button>
                       {hasVoice(form.language) && fields.some((f) => !automatic(f.kind)) && (
                         <button
@@ -735,7 +754,7 @@ export default function Studio({
                           onClick={() => setDialog("audio")}
                         >
                           <Headphones />
-                          Questionnaire audio
+                          {t("Questionnaire audio")}
                         </button>
                       )}
                     </section>
@@ -748,42 +767,52 @@ export default function Studio({
                         onClick={() => setDialog("insights")}
                       >
                         <ChartNoAxesCombined />
-                        Response insights ({rows.length})
+                        {t("Response insights")} ({rows.length})
                       </button>
                     </section>
                   )}
                   <section className="model-tools">
                     <label>
-                      Participation
-                      <select
+                      {t("Participation")}
+                      <Dropdown
                         className="logic-source"
                         value={fields.some((f) => f.participation) ? "first" : "separate"}
                         disabled={busy}
-                        onChange={(event) =>
+                        onValueChange={(selectedValue) =>
                           change({
                             fields: fields.map((f, i) => ({
                               ...f,
                               participation:
-                                i === 0 && event.target.value === "first" ? true : undefined,
+                                i === 0 && selectedValue === "first" ? true : undefined,
                             })),
                           })
                         }
-                      >
-                        <option value="separate">Ask before the survey</option>
-                        <option value="first" disabled={!canAskParticipation(fields[0])}>
-                          Use Q1 for permission
-                        </option>
-                      </select>
+                        options={[
+                          { value: "separate", label: t("Ask before the survey") },
+                          {
+                            value: "first",
+                            disabled: !canAskParticipation(fields[0]),
+                            label: t("Use Q1 for permission"),
+                          },
+                        ]}
+                      />
                     </label>
                     <small>
-                      {fields[0]?.participation
-                        ? "A clear Yes starts the survey. No ends the call. Permission is excluded from response counts."
-                        : "The agent asks permission separately. If Q1 already asks for consent, use an unconditional Yes / No question and select it here."}
+                      {fields[0]?.participation ? (
+                        <>
+                          {t("Yes")} → {t("Start a voice survey")} · {t("No")} → {t("End survey")}.{" "}
+                          {t("Permission is excluded from response counts.")}
+                        </>
+                      ) : (
+                        t(
+                          "The agent asks permission separately. If Q1 already asks for consent, use an unconditional Yes / No question and select it here.",
+                        )
+                      )}
                     </small>
                   </section>
                   <button type="button" onClick={() => setDialog("setup")}>
                     <Cable />
-                    Agent setup
+                    {t("Agent setup")}
                   </button>
                   {callable && (
                     <button
@@ -792,7 +821,7 @@ export default function Studio({
                       onClick={() => setDialog("campaigns")}
                     >
                       <CalendarClock />
-                      Call campaigns
+                      {t("Call campaigns")}
                     </button>
                   )}
                   {canDial && saved && (
@@ -816,7 +845,7 @@ export default function Studio({
                       }}
                     >
                       <label>
-                        Phone number
+                        {t("Phone number")}
                         <input
                           name="phone"
                           type="tel"
@@ -826,17 +855,18 @@ export default function Studio({
                         />
                       </label>
                       <label>
-                        <input type="checkbox" required /> This person agreed to receive a call.
+                        <input type="checkbox" required />{" "}
+                        {t("This person agreed to receive a call.")}
                       </label>
                       <button type="submit" disabled={busy}>
                         <Phone />
-                        Place paid call
+                        {t("Place paid call")}
                       </button>
                     </form>
                   )}
 
                   {canDial && !saved && (
-                    <p className="validation">Save your survey to schedule calls.</p>
+                    <p className="validation">{t("Save your survey to schedule calls.")}</p>
                   )}
                 </>
               )}
@@ -865,33 +895,32 @@ export default function Studio({
             close={() => setDialog(undefined)}
           />
         ) : (
-          <Dialog title="Call campaigns" close={() => setDialog(undefined)}>
+          <Dialog title={t("Call campaigns")} close={() => setDialog(undefined)}>
             <p>
-              Schedule a saved survey for a list of people who agreed to receive a call. Sarvam
-              places calls within your chosen time window.
+              {t(
+                "Schedule a saved survey for a list of people who agreed to receive a call. Sarvam places calls within your chosen time window.",
+              )}
             </p>
             {!live && (
               <>
-                <h3>Connect Sarvam Voice Agents</h3>
+                <h3>{t("Connect Sarvam Voice Agents")}</h3>
                 <p>
-                  Only the designated calling account can schedule a campaign. The server needs a
-                  published agent version, an outbound number and a Voice Agents key.
+                  {t(
+                    "Only the designated calling account can schedule a campaign. The server needs a published agent version, an outbound number and a Voice Agents key.",
+                  )}
                 </p>
                 <button type="button" onClick={() => setDialog("setup")}>
-                  Agent and number setup
+                  {t("Agent and number setup")}
                 </button>
               </>
             )}
             {!hasCalling(form.language) && (
-              <p>
-                Voice Agents does not support {form.language} calls. Translate this survey to a
-                supported language first.
-              </p>
+              <p>{t("Translate the survey to a supported language before calling.")}</p>
             )}
-            {!saved && <p>Save your survey before scheduling.</p>}
+            {!saved && <p>{t("Save your survey before scheduling.")}</p>}
             <div className="dialog-actions">
               <button type="button" onClick={() => setDialog(undefined)}>
-                Close
+                {t("Close")}
               </button>
             </div>
           </Dialog>
@@ -928,10 +957,10 @@ export default function Studio({
         <AudioPreview form={valid} close={() => setDialog(undefined)} />
       )}
       {dialog === "insights" && valid && (
-        <Dialog title="Recent response insights" close={() => setDialog(undefined)}>
+        <Dialog title={t("Recent response insights")} close={() => setDialog(undefined)}>
           <Insights form={valid} rows={rows} selection={analysis?.report} />
         </Dialog>
       )}
-    </main>
+    </StudioFrame>
   );
 }

@@ -3,11 +3,15 @@ import { automatic, type Form, privateField } from "../../builder";
 import type { AnalysisModel } from "../../shared";
 import { hasCalling, type Language, languages } from "../../shared";
 import { previewParts, type Report } from "../../voice-survey";
+import { Dropdown } from "../Dropdown";
+import { surveyOptions, useInterfaceLanguage, useTranslation } from "../Language";
 import { Dialog } from "./Dialog";
 import { spokenLabels } from "./labels";
 import { demo } from "./voice";
 
 function useJob() {
+  const t = useTranslation();
+
   const job = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -27,7 +31,7 @@ function useJob() {
       if (!current.signal.aborted) setBusy(false);
     }
   }
-  return { busy, run, alert: error && <p role="alert">{error}</p> };
+  return { busy, run, alert: error && <p role="alert">{t(error)}</p> };
 }
 type Props = { form: Form; close: () => void };
 export function Translation({
@@ -45,6 +49,8 @@ export function Translation({
   initialTarget?: Language;
   manual?: (language: Language) => void;
 }) {
+  const t = useTranslation();
+
   const choices = languages.filter((l) => l !== form.language);
   const [target, setTarget] = useState<Language>(
     initialTarget ?? (form.language === "Hindi" ? "English" : "Hindi"),
@@ -63,58 +69,60 @@ export function Translation({
   const { busy, run, alert } = useJob();
   if (!enabled)
     return (
-      <Dialog title="Change call language" close={close}>
+      <Dialog title={t("Change survey language")} close={close}>
         <p>
-          Sarvam translation is unavailable for this account. Only change the call language if your
-          questions are already written in {target}.
+          {t(
+            "Sarvam translation is unavailable for this account. Only change the survey language if your questions are already written in",
+          )}{" "}
+          {t(target)}.
         </p>
         <div className="dialog-actions">
           <button type="button" onClick={close}>
-            Cancel
+            {t("Cancel")}
           </button>
           {manual && (
             <button type="button" className="cta" onClick={() => manual(target)}>
-              Already written in {target}
+              {t("Already written in")} {t(target)}
             </button>
           )}
         </div>
       </Dialog>
     );
   return (
-    <Dialog title="Translate survey" close={close} pending={saving}>
+    <Dialog title={t("Translate survey")} close={close} pending={saving}>
       <p>
-        Sarvam translates each language directly from {form.language}, including choices, sections,
-        hints and messages. Review each version before saving. Model charges may apply.
+        {t("Sarvam translates each language directly from")} {t(form.language)}
+        {t(
+          ", including choices, sections, hints and messages. Review each version before saving. Model charges may apply.",
+        )}
       </p>
       {!review ? (
         <>
           <label>
-            Translate to
-            <select
-              aria-label="Translate to"
+            {t("Translate to")}
+            <Dropdown
+              aria-label={t("Translate to")}
               disabled={busy}
               value={target}
-              onChange={(e) => {
-                const language = e.target.value as Language;
+              onValueChange={(selectedValue) => {
+                const language = selectedValue as Language;
                 setTarget(language);
                 setExtras((current) => current.filter((l) => l !== language));
               }}
-            >
-              {choices.map((l) => (
-                <option value={l} key={l}>
-                  {l}
-                  {!hasCalling(l) && " · Text only"}
-                </option>
-              ))}
-            </select>
+              options={surveyOptions(t, form.language)}
+            />
           </label>
           {!manual && (
             <details className="more-languages">
-              <summary>Add languages {extras.length > 0 && `(${extras.length} selected)`}</summary>
-              <p>Choose up to three more. Only Voice Agent languages can be scheduled.</p>
+              <summary>
+                {t("Add languages")} {extras.length > 0 && `(${extras.length})`}
+              </summary>
+              <p>{t("Choose up to three more. Only Voice Agent languages can be scheduled.")}</p>
               {[true, false].map((callable) => (
                 <fieldset key={String(callable)}>
-                  <legend>{callable ? "Voice Agents" : "Text only"}</legend>
+                  <legend>
+                    {callable ? t("Voice Agents") : t("Translation and transcription")}
+                  </legend>
                   {choices
                     .filter((l) => l !== target && hasCalling(l) === callable)
                     .map((l) => (
@@ -131,7 +139,7 @@ export function Translation({
                             )
                           }
                         />
-                        {l}
+                        {t(l)}
                       </label>
                     ))}
                 </fieldset>
@@ -150,22 +158,26 @@ export function Translation({
                 onClick={() => setReview(l)}
                 disabled={saving}
               >
-                {l}
+                {t(l)}
                 {saved[l] ? " ✓" : failures[l] ? " !" : ""}
               </button>
             ))}
           </div>
-          {progress && <p role="status">Translating into {progress}…</p>}
-          {failures[selected] && <p role="alert">{failures[selected]}</p>}
+          {progress && (
+            <p role="status">
+              {t("Translating into")} {t(progress)}…
+            </p>
+          )}
+          {failures[selected] && <p role="alert">{t(failures[selected])}</p>}
           {!hasCalling(selected) && (
-            <p>Text only. Sarvam Voice Agents does not support {selected} calls.</p>
+            <p>{t("Voice Agents does not support calls in this language.")}</p>
           )}
         </>
       )}
       {result && (
         <>
-          <h3>{result.title}</h3>
-          <ol className="review">
+          <h3 dir="auto">{result.title}</h3>
+          <ol className="review" dir="auto">
             {result.fields.map((f) => (
               <li key={f.id}>
                 {f.section && <small>{f.section}</small>}
@@ -179,14 +191,14 @@ export function Translation({
           </ol>
           {saved[selected] && (
             <p role="status">
-              Saved a separate survey.{" "}
+              {t("Saved a separate survey.")}{" "}
               <a className="return-link" href={`#studio/${saved[selected]}`}>
-                Open {selected} survey
+                {t("Open")} {t(selected)} {t("survey")}
               </a>
             </p>
           )}
           {!manual && !saved[selected] && (
-            <p>Save a separate copy to keep the original and its responses together.</p>
+            <p>{t("Save a separate copy to keep the original and its responses together.")}</p>
           )}
         </>
       )}
@@ -194,7 +206,7 @@ export function Translation({
       <div className="dialog-actions">
         {manual && !result && (
           <button type="button" className="plain" disabled={busy} onClick={() => manual(target)}>
-            Already written in {target}
+            {t("Already written in")} {t(target)}
           </button>
         )}
         {result && !saved[selected] && (
@@ -206,7 +218,7 @@ export function Translation({
                 className={manual ? "cta" : "plain"}
                 onClick={() => apply(result)}
               >
-                Apply translation
+                {t("Apply translation")}
               </button>
             )}
             {!manual && (
@@ -226,7 +238,7 @@ export function Translation({
                   })
                 }
               >
-                {saving ? "Saving…" : `Save ${selected} copy`}
+                {saving ? t("Saving…") : `${t("Save copy")} · ${t(selected)}`}
               </button>
             )}
           </>
@@ -261,17 +273,17 @@ export function Translation({
             }
           >
             {progress
-              ? "Translating…"
+              ? t("Translating…")
               : review
-                ? "Retry failed"
+                ? t("Retry failed")
                 : extras.length
-                  ? `Translate ${targets.length} languages`
-                  : "Translate"}
+                  ? `${t("Translate")} · ${targets.length}`
+                  : t("Translate")}
           </button>
         )}
         {review && !busy && (
           <button type="button" onClick={close}>
-            Done
+            {t("Done")}
           </button>
         )}
       </div>
@@ -280,6 +292,8 @@ export function Translation({
 }
 
 export function AudioPreview({ form, close }: Props) {
+  const t = useTranslation();
+
   const parts = form.fields.flatMap((f, i) =>
     automatic(f.kind)
       ? []
@@ -321,20 +335,22 @@ export function AudioPreview({ form, close }: Props) {
     });
   }
   return (
-    <Dialog title="Questionnaire audio" close={close}>
+    <Dialog title={t("Questionnaire audio")} close={close}>
       <p>
-        Generate {parts.length} MP3 {parts.length === 1 ? "clip" : "clips"} in {form.language} with
-        your selected Bulbul voice model. Includes all conditional questions. Download clips before
-        closing. Model charges may apply.
+        {t("Generate")} {parts.length} {"MP3"} {parts.length === 1 ? t("clip") : t("clips")}{" "}
+        {t("in")} {t(form.language)}{" "}
+        {t(
+          "with your selected Bulbul voice model. Includes all conditional questions. Download clips before closing. Model charges may apply.",
+        )}
       </p>
       <div className="dialog-actions">
         {clips.length < parts.length && (
           <button className="cta" type="button" onClick={generate} disabled={busy}>
             {busy
-              ? `Generating ${clips.length + 1} of ${parts.length}…`
+              ? `${t("Generating")} ${clips.length + 1} ${t("of")} ${parts.length}…`
               : clips.length
-                ? "Resume"
-                : "Generate audio"}
+                ? t("Resume")
+                : t("Generate audio")}
           </button>
         )}
       </div>
@@ -346,17 +362,17 @@ export function AudioPreview({ form, close }: Props) {
           </strong>
           {/* biome-ignore lint/a11y/useMediaCaption: Each audio-only prompt has a visible text transcript immediately before it. */}
           <audio
-            aria-label={`Prompt ${i + 1}`}
+            aria-label={`${t("Prompt")} ${i + 1}`}
             aria-describedby={`transcript-${i}`}
             src={url}
             controls
           />
           <a className="return-link" download={`boli-${i + 1}.mp3`} href={url}>
-            Download MP3
+            {t("Download MP3")}
           </a>
           {warnings > 0 && (
             <p>
-              Review this audio before use. Sarvam reported {warnings} warnings. {id}
+              {t("Review this audio before use. Sarvam reported")} {warnings} {t("warnings.")} {id}
             </p>
           )}
         </div>
@@ -375,36 +391,46 @@ export function Insights({
   rows: Rows;
   selection?: AnalysisModel;
 }) {
+  const t = useTranslation();
+
   const { busy, run, alert } = useJob();
+  const outputLanguage = useInterfaceLanguage();
   const [result, setResult] = useState<Report>();
   if (
     !rows.some((row) =>
       row.some((value, i) => value && form.fields[i] && !privateField(form.fields[i])),
     )
   )
-    return <p>No answers available for analysis.</p>;
+    return <p>{t("No answers available for analysis.")}</p>;
   return (
     <section className="insights">
       {result ? (
         <>
-          <h3>Summary</h3>
+          <h3>{t("Summary")}</h3>
           <p>{result.summary}</p>
           {result.findings.map((f) => (
             <p key={f.text}>
-              {f.text} <small>Responses {f.rows.join(", ")}</small>
+              {f.text}{" "}
+              <small>
+                {t("Responses")} {f.rows.join(", ")}
+              </small>
             </p>
           ))}
-          <h3>Extracted answers</h3>
+          <h3>{t("Extracted answers")}</h3>
           {result.answers.map((row, i) => (
             <details key={String(i + 1)}>
-              <summary>Response {i + 1}</summary>
+              <summary>
+                {t("Response")} {i + 1}
+              </summary>
               {row.map(
                 (a, j) =>
                   a && (
                     <p key={form.fields[j]?.id}>
                       {form.fields[j]?.text}
                       <strong>{a}</strong>
-                      <small>Original · {rows[i]?.[j]}</small>
+                      <small>
+                        {t("Original ·")} {rows[i]?.[j]}
+                      </small>
                     </p>
                   ),
               )}
@@ -414,10 +440,11 @@ export function Insights({
       ) : (
         <>
           <p>
-            Send {rows.length} {rows.length === 1 ? "response" : "responses"} to{" "}
-            {selection ? `${selection.model} at ${selection.host}` : "Sarvam"} for analysis. Phone
-            and email fields are excluded. Free text may contain personal details. Model charges may
-            apply.
+            {t("Send")} {rows.length} {rows.length === 1 ? t("response") : t("responses")} {t("to")}{" "}
+            {selection ? `${selection.model} ${t("at")} ${selection.host}` : "Sarvam"}{" "}
+            {t(
+              "for analysis. Phone and email fields are excluded. Free text may contain personal details. Model charges may apply.",
+            )}
           </p>
           <button
             className="cta"
@@ -427,13 +454,17 @@ export function Insights({
               run(async (signal) =>
                 setResult(
                   await (
-                    await demo("report", JSON.stringify({ form, rows, selection }), signal)
+                    await demo(
+                      "report",
+                      JSON.stringify({ form, rows, selection, outputLanguage }),
+                      signal,
+                    )
                   ).json(),
                 ),
               )
             }
           >
-            {busy ? "Analyzing…" : "Generate insights"}
+            {busy ? t("Analyzing…") : t("Generate insights")}
           </button>
         </>
       )}

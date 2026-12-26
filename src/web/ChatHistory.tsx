@@ -1,3 +1,4 @@
+import { useInterfaceLocale, useTranslation } from "./Language";
 import "./chat-history.css";
 import { History, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -14,6 +15,9 @@ export function ChatHistory({
   select: (id?: string) => void;
   disabled: boolean;
 }) {
+  const t = useTranslation();
+  const uiLocale = useInterfaceLocale();
+
   const id = useId();
   const popup = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(1);
@@ -63,8 +67,8 @@ export function ChatHistory({
       <button
         type="button"
         className="icon sa-history-button"
-        aria-label="Chat history"
-        title="Chat history"
+        aria-label={t("Chat history")}
+        title={t("Chat history")}
         disabled={disabled}
         popoverTarget={id}
       >
@@ -79,10 +83,10 @@ export function ChatHistory({
           if (e.newState === "open") void load(1);
         }}
       >
-        <b>Chat history</b>
-        {error && <p role="alert">{error}</p>}
-        {busy && <small role="status">Loading chats…</small>}
-        {result && !busy && !result.items.length && <p>No saved chats yet.</p>}
+        <b>{t("Chat history")}</b>
+        {error && <p role="alert">{t(error)}</p>}
+        {busy && <small role="status">{t("Loading chats…")}</small>}
+        {result && !busy && !result.items.length && <p>{t("No saved chats yet.")}</p>}
         {result?.items.map((item) => (
           <div key={item.id} className="sa-history-row">
             <button
@@ -96,17 +100,17 @@ export function ChatHistory({
             >
               <span>{item.title}</span>
               <small>
-                {new Date(item.updatedAt).toLocaleDateString()} · {item.target.model}
+                {new Date(item.updatedAt).toLocaleDateString(uiLocale)} · {item.target.model}
               </small>
             </button>
             <button
               type="button"
               className="icon"
               disabled={busy}
-              aria-label={`Delete chat ${item.title}`}
-              title="Delete chat"
+              aria-label={`${t("Delete chat")} ${item.title}`}
+              title={t("Delete chat")}
               onClick={() => {
-                if (window.confirm("Delete this chat and its saved messages?"))
+                if (window.confirm(t("Delete this chat and its saved messages?")))
                   void load(1, item.id);
               }}
             >
@@ -122,7 +126,7 @@ export function ChatHistory({
               disabled={busy}
               onClick={() => void load(page - 1)}
             >
-              Newer
+              {t("Newer")}
             </button>
           )}
           {result?.more && (
@@ -132,7 +136,7 @@ export function ChatHistory({
               disabled={busy}
               onClick={() => void load(page + 1)}
             >
-              Older
+              {t("Older")}
             </button>
           )}
         </div>

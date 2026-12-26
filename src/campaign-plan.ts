@@ -1,3 +1,4 @@
+import { decimalDigits } from "./language";
 export const recipientLimit = 1000;
 export const importLimit = 256 * 1024;
 export const zones = { "Asia/Kolkata": "IST", UTC: "UTC" };
@@ -105,7 +106,7 @@ export function parseRecipients(input: string, file = false) {
         ? [cells[header.index]]
         : cells.flatMap((cell) => cell.split(/\s+(?=\+)/));
       for (const source of numbers) {
-        const digits = source?.replace(/[ ()-]/g, "") ?? "";
+        const digits = decimalDigits(source ?? "").replace(/[ ()-]/g, "");
         const indianMobile = /^[6-9]\d{9}$/.test(digits);
         const phone = indianMobile ? `+91${digits}` : digits;
         if (!internationalNumber.test(phone)) {

@@ -8,6 +8,8 @@ import {
 } from "lucide-react";
 import { useContext, useEffect, useLayoutEffect, useState } from "react";
 import type { Call, Survey } from "../shared";
+import { useInterfaceLocale, useTranslation } from "./Language";
+import { AnswerList, Records, SurveyFilter, surveyAnswers } from "./Records";
 import { SetAssistantView, Toolbar } from "./Sidebar";
 
 type RecordRow = Pick<
@@ -40,21 +42,27 @@ export function EmptyResponses({
   tests: boolean;
   campaign: boolean;
 }) {
+  const t = useTranslation();
+
   return (
     <div className="first-survey">
       <MessageSquareText />
       <h2>
-        {tests ? "No saved test runs" : campaign ? "No campaign responses yet" : "No responses yet"}
+        {tests
+          ? t("No saved test runs")
+          : campaign
+            ? t("No campaign responses yet")
+            : t("No responses yet")}
       </h2>
       <p>
         {tests
-          ? "Finish an agent demo on a saved survey and select Save test response."
+          ? t("Finish an agent demo on a saved survey and select Save test response.")
           : campaign
-            ? `Answers to ${survey?.title ?? "this survey"} from this campaign will appear here.`
-            : "Answers from connected calls and campaigns will appear here."}
+            ? `${t("Answers to")} ${survey?.title ?? t("this survey")} ${t("from this campaign will appear here.")}`
+            : t("Answers from connected calls and campaigns will appear here.")}
       </p>
-      <a className="view-all" href={survey ? `#studio/${survey.id}` : "#surveys"}>
-        {survey ? "Open survey" : "View surveys"}
+      <a className="cta" href={survey ? `#studio/${survey.id}` : "#surveys"}>
+        {survey ? t("Open survey") : t("View surveys")}
       </a>
     </div>
   );
@@ -69,52 +77,45 @@ export function ResponseRow({
   item: RecordRow;
   filtered?: boolean;
 }) {
+  const t = useTranslation();
+
+  const uiLocale = useInterfaceLocale();
   const date = item.finishedAt ?? item.createdAt;
-  const questions = survey.questions.flatMap((text, i) => {
-    const kind = survey.fields?.[i]?.kind;
-    if (survey.fields?.[i]?.participation || kind === "hidden" || kind === "note") return [];
-    return [{ text, number: i + 1, value: item.answers[i], derived: kind === "calculate" }];
-  });
-  const count = questions.filter((q) => !q.derived && q.value).length;
+  const questions = surveyAnswers(survey, item.answers);
+  const count = questions.filter((q) => !q.derived && q.value?.trim()).length;
   return (
     <details className="response-row">
       <summary>
-        <ChevronDown />
+        <ChevronDown aria-hidden="true" />
         <div>
-          <b>{survey.title}</b>
+          <b dir="auto">{survey.title}</b>
           <small>
-            {item.spokenLanguage ?? survey.language} ·{" "}
-            {item.mode === "practice" ? "Test run" : item.campaignId ? "Campaign" : "Direct call"}
+            {t(item.spokenLanguage ?? survey.language)} ·{" "}
+            {item.mode === "practice"
+              ? t("Test run")
+              : item.campaignId
+                ? t("Campaign")
+                : t("Direct call")}
             {item.campaignId && item.campaignName && ` · ${item.campaignName}`}
           </small>
         </div>
-        <span>
-          {item.quality === "partial" ? "Partial · " : ""}
-          {count} {count === 1 ? "answer" : "answers"}
+        <span data-partial={item.quality === "partial"}>
+          {item.quality === "partial" ? t("Partial · ") : ""}
+          {count} {count === 1 ? t("answer") : t("answers")}
         </span>
         <time dateTime={date}>
-          {new Date(date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+          {new Date(date).toLocaleString(uiLocale, { dateStyle: "medium", timeStyle: "short" })}
         </time>
       </summary>
       <div className="response-detail">
-        <dl>
-          {questions.map(({ text, number, value, derived }) => (
-            <div key={number}>
-              <dt>
-                Q{number} · {text}
-                {derived ? " (calculated)" : ""}
-              </dt>
-              <dd>{value || <small>No answer recorded</small>}</dd>
-            </div>
-          ))}
-        </dl>
+        <AnswerList questions={questions} />
         <div className="response-actions">
           <a className="view-all" href={`#studio/${survey.id}`}>
-            Open survey
+            {t("Open survey")}
           </a>
           {item.campaignId && !filtered && (
             <a className="view-all" href={campaignResponsesHref(item.campaignId)}>
-              View campaign responses
+              {t("View campaign responses")}
             </a>
           )}
         </div>
@@ -133,6 +134,8 @@ export function ResponsesPage({
   campaignId?: string;
   request: <T>(path: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
 }) {
+  const t = useTranslation();
+
   const [query, load] = useState({ page: 1, survey: "" });
   const { survey, page } = query;
   const go = (page: number) => load({ survey, page });
@@ -179,69 +182,67 @@ export function ResponsesPage({
       <Toolbar>
         <button type="button" disabled={!data && !error} onClick={() => load({ ...query })}>
           <RefreshCw />
-          Refresh
+          {t("Refresh")}
         </button>
       </Toolbar>
       <div className="response-filters">
-        <nav aria-label="Response source">
+        <nav aria-label={t("Response source")}>
           <a href="#responses" aria-current={!tests ? "page" : undefined}>
-            Calls
+            {t("Calls")}
           </a>
           <a href="#responses/tests" aria-current={tests ? "page" : undefined}>
-            Test runs
+            {t("Test runs")}
           </a>
         </nav>
         {filtered ? (
           <a className="clear-campaign" href="#responses">
-            <X size={14} aria-hidden="true" /> Clear campaign filter
+            <X size={14} aria-hidden="true" /> {t("Clear campaign filter")}
           </a>
-        ) : (
-          <select
-            aria-label="Filter by survey"
+        ) : surveys.length > 0 ? (
+          <SurveyFilter
+            surveys={surveys}
             value={survey}
-            onChange={(e) => {
-              load({ survey: e.target.value, page: 1 });
-            }}
-          >
-            <option value="">All surveys</option>
-            {surveys.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.title} · {s.language}
-              </option>
-            ))}
-          </select>
-        )}
+            onChange={(survey) => load({ survey, page: 1 })}
+          />
+        ) : null}
       </div>
       {data?.campaign && (
         <div className="response-campaign">
-          <small>Campaign{selected && ` · ${selected.title} · ${selected.language}`}</small>
+          <small>
+            {t("Campaign")}
+            {selected && ` · ${selected.title} · ${t(selected.language)}`}
+          </small>
           <h2>{data.campaign.name}</h2>
         </div>
       )}
       {error ? (
-        <p role="alert">{error}</p>
+        <p role="alert">{t(error)}</p>
       ) : !data ? (
-        <p role="status">Loading responses…</p>
+        <div className="workspace-loading" role="status">
+          {t("Loading responses…")}
+        </div>
       ) : data.items.length ? (
         <>
-          <section aria-label="Saved answers" className="response-list">
-            {data.items.map((item) => {
-              const s = byId.get(item.surveyId);
-              return s ? (
-                <ResponseRow key={item.id} item={item} survey={s} filtered={filtered} />
-              ) : null;
-            })}
+          <section aria-label={t("Saved answers")} className="response-list">
+            <Records>
+              {data.items.map((item) => {
+                const s = byId.get(item.surveyId);
+                return s ? (
+                  <ResponseRow key={item.id} item={item} survey={s} filtered={filtered} />
+                ) : null;
+              })}
+            </Records>
           </section>
           <div className="response-pages">
             <small>
-              {(page - 1) * data.size + 1}–{(page - 1) * data.size + data.items.length} of{" "}
+              {(page - 1) * data.size + 1}–{(page - 1) * data.size + data.items.length} {t("of")}{" "}
               {data.total}
             </small>
             {data.total > data.size && (
               <>
                 <button
                   type="button"
-                  aria-label="Previous page"
+                  aria-label={t("Previous page")}
                   disabled={page === 1}
                   onClick={() => go(page - 1)}
                 >
@@ -249,7 +250,7 @@ export function ResponsesPage({
                 </button>
                 <button
                   type="button"
-                  aria-label="Next page"
+                  aria-label={t("Next page")}
                   disabled={page * data.size >= data.total}
                   onClick={() => go(page + 1)}
                 >

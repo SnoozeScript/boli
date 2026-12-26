@@ -10,6 +10,8 @@ import {
   zones,
 } from "../../campaign-plan";
 import type { Draft, Language } from "../../shared";
+import { Dropdown } from "../Dropdown";
+import { useInterfaceLocale, useTranslation } from "../Language";
 import { Participation } from "../Participation";
 import { campaignResponsesHref } from "../ResponsesPage";
 import { Dialog } from "./Dialog";
@@ -42,8 +44,8 @@ type Source = { text: string; file?: string };
 const message = (e: unknown) =>
   e instanceof Error ? e.message : "Check campaign status in Sarvam.";
 
-function scheduleLabel(start: Date, end: Date, timeZone: Zone) {
-  const date = new Intl.DateTimeFormat("en-IN", {
+function scheduleLabel(start: Date, end: Date, timeZone: Zone, locale: string) {
+  const date = new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
     timeStyle: "short",
     timeZone,
@@ -52,21 +54,23 @@ function scheduleLabel(start: Date, end: Date, timeZone: Zone) {
 }
 
 export function CampaignStats({ campaign }: { campaign: Campaign }) {
+  const t = useTranslation();
+
   const { id, name, recipients, attempts, connected, responses } = campaign;
-  const count = `${responses} ${responses === 1 ? "response" : "responses"}`;
+  const count = `${responses} ${responses === 1 ? t("response") : t("responses")}`;
   return (
     <p>
-      {recipients} listed · {attempts} {attempts === 1 ? "call" : "calls"} reported · {connected}{" "}
-      connected ·{" "}
+      {recipients} {t("listed ·")} {attempts} {attempts === 1 ? t("call") : t("calls")}{" "}
+      {t("reported ·")} {connected} {t("connected ·")}{" "}
       <a
         href={campaignResponsesHref(id)}
         className="campaign-responses"
-        aria-label={`View ${count} for ${name}`}
+        aria-label={`${t("View")} ${count} ${t("for")} ${name}`}
       >
         {count}
       </a>
-      {campaign.completed !== undefined && ` · ${campaign.completed} complete`}
-      {campaign.partial !== undefined && ` · ${campaign.partial} partial`}
+      {campaign.completed !== undefined && ` · ${campaign.completed} ${t("complete")}`}
+      {campaign.partial !== undefined && ` · ${campaign.partial} ${t("partial")}`}
     </p>
   );
 }
@@ -118,6 +122,9 @@ export function Campaigns({
   close: () => void;
   request: <T>(path: string, body?: unknown) => Promise<T>;
 }) {
+  const t = useTranslation();
+
+  const uiLocale = useInterfaceLocale();
   const path = `surveys/${id}/campaigns`;
   const details = `${path}?details=true`;
   const [key] = useState(() => crypto.randomUUID());
@@ -141,6 +148,12 @@ export function Campaigns({
   const count = list.phones.length;
   const { start, end } = callingWindow(fields);
   const timing = fields.date && fields.from && fields.to && windowError(start, end, count);
+  const timingLabel =
+    timing &&
+    (timing.startsWith("Allow at least ")
+      ? `${t("Allow at least")} ${windowMinutes(count)} ${t("minutes on the same day for this list.")}`
+      : t(timing));
+  const invalidRows = list.error?.match(/^Check (rows?) ([0-9, …]+)\./);
   const disabled =
     busy ||
     !data ||
@@ -230,7 +243,7 @@ export function Campaigns({
   }
 
   return (
-    <Dialog title="Call campaigns" close={close} pending={busy && view === "review"}>
+    <Dialog title={t("Call campaigns")} close={close} pending={busy && view === "review"}>
       <div className="campaign-panel">
         <div className="campaign-nav">
           {!submitted && (
@@ -241,7 +254,7 @@ export function Campaigns({
               aria-pressed={view !== "history"}
               onClick={() => setView("edit")}
             >
-              New campaign
+              {t("New campaign")}
             </button>
           )}
           <button
@@ -251,22 +264,24 @@ export function Campaigns({
             aria-pressed={view === "history"}
             onClick={() => setView("history")}
           >
-            History {data && `(${data.campaigns.length})`}
+            {t("History")} {data && `(${data.campaigns.length})`}
           </button>
         </div>
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert">{t(error)}</p>}
         {view === "history" ? (
           <div className="campaign-history">
             {submitted && !error && (
-              <p role="status">Campaign request saved. Check the import before the first call.</p>
+              <p role="status">
+                {t("Campaign request saved. Check the import before the first call.")}
+              </p>
             )}
             {error && (
               <button type="button" disabled={busy} onClick={() => refresh()}>
-                Reload history
+                {t("Reload history")}
               </button>
             )}
             {data && !data.campaigns.length && !submitted && (
-              <p>No campaigns for this survey yet.</p>
+              <p>{t("No campaigns for this survey yet.")}</p>
             )}
             {data?.campaigns.map((c) => (
               <div key={c.id} className="clip">
@@ -278,15 +293,15 @@ export function Campaigns({
                     disabled={busy}
                     onClick={() => refresh(c.id)}
                   >
-                    <RefreshCw /> Check status
+                    <RefreshCw /> {t("Check status")}
                   </button>
                 </div>
                 <p>
-                  {scheduleLabel(new Date(c.start), new Date(c.end), fields.timezone)}
-                  {c.agentVersion && ` · Agent v${c.agentVersion}`}
+                  {scheduleLabel(new Date(c.start), new Date(c.end), fields.timezone, uiLocale)}
+                  {c.agentVersion && ` ${t("· Agent v")}${c.agentVersion}`}
                 </p>
                 <CampaignStats campaign={c} />
-                <strong>{campaignStatus(c)}</strong>
+                <strong>{t(campaignStatus(c))}</strong>
                 {c.reason ? (
                   <p role="alert">{c.reason}</p>
                 ) : c.rejectedRecords ||
@@ -296,8 +311,9 @@ export function Campaigns({
                   c.state === "review" ||
                   c.state === "uncertain" ? (
                   <p role="alert">
-                    Review this import in Sarvam before resubmitting. Accepted numbers may still
-                    receive a call.
+                    {t(
+                      "Review this import in Sarvam before resubmitting. Accepted numbers may still receive a call.",
+                    )}
                   </p>
                 ) : null}
               </div>
@@ -323,25 +339,26 @@ export function Campaigns({
             <div className="campaign-summary">
               <strong>{fields.name}</strong>
               <p>
-                {title} · {language}
+                {title} · {t(language)}
               </p>
               <p>
-                <PhoneOutgoing /> {data.agent.phone} · Agent v{data.agent.version}
+                <PhoneOutgoing /> {data.agent.phone} {t("· Agent v")}
+                {data.agent.version}
               </p>
-              <p>{scheduleLabel(start, end, fields.timezone)}</p>
+              <p>{scheduleLabel(start, end, fields.timezone, uiLocale)}</p>
               <details>
                 <summary>
-                  {count} unique {count === 1 ? "recipient" : "recipients"}
+                  {count} {t("unique")} {count === 1 ? t("recipient") : t("recipients")}
                 </summary>
                 <pre>{list.phones.join("\n")}</pre>
               </details>
             </div>
             <p>
-              Boli queues your request for Sarvam to dial during this window, up to one number per
-              second with no retries. If Sarvam rejects some numbers, it can still call the rest.
-              Manage scheduled calls in Sarvam.
+              {t(
+                "Boli queues your request for Sarvam to dial during this window, up to one number per second with no retries. If Sarvam rejects some numbers, it can still call the rest. Manage scheduled calls in Sarvam.",
+              )}
             </p>
-            {timing && <p role="alert">{timing}</p>}
+            {timing && <p role="alert">{timingLabel}</p>}
             {data.agent.turnTools && survey && (
               <Participation
                 survey={survey}
@@ -360,14 +377,16 @@ export function Campaigns({
                 checked={consented}
                 onChange={(e) => setConsented(e.currentTarget.checked)}
               />
-              Everyone listed agreed to receive this survey call. I authorize the call charges.
+              {t(
+                "Everyone listed agreed to receive this survey call. I authorize the call charges.",
+              )}
             </label>
             <div className="dialog-actions">
               <button disabled={busy} type="button" onClick={() => setView("edit")}>
-                Back
+                {t("Back")}
               </button>
               <button className="cta" type="submit" disabled={disabled || !consented}>
-                {busy ? "Scheduling…" : "Schedule paid calls"}
+                {busy ? t("Scheduling…") : t("Schedule paid calls")}
               </button>
             </div>
           </form>
@@ -383,7 +402,7 @@ export function Campaigns({
             }}
           >
             <label>
-              Campaign name
+              {t("Campaign name")}
               <input
                 value={fields.name}
                 onChange={(e) => setFields({ ...fields, name: e.target.value })}
@@ -393,7 +412,7 @@ export function Campaigns({
             </label>
             <div className="row">
               <label>
-                Date
+                {t("Date")}
                 <input
                   type="date"
                   required
@@ -402,19 +421,22 @@ export function Campaigns({
                 />
               </label>
               <label>
-                Time zone
-                <select
+                {t("Time zone")}
+                <Dropdown
                   value={fields.timezone}
-                  onChange={(e) => setFields({ ...fields, timezone: e.target.value as Zone })}
-                >
-                  <option value="Asia/Kolkata">IST (UTC +5:30)</option>
-                  <option value="UTC">UTC</option>
-                </select>
+                  onValueChange={(selectedValue) =>
+                    setFields({ ...fields, timezone: selectedValue as Zone })
+                  }
+                  options={[
+                    { value: "Asia/Kolkata", label: "IST (UTC +5:30)" },
+                    { value: "UTC", label: "UTC" },
+                  ]}
+                />
               </label>
             </div>
             <div className="row">
               <label>
-                Start
+                {t("Start")}
                 <input
                   type="time"
                   required
@@ -423,7 +445,7 @@ export function Campaigns({
                 />
               </label>
               <label>
-                End
+                {t("End")}
                 <input
                   type="time"
                   required
@@ -433,13 +455,15 @@ export function Campaigns({
               </label>
             </div>
             {timing ? (
-              <p role="alert">{timing}</p>
+              <p role="alert">{timingLabel}</p>
             ) : (
-              <small>Allow at least {windowMinutes(count)} minutes on the same day.</small>
+              <small>
+                {t("Allow at least")} {windowMinutes(count)} {t("minutes on the same day.")}
+              </small>
             )}
             <div>
               <div className="row">
-                <label htmlFor="campaign-numbers">Phone numbers</label>
+                <label htmlFor="campaign-numbers">{t("Phone numbers")}</label>
                 <input
                   hidden
                   type="file"
@@ -457,7 +481,7 @@ export function Campaigns({
                   type="button"
                   onClick={() => file.current?.click()}
                 >
-                  <FileUp /> {source.text ? "Replace with CSV" : "Import CSV"}
+                  <FileUp /> {source.text ? t("Replace with CSV") : t("Import CSV")}
                 </button>
               </div>
               <textarea
@@ -465,27 +489,39 @@ export function Campaigns({
                 rows={4}
                 disabled={busy}
                 required
-                placeholder="Paste one number per line or import a CSV with a phone column"
+                placeholder={t("Paste one number per line or import a CSV with a phone column")}
                 value={source.text}
                 onChange={(e) => setSource({ text: e.target.value, file: source.file })}
               />
-              <small>Include the country code with +. Ten-digit Indian mobiles get +91.</small>
-              {source.file && <small>{source.file} · Only phone numbers will be sent.</small>}
-              {list.error && <p role="alert">{list.error}</p>}
+              <small>
+                {t("Include the country code with +. Ten-digit Indian mobiles get +91.")}
+              </small>
+              {source.file && (
+                <small>
+                  {source.file} {t("· Only phone numbers will be sent.")}
+                </small>
+              )}
+              {list.error && (
+                <p role="alert">
+                  {invalidRows
+                    ? `${invalidRows[1] === "row" ? t("Check row") : t("Check rows")} ${invalidRows[2]}. ${t("Use a phone column for lists with other data.")}`
+                    : t(list.error)}
+                </p>
+              )}
               <p aria-live="polite">
-                {count} / 1,000 unique
+                {count} {t("/ 1,000 unique")}
                 {list.duplicates
-                  ? ` · ${list.duplicates} duplicate${list.duplicates === 1 ? "" : "s"} removed`
+                  ? ` · ${list.duplicates} ${list.duplicates === 1 ? t("duplicate removed") : t("duplicates removed")}`
                   : ""}
-                {list.local ? ` · ${list.local} with +91 added` : ""}
+                {list.local ? ` · ${list.local} ${t("with +91 added")}` : ""}
               </p>
             </div>
             <div className="row">
               <small>
-                {language} · {data?.agent.phone ?? "Loading caller…"}
+                {t(language)} · {data?.agent.phone ?? t("Loading caller…")}
               </small>
               <button className="cta" type="submit" disabled={disabled}>
-                Review calls
+                {t("Review calls")}
               </button>
             </div>
           </form>

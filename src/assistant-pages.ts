@@ -1,7 +1,7 @@
 export const pages = {
   Dashboard: {
     description:
-      "Dashboard shows saved survey and language counts, recent responses, surveys and calls. New survey opens the builder.",
+      "Dashboard shows survey and language counts, recent responses, surveys and calls. Enter a name, language and first question and choose Open builder, or start a Blank survey.",
     suggestions: [
       "Summarize my workspace",
       "Which surveys have responses?",
@@ -10,7 +10,7 @@ export const pages = {
   },
   Surveys: {
     description:
-      "Surveys lists saved questionnaires. Search by title or language. Open one to edit it or try the agent. Saving a changed survey makes a separate copy.",
+      "Surveys lists saved questionnaires. Search by title or language and sort using column headings or the compact sort menu. Open a survey to edit it or try the agent. Saving a changed survey makes a separate copy.",
     suggestions: [
       "Review my latest survey for skip logic",
       "List surveys by language",
@@ -28,7 +28,7 @@ export const pages = {
   },
   "Call history": {
     description:
-      "Call history lists the latest 100 phone attempts. Open a row to check its outcome and reported answers. Test runs are under Responses.",
+      "Call history lists the latest 100 phone attempts. The survey filter narrows those 100 attempts. Open a row to check its outcome and reported answers. Test runs are under Responses.",
     suggestions: [
       "Show recent call outcomes",
       "Where do I see answers?",
@@ -46,7 +46,7 @@ export const pages = {
   },
   Account: {
     description:
-      "Account shows your Boli account ID and settings for name and password. Changing your password signs out other sessions.",
+      "Profile shows your Boli account ID and settings for name, interface language, appearance and password. Changing your password signs out other sessions.",
     suggestions: [
       "Where is my account ID?",
       "How do I set up voice?",

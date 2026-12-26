@@ -1,0 +1,99 @@
+label.interface-language {
+  display: inline-flex;
+  position: relative;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: 8px;
+  padding: 7px 10px;
+  margin: 0;
+  color: inherit;
+}
+.interface-language svg {
+  width: 18px;
+  height: 18px;
+}
+header .interface-language {
+  margin-inline-start: auto;
+}
+.interface-language:focus-within {
+  outline: 2px solid var(--green);
+}
+.interface-language:hover {
+  background: var(--tint, #1056340c);
+}
+label.interface-language .dropdown {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+  height: 100%;
+  width: 100%;
+  cursor: pointer;
+  margin: 0;
+}
+.account-menu .interface-language {
+  width: 100%;
+  min-height: 40px;
+}
+.builder-tools .interface-language {
+  padding: 6px;
+}
+html:not(:lang(en)) :is(h1, h2, h3, p, button, .cta, .panel-tabs, label) {
+  letter-spacing: normal;
+}
+html:not(:lang(en)) :is(.auth, .workspace, .account-menu, .builder-dialog) button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+html:not(:lang(en)) .builder-bar {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+html:not(:lang(en)) .panel-tabs button {
+  min-width: 0;
+  padding-inline: 5px;
+}
+html:not(:lang(en)) .home :is(.intro h1, .film-intro h2, .walkthrough h2) {
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+  text-wrap: balance;
+  font-family: Georgia, var(--indic), serif;
+}
+html[dir="rtl"] :is(input[type="tel"], input[type="email"], input[type="url"], code, .studio-body) {
+  direction: ltr;
+}
+html[dir="rtl"] :is(.studio-body > *, .studio-body .dock aside) {
+  direction: rtl;
+}
+html[dir="rtl"] :is(.account-trigger, .picker button, .survey-list th, .survey-list td) {
+  text-align: start;
+}
+html[dir="rtl"] .identity .account-menu {
+  left: auto;
+  right: 14px;
+}
+@media (max-width: 760px) {
+  header .interface-language bdi {
+    display: none;
+  }
+  html:not(:lang(en)) .builder-tools .cta {
+    max-width: 26vw;
+    line-height: 1.25;
+  }
+  html:not(:lang(en)) .builder-bar :is(.mode-switch, .try-agent) span {
+    display: none;
+  }
+}
+
+html:not(:lang(en)) :is(.shell[data-compact="false"], .drawer) .rail nav a {
+  white-space: normal;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+html:not(:lang(en)) .rail nav {
+  --rail-row: 48px;
+}

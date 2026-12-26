@@ -78,7 +78,18 @@ export function usePlayback(
           play() {
             start();
             utterance = new SpeechSynthesisUtterance(prompt);
-            utterance.lang = speechLocales[language];
+            const locale = speechLocales[language];
+            const voices = synth.getVoices();
+            const base = locale.split("-")[0];
+            const match =
+              voices.find((voice) => voice.lang === locale) ??
+              voices.find((voice) => voice.lang.toLowerCase().split(/[-_]/)[0] === base);
+            if (voices.length && !match) {
+              fail("Your browser has no voice for this language. You can still type.");
+              return;
+            }
+            if (match) utterance.voice = match;
+            utterance.lang = match?.lang ?? locale;
             utterance.rate = 0.94;
             utterance.onend = end;
             utterance.onerror = (e) => {

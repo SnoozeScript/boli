@@ -1,11 +1,11 @@
 import { and, eq, lt, lte } from "drizzle-orm";
 import { z } from "zod";
-import { templateLanguages } from "../shared";
 import type { Database } from "./db";
 import { addSuppression, type DispatchConfig, phoneHash } from "./dispatch";
 import { ingestResult } from "./results";
 import { phone, settings } from "./sarvam";
 import { dispatchSuppressions, resultsInbox, syncState, turnSessions } from "./schema";
+import { callingLanguage } from "./turns-values";
 
 const minute = 60000;
 const day = 1440 * minute;
@@ -81,7 +81,7 @@ async function importAttempt(db: Database, app: string, p: z.infer<typeof item>)
     variables: p.agent_variables,
     version: p.app_version,
     duration: p.duration_in_seconds,
-    language: z.enum(templateLanguages).safeParse(p.language_name).data,
+    language: callingLanguage(p.language_name ?? ""),
   };
   if (p.campaign_id && p.cohort_id) {
     const state = await ingestResult(

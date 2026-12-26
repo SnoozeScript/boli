@@ -1,3 +1,5 @@
+import { Dropdown } from "../Dropdown";
+import { useInterfaceLocale, useTranslation } from "../Language";
 import "./assist.css";
 import {
   ArrowLeftFromLine,
@@ -24,13 +26,14 @@ import type {
 } from "../../assistant";
 import type { ChatLocation, ChatTarget, Effort, SavedChat } from "../../assistant-history";
 import { pages } from "../../assistant-pages";
-import { blank, comparisons, type Form, fieldNames, type Rule } from "../../builder";
+import { blank, type Form, fieldNames } from "../../builder";
 import type { ModelProfile } from "../../model-tasks";
 import { speechLocales } from "../../shared";
 import { surveyWarnings } from "../../survey-audit";
 import { AssistantPicker } from "../AssistantPicker";
 import { ChatHistory } from "../ChatHistory";
 import { extractDocument } from "./document";
+import { describe } from "./Logic";
 
 type Dictation = {
   lang: string;
@@ -158,11 +161,12 @@ const progressLabels: Record<string, string> = {
 };
 
 function Activity({ steps }: { steps?: string[] }) {
+  const t = useTranslation();
   if (!steps?.length) return null;
   return (
     <small className="sa-activity">
       {steps
-        .map((step) => toolNames[step])
+        .map((step) => t(toolNames[step] ?? ""))
         .filter(Boolean)
         .join(" · ")}
     </small>
@@ -170,6 +174,7 @@ function Activity({ steps }: { steps?: string[] }) {
 }
 
 export function Thinking({ stage }: { stage: string }) {
+  const t = useTranslation();
   return (
     <p className="sa-thinking" role="status" aria-atomic="true">
       <span className="sa-wave" aria-hidden="true">
@@ -180,7 +185,7 @@ export function Thinking({ stage }: { stage: string }) {
         <i />
       </span>
       <span className="sa-stage" key={stage}>
-        {stage}
+        {t(stage)}
       </span>
     </p>
   );
@@ -195,6 +200,8 @@ function replyText(text: string) {
 }
 
 function ReplyActions({ content, reuse }: { content: string; reuse?: () => void }) {
+  const t = useTranslation();
+
   const [status, setStatus] = useState<"copied" | "failed">();
   useEffect(() => {
     if (!status) return;
@@ -206,8 +213,8 @@ function ReplyActions({ content, reuse }: { content: string; reuse?: () => void 
       <button
         type="button"
         className="icon"
-        aria-label="Copy reply"
-        title="Copy reply"
+        aria-label={t("Copy reply")}
+        title={t("Copy reply")}
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(content);
@@ -223,14 +230,16 @@ function ReplyActions({ content, reuse }: { content: string; reuse?: () => void 
         <button
           className="icon"
           type="button"
-          aria-label="Use reply as draft instructions"
-          title="Use reply as draft instructions"
+          aria-label={t("Use reply as draft instructions")}
+          title={t("Use reply as draft instructions")}
           onClick={reuse}
         >
           <FilePenLine />
         </button>
       )}
-      {status && <small role="status">{status === "copied" ? "Copied" : "Couldn’t copy"}</small>}
+      {status && (
+        <small role="status">{status === "copied" ? t("Copied") : t("Couldn’t copy")}</small>
+      )}
     </div>
   );
 }
@@ -271,40 +280,25 @@ export function ReviewDraft({
   apply: (draft: Form) => void;
   busy?: boolean;
 }) {
+  const t = useTranslation();
+
   const warnings = surveyWarnings(draft);
   const removed = source?.fields.filter((old) => !draft.fields.some((f) => f.id === old.id)) ?? [];
   function changeLabel(index: number) {
     const item = draft.fields[index];
     if (!source || !item) return;
     const i = source.fields.findIndex((f) => f.id === item.id);
-    if (i < 0) return "Added";
-    if (JSON.stringify(source.fields[i]) !== JSON.stringify(item)) return "Edited";
-    if (i !== index) return `Was Q${i + 1}`;
+    if (i < 0) return t("Added");
+    if (JSON.stringify(source.fields[i]) !== JSON.stringify(item)) return t("Edited");
+    if (i !== index) return `${t("Was")} Q${i + 1}`;
   }
   const question = (id: string) =>
-    id === "@end" ? "end" : `Q${draft.fields.findIndex((f) => f.id === id) + 1}`;
-  const describe = (
-    rules: Rule[],
-    match: string,
-    groups: { rules: Rule[]; match: string }[] = [],
-  ): string =>
-    rules
-      .map((r) =>
-        [
-          question(r.source),
-          comparisons[r.op],
-          r.reference ? question(r.reference) : r.values?.join(", ") || r.value,
-          r.upper && `to ${r.upper}`,
-        ]
-          .filter(Boolean)
-          .join(" "),
-      )
-      .concat(groups.map((g) => `(${describe(g.rules, g.match)})`))
-      .join(match === "all" ? " and " : " or ");
+    id === "@end" ? t("End") : `Q${draft.fields.findIndex((f) => f.id === id) + 1}`;
   return (
     <section className="sa-review">
       <small>
-        {source?.title ? `Editing ${source.title}` : "Draft for review"} · {draft.language}
+        {source?.title ? `${t("Editing")} ${source.title}` : t("Draft for review")} ·{" "}
+        {t(draft.language)}
       </small>
       <h3>{draft.title}</h3>
       <ol>
@@ -314,48 +308,86 @@ export function ReviewDraft({
             <small>
               {[
                 changeLabel(index),
-                fieldNames[f.kind],
-                f.participation && "Participation · Ends on refusal",
-                f.required && "Required",
+                t(fieldNames[f.kind]),
+                f.participation && t("Participation · Ends on refusal"),
+                f.required && t("Required"),
                 f.options.join(", "),
-                f.other && "Other allowed",
+                f.other && t("Other allowed"),
                 f.spokenOptions?.join(", "),
                 f.rows?.join(", "),
-                f.step && `step ${f.step}`,
-                f.min !== undefined && `min ${f.min}`,
-                f.max !== undefined && `max ${f.max}`,
+                f.step && `${t("Step")} ${f.step}`,
+                f.min !== undefined && `${t("Minimum")} ${f.min}`,
+                f.max !== undefined && `${t("Maximum")} ${f.max}`,
               ]
                 .filter(Boolean)
                 .join(" · ")}
             </small>
-            {f.section && <small>Section · {f.section}</small>}
-            {f.hint && <small>Hint · {f.hint}</small>}
-            {f.guidance && <small>Guidance · {f.guidance}</small>}
-            {f.requiredMessage && <small>Required message · {f.requiredMessage}</small>}
-            {f.invalidMessage && <small>Validation message · {f.invalidMessage}</small>}
+            {f.section && (
+              <small>
+                {t("Section ·")} {f.section}
+              </small>
+            )}
+            {f.hint && (
+              <small>
+                {t("Hint ·")} {f.hint}
+              </small>
+            )}
+            {f.guidance && (
+              <small>
+                {t("Guidance ·")} {f.guidance}
+              </small>
+            )}
+            {f.requiredMessage && (
+              <small>
+                {t("Required message ·")} {f.requiredMessage}
+              </small>
+            )}
+            {f.invalidMessage && (
+              <small>
+                {t("Validation message ·")} {f.invalidMessage}
+              </small>
+            )}
             {f.sectionIf && (
-              <small>Section when {describe(f.sectionIf.rules, f.sectionIf.match)}</small>
+              <small>
+                {t("Section when")} {describe(f.sectionIf, draft.fields, undefined, t)}
+              </small>
             )}
             {(!!f.rules.length || !!f.groups?.length) && (
-              <small>Ask when {describe(f.rules, f.match, f.groups)}</small>
+              <small>
+                {t("Ask when")} {describe(f, draft.fields, undefined, t)}
+              </small>
             )}
             {!!f.checks?.length && (
-              <small>Validate · {describe(f.checks, f.checkMatch ?? "all")}</small>
+              <small>
+                {t("Validate ·")}{" "}
+                {describe(
+                  { rules: f.checks, match: f.checkMatch ?? "all" },
+                  draft.fields,
+                  undefined,
+                  t,
+                )}
+              </small>
             )}
             {f.calculation && (
               <small>
                 {f.calculation.fn} · {f.calculation.sources.map(question).join(", ")}
               </small>
             )}
-            {f.defaultValue && <small>Default · {f.defaultValue}</small>}
+            {f.defaultValue && (
+              <small>
+                {t("Default ·")} {f.defaultValue}
+              </small>
+            )}
             {f.requiredIf && (
-              <small>Required when {describe(f.requiredIf.rules, f.requiredIf.match)}</small>
+              <small>
+                {t("Required when")} {describe(f.requiredIf, draft.fields, undefined, t)}
+              </small>
             )}
             {f.routes?.map((r, i) => (
               <small key={String(i + 1)}>
                 {r.rules.length || r.groups?.length
-                  ? `If ${describe(r.rules, r.match, r.groups)}`
-                  : "Otherwise"}{" "}
+                  ? `${t("If")} ${describe(r, draft.fields, undefined, t)}`
+                  : t("Otherwise")}{" "}
                 → {question(r.to)}
               </small>
             ))}
@@ -364,7 +396,7 @@ export function ReviewDraft({
       </ol>
       {!!warnings.length && (
         <div className="sa-removed">
-          <b>Things to check</b>
+          <b>{t("Things to check")}</b>
           {warnings.map((warning) => (
             <p key={warning}>{warning}</p>
           ))}
@@ -372,26 +404,26 @@ export function ReviewDraft({
       )}
       {removed.length > 0 && (
         <div className="sa-removed">
-          <b>Questions to remove</b>
+          <b>{t("Questions to remove")}</b>
           {removed.map((f) => (
             <p key={f.id}>{f.text}</p>
           ))}
         </div>
       )}
       {changed ? (
-        <p role="alert">Your survey changed. Generate a fresh draft before applying.</p>
+        <p role="alert">{t("Your survey changed. Generate a fresh draft before applying.")}</p>
       ) : (
         <p>
           {open
             ? source
-              ? "Open the changes in the builder to save a separate copy."
-              : "Review and save this survey in the builder."
-            : "Applying replaces your draft. You can undo it before saving."}
+              ? t("Open the changes in the builder to save a separate copy.")
+              : t("Review and save this survey in the builder.")
+            : t("Applying replaces your draft. You can undo it before saving.")}
         </p>
       )}
       <div className="sa-row">
         <button type="button" className="plain" disabled={busy} onClick={discard}>
-          Discard
+          {t("Discard")}
         </button>
         <button
           type="button"
@@ -399,19 +431,19 @@ export function ReviewDraft({
           disabled={changed || busy}
           onClick={() => apply(draft)}
         >
-          {open ? "Open in builder" : "Apply draft"}
+          {open ? t("Open in builder") : t("Apply draft")}
         </button>
       </div>
     </section>
   );
 }
 
-function locationLabel(location: ChatLocation) {
+function locationLabel(location: ChatLocation, t: (text: string) => string) {
   return [
-    location.page,
+    t(location.page),
     location.title,
     location.question && `Q${location.question}`,
-    location.source && (location.source === "phone" ? "Calls" : "Test runs"),
+    location.source && (location.source === "phone" ? t("Calls") : t("Test runs")),
     location.campaign,
   ]
     .filter(Boolean)
@@ -446,6 +478,8 @@ export function Assist({
   onEffortChange,
   onModelChange,
 }: Props) {
+  const t = useTranslation();
+
   const browser = globalThis as BrowserAI;
   const Recognizer = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
   const [includeAnswers, setIncludeAnswers] = useState(false);
@@ -477,9 +511,12 @@ export function Assist({
   const following = useRef(true);
   const text = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const interfaceLocale = useInterfaceLocale();
   const outgoing = prompt.trim() || (brief && !proposal ? attachmentPrompt(mode) : "");
   const over = outgoing.length > limit;
-  const alert = over ? `Shorten your message by ${outgoing.length - limit} characters.` : error;
+  const alert = over
+    ? `${t("Shorten your message by")} ${outgoing.length - limit} ${t("characters")}.`
+    : error;
   const canShare = !proposal && mode !== "draft" && !brief;
   const remote = routes?.[mode].remote ?? defaultRemote;
   const ready = !!remote && !locked;
@@ -489,17 +526,23 @@ export function Assist({
   const pending = busy === "draft" || busy === "chat";
   const selected =
     view?.page === "Builder" ? form.fields.findIndex((f) => f.id === view.selectedQuestionId) : -1;
-  const context = pageLabel ?? (form.title.trim() || "Builder");
+  const context = pageLabel ? t(pageLabel) : form.title.trim() || t("Builder");
   const focus =
     selected >= 0
-      ? `Q${selected + 1} · ${form.fields[selected]?.text || "Blank question"}`
+      ? `Q${selected + 1} · ${form.fields[selected]?.text || t("Blank question")}`
       : view?.page === "Responses" && !brief && mode !== "draft"
         ? [
-            view.mode === "practice" ? "Test runs" : "Calls",
-            view.campaignId ? "This campaign" : view.surveyId ? "Selected survey" : "All surveys",
-            `Page ${view.pageNumber}`,
+            view.mode === "practice" ? t("Test runs") : t("Calls"),
+            view.campaignId
+              ? t("This campaign")
+              : view.surveyId
+                ? t("Selected survey")
+                : t("All surveys"),
+            `${t("Page")} ${view.pageNumber}`,
           ].join(" · ")
-        : undefined;
+        : view?.page === "Call history" && !brief && mode !== "draft"
+          ? t("Selected survey")
+          : undefined;
   const greeting = welcome(
     mode,
     pageLabel,
@@ -512,7 +555,7 @@ export function Assist({
     if (pageLabel === "AI models")
       return (
         <button type="button" className={style} onClick={close}>
-          Back to AI models
+          {t("Back to AI models")}
         </button>
       );
     return (
@@ -522,7 +565,7 @@ export function Assist({
         target={pageLabel ? undefined : "_blank"}
         rel="noreferrer"
       >
-        {label}
+        {t(label)}
       </a>
     );
   }
@@ -560,7 +603,9 @@ export function Assist({
     if (different) {
       if (
         (messages.length || prior.length || brief || proposal) &&
-        !window.confirm("This mode uses a different model. Start a new chat and clear attachments?")
+        !window.confirm(
+          t("This mode uses a different model. Start a new chat and clear attachments?"),
+        )
       )
         return;
       reset();
@@ -648,7 +693,10 @@ export function Assist({
       if (recorder.current) return recorder.current.stop();
       const reader = new Recognizer();
       recorder.current = reader;
-      reader.lang = speechLocales[proposal?.draft.language ?? form.language];
+      reader.lang =
+        pageLabel && !proposal
+          ? interfaceLocale
+          : speechLocales[proposal?.draft.language ?? form.language];
       reader.onend = () => {
         if (recorder.current !== reader) return;
         recorder.current = null;
@@ -721,7 +769,7 @@ export function Assist({
             if (!signal.aborted)
               setProgress(
                 progressLabels[name] ??
-                  (toolNames[name] ? `Checking ${toolNames[name]?.toLowerCase()}…` : ""),
+                  (toolNames[name] ? `${t("Checking")} ${t(toolNames[name] ?? "")}…` : ""),
               );
           },
         );
@@ -795,11 +843,11 @@ export function Assist({
           ? "Ask about this page…"
           : "Ask about this survey…";
   return (
-    <section className="survey-assistant" aria-label="Assistant">
+    <section className="survey-assistant" aria-label={t("Assistant")}>
       <div className="sa-header">
         <div className="sa-title">
           <span className="sa-mark" aria-hidden="true" />
-          Assistant
+          {t("Assistant")}
         </div>
         {loadChat && (
           <ChatHistory active={activeChat} select={loadChat} disabled={!!busy || listening} />
@@ -808,8 +856,8 @@ export function Assist({
           <button
             type="button"
             className="icon"
-            aria-label="New chat"
-            title="New chat"
+            aria-label={t("New chat")}
+            title={t("New chat")}
             onClick={() => {
               reset();
               loadChat?.();
@@ -822,8 +870,8 @@ export function Assist({
           <button
             type="button"
             className="icon"
-            aria-label={expanded ? "Collapse assistant" : "Expand assistant"}
-            title={expanded ? "Collapse" : "Expand"}
+            aria-label={expanded ? t("Collapse assistant") : t("Expand assistant")}
+            title={expanded ? t("Collapse") : t("Expand")}
             onClick={onExpand}
           >
             {expanded ? <ArrowRightToLine /> : <ArrowLeftFromLine />}
@@ -832,8 +880,8 @@ export function Assist({
         <button
           type="button"
           className="icon"
-          aria-label="Close assistant"
-          title="Close"
+          aria-label={t("Close assistant")}
+          title={t("Close")}
           onClick={close}
         >
           <X />
@@ -842,39 +890,34 @@ export function Assist({
       {!ready && !locked ? (
         <div className="sa-scroll">
           <div className="sa-empty sa-connect">
-            <h3>{modelChoices?.length ? "Choose an assistant model" : "Connect a model"}</h3>
+            <h3>{modelChoices?.length ? t("Choose an assistant model") : t("Connect a model")}</h3>
             <p>
-              Use Sarvam Token Factory or a custom endpoint to work with your surveys, review
-              responses and draft changes.
+              {t(
+                "Use Sarvam Token Factory or a custom endpoint to work with your surveys, review responses and draft changes.",
+              )}
             </p>
             {routes && Object.values(routes).some((item) => item.remote) && (
-              <select
-                aria-label="Assistant mode"
+              <Dropdown
+                aria-label={t("Assistant mode")}
                 value={mode}
-                onChange={(e) => switchMode(e.target.value as Mode)}
-              >
-                <option value="auto">Auto</option>
-                <option value="chat">Chat</option>
-                <option value="draft">Draft</option>
-              </select>
+                onValueChange={(selectedValue) => switchMode(selectedValue as Mode)}
+                options={[
+                  { value: "auto", label: t("Auto") },
+                  { value: "chat", label: t("Chat") },
+                  { value: "draft", label: t("Draft") },
+                ]}
+              />
             )}
             {!!modelChoices?.length && onModelChange && (
-              <select
-                aria-label="Assistant model"
+              <Dropdown
+                aria-label={t("Assistant model")}
                 value=""
-                onChange={(e) => onModelChange(e.target.value)}
-              >
-                <option value="" disabled>
-                  Select a saved model
-                </option>
-                {modelChoices
-                  .filter((m) => m.id)
-                  .map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-              </select>
+                onValueChange={(selectedValue) => onModelChange(selectedValue)}
+                options={[
+                  { value: "", disabled: true, label: t("Select a saved model") },
+                  ...modelChoices.filter((m) => m.id).map((m) => ({ value: m.id, label: m.name })),
+                ]}
+              />
             )}
             {modelChoices?.length
               ? modelsLink("Manage models", "view-all")
@@ -893,13 +936,13 @@ export function Assist({
             }}
           >
             {prior.map((exchange, i) => {
-              const label = locationLabel(exchange.location);
+              const label = locationLabel(exchange.location, t);
               const previous = prior[i - 1];
               const draft = exchange.draft;
               return (
                 <Fragment key={String(i + 1)}>
                   {(!previous ||
-                    locationLabel(previous.location) !== label ||
+                    locationLabel(previous.location, t) !== label ||
                     previous.location.surveyId !== exchange.location.surveyId) && (
                     <small className="sa-location">{label}</small>
                   )}
@@ -907,12 +950,12 @@ export function Assist({
                   <div className="sa-reply">
                     <Activity steps={exchange.activity} />
                     {exchange.proposalTitle
-                      ? `Proposed · ${exchange.proposalTitle}`
+                      ? `${t("Proposed")} · ${exchange.proposalTitle}`
                       : replyText(exchange.content)}
                     {!exchange.proposalTitle && <ReplyActions content={exchange.content} />}
                     {draft && (
                       <details className="sa-previous">
-                        <summary>View previous draft</summary>
+                        <summary>{t("View previous draft")}</summary>
                         <ol>
                           {draft.fields.map((f) => (
                             <li key={f.id}>{f.text}</li>
@@ -925,7 +968,7 @@ export function Assist({
                             className="plain"
                             onClick={() => apply(draft)}
                           >
-                            Open as new survey
+                            {t("Open as new survey")}
                           </button>
                         )}
                       </details>
@@ -937,17 +980,20 @@ export function Assist({
             {latest &&
               (latest.location.page !== (pageLabel ?? "Builder") ||
                 (view && "surveyId" in view && view.surveyId !== latest.location.surveyId)) && (
-                <small className="sa-location">Now · {context}</small>
+                <small className="sa-location">
+                  {t("Now ·")} {context}
+                </small>
               )}
             {locked && (
               <p role="alert">
-                The model for this chat has changed or is unavailable. Start a new chat to use your
-                current settings.
+                {t(
+                  "The model for this chat has changed or is unavailable. Start a new chat to use your current settings.",
+                )}
               </p>
             )}
             {!locked && !prior.length && !messages.length && !proposal && !pending && !brief && (
               <div className="sa-empty">
-                <h3>{greeting.title}</h3>
+                <h3>{t(greeting.title)}</h3>
                 <div>
                   {greeting.prompts.map((s) => (
                     <button
@@ -955,12 +1001,12 @@ export function Assist({
                       type="button"
                       disabled={!!busy || listening}
                       onClick={() => {
-                        setPrompt(s);
+                        setPrompt(t(s));
                         setError("");
                         text.current?.focus();
                       }}
                     >
-                      {s}
+                      {t(s)}
                     </button>
                   ))}
                 </div>
@@ -998,7 +1044,7 @@ export function Assist({
             )}
             {proposal && entries.slice(proposal.messageIndex)}
             {!locked && choices && !pending && !stale && (
-              <fieldset className="sa-choices" aria-label="Suggested replies">
+              <fieldset className="sa-choices" aria-label={t("Suggested replies")}>
                 {choices.map((choice) => (
                   <button
                     key={choice}
@@ -1020,26 +1066,28 @@ export function Assist({
               <div className="sa-document">
                 <details open={!messages.length}>
                   <summary>
-                    Extracted text · {brief.text.length.toLocaleString()} characters
+                    {t("Extracted text ·")} {brief.text.length.toLocaleString(interfaceLocale)}{" "}
+                    {t("characters")}
                   </summary>
                   <p dir="auto">{brief.text}</p>
                 </details>
                 <small>
-                  Only the text goes to the model with each message. Remove the file to resume
-                  workspace lookups.
+                  {t(
+                    "Only the text goes to the model with each message. Remove the file to resume workspace lookups.",
+                  )}
                 </small>
                 {!prompt.trim() && (
                   <button
                     className="plain"
                     type="button"
                     onClick={() => {
-                      setPrompt(attachmentPrompt(mode));
+                      setPrompt(t(attachmentPrompt(mode)));
                       text.current?.focus();
                     }}
                   >
                     {mode === "chat"
-                      ? "Summarize this document"
-                      : "Draft a survey from this document"}
+                      ? t("Summarize this document")
+                      : t("Draft a survey from this document")}
                   </button>
                 )}
               </div>
@@ -1052,7 +1100,7 @@ export function Assist({
                 />
               </div>
             )}
-            {alert && <p role="alert">{alert}</p>}
+            {alert && <p role="alert">{t(alert)}</p>}
           </div>
           <form
             className="sa-form"
@@ -1076,15 +1124,17 @@ export function Assist({
                   type="file"
                   hidden
                   accept=".pdf,.docx,.txt,.md,.csv"
-                  aria-label="Survey brief"
+                  aria-label={t("Survey brief")}
                   onChange={(e) => {
                     if (e.target.files?.length) attachFiles(e.target.files);
                     e.target.value = "";
                   }}
                 />
-                {busy === "reading" && <small role="status">Reading document…</small>}
+                {busy === "reading" && <small role="status">{t("Reading document…")}</small>}
                 {proposal ? (
-                  <small className="sa-focus">Refining · {proposal.draft.title}</small>
+                  <small className="sa-focus">
+                    {t("Refining ·")} {proposal.draft.title}
+                  </small>
                 ) : (
                   focus && (
                     <small className="sa-focus" title={focus}>
@@ -1096,11 +1146,11 @@ export function Assist({
                   <button
                     type="button"
                     className="sa-sharing"
-                    aria-label="Stop sharing individual answers"
+                    aria-label={t("Stop sharing individual answers")}
                     disabled={!!busy}
                     onClick={() => shareAnswers(false)}
                   >
-                    Sharing answers <X aria-hidden="true" />
+                    {t("Sharing answers")} <X aria-hidden="true" />
                   </button>
                 )}
                 {brief && !proposal && (
@@ -1111,7 +1161,7 @@ export function Assist({
                       className="icon"
                       type="button"
                       disabled={!!busy}
-                      aria-label="Remove document"
+                      aria-label={t("Remove document")}
                       onClick={removeBrief}
                     >
                       <X />
@@ -1121,8 +1171,8 @@ export function Assist({
                 <textarea
                   ref={text}
                   rows={1}
-                  aria-label="Message assistant"
-                  placeholder={proposal ? "Ask for a change before applying…" : placeholder}
+                  aria-label={t("Message assistant")}
+                  placeholder={proposal ? t("Ask for a change before applying…") : t(placeholder)}
                   value={pending ? "" : prompt}
                   readOnly={!!busy || listening}
                   maxLength={limit}
@@ -1159,12 +1209,12 @@ export function Assist({
                   <button
                     type="button"
                     className="icon"
-                    aria-label="Attach survey brief"
+                    aria-label={t("Attach survey brief")}
                     hidden={!!proposal}
                     title={
                       brief
-                        ? "Remove the current document first"
-                        : "Attach PDF, Word (.docx), TXT, Markdown or CSV"
+                        ? t("Remove the current document first")
+                        : t("Attach PDF, Word (.docx), TXT, Markdown or CSV")
                     }
                     disabled={!!busy || listening || !!brief || !!proposal}
                     onClick={() => picker.current?.click()}
@@ -1172,17 +1222,18 @@ export function Assist({
                     <Paperclip />
                   </button>
                   <div className="sa-mode">
-                    <select
-                      aria-label="Assistant mode"
-                      title={greeting.detail}
+                    <Dropdown
+                      aria-label={t("Assistant mode")}
+                      title={t(greeting.detail)}
                       value={mode}
                       disabled={!!busy || !!proposal}
-                      onChange={(e) => switchMode(e.target.value as Mode)}
-                    >
-                      <option value="auto">Auto</option>
-                      <option value="chat">Chat</option>
-                      <option value="draft">Draft</option>
-                    </select>
+                      onValueChange={(selectedValue) => switchMode(selectedValue as Mode)}
+                      options={[
+                        { value: "auto", label: t("Auto") },
+                        { value: "chat", label: t("Chat") },
+                        { value: "draft", label: t("Draft") },
+                      ]}
+                    />
                     <ChevronDown />
                   </div>
                   {remote && (
@@ -1204,7 +1255,9 @@ export function Assist({
                         if (
                           (activeChat || brief) &&
                           !window.confirm(
-                            "Switch models and start a new chat? Previous messages stay in Chat history. Attachments will be cleared.",
+                            t(
+                              "Switch models and start a new chat? Previous messages stay in Chat history. Attachments will be cleared.",
+                            ),
                           )
                         )
                           return false;
@@ -1222,8 +1275,8 @@ export function Assist({
                       type="button"
                       className="icon"
                       aria-pressed={listening}
-                      aria-label={listening ? "Stop dictation" : "Dictate message"}
-                      title={`Browser dictation in ${form.language}`}
+                      aria-label={listening ? t("Stop dictation") : t("Dictate message")}
+                      title={t("Dictate message")}
                       disabled={!!busy}
                       onClick={dictate}
                     >
@@ -1234,8 +1287,8 @@ export function Assist({
                     <button
                       type="button"
                       className="sa-send"
-                      aria-label="Stop"
-                      title="Stop"
+                      aria-label={t("Stop")}
+                      title={t("Stop")}
                       onClick={cancel}
                     >
                       <Square fill="currentColor" />
@@ -1244,8 +1297,8 @@ export function Assist({
                     <button
                       type="submit"
                       className="sa-send"
-                      aria-label={activeMode === "chat" ? "Send message" : "Generate draft"}
-                      title={activeMode === "chat" ? "Send message" : "Generate draft"}
+                      aria-label={activeMode === "chat" ? t("Send message") : t("Generate draft")}
+                      title={activeMode === "chat" ? t("Send message") : t("Generate draft")}
                       disabled={!ready || !outgoing || over || listening || !!busy}
                     >
                       <ArrowUp />

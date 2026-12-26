@@ -18,14 +18,22 @@ import {
   temporal,
   timeInput,
 } from "../../builder";
+import { ActionButton } from "../ActionTip";
+import { Dropdown } from "../Dropdown";
+import { useTranslation } from "../Language";
 
-export const questionName = (fields: Field[], id: string) => {
-  if (id === "@end") return "End survey";
+export const questionName = (fields: Field[], id: string, t = (s: string) => s) => {
+  if (id === "@end") return t("End survey");
   const i = fields.findIndex((f) => f.id === id);
-  return i === -1 ? "Missing question" : `Q${i + 1} · ${fields[i]?.text || "Untitled"}`;
+  return i === -1 ? t("Missing question") : `Q${i + 1} · ${fields[i]?.text || t("Untitled")}`;
 };
 type Condition = Group & { groups?: Group[] };
-export function describe(group: Condition, fields: Field[], local?: string): string {
+export function describe(
+  group: Condition,
+  fields: Field[],
+  local?: string,
+  t = (s: string) => s,
+): string {
   const clauses = group.rules.map((r) => {
     const subject = r.source === local ? "" : `Q${fields.findIndex((f) => f.id === r.source) + 1} `;
     const value = r.reference
@@ -35,10 +43,12 @@ export function describe(group: Condition, fields: Field[], local?: string): str
         : r.op === "between"
           ? `${r.value}–${r.upper ?? "?"}`
           : r.value;
-    return `${subject}${comparisons[r.op]}${hasValue(r.op) ? ` ${value || "…"}` : ""}`;
+    const kind = fields.find((f) => f.id === r.source)?.kind;
+    const label = (kind === "yesno" || kind === "acknowledge") && value ? t(value) : value;
+    return `${subject}${t(comparisons[r.op])}${hasValue(r.op) ? ` ${label || "…"}` : ""}`;
   });
-  clauses.push(...(group.groups ?? []).map((g) => `(${describe(g, fields, local)})`));
-  return clauses.join(group.match === "all" ? " and " : " or ") || "Otherwise";
+  clauses.push(...(group.groups ?? []).map((g) => `(${describe(g, fields, local, t)})`));
+  return clauses.join(group.match === "all" ? t(" and ") : t(" or ")) || t("Otherwise");
 }
 
 function Criterion({
@@ -58,11 +68,13 @@ function Criterion({
   remove: () => void;
   check: boolean;
 }) {
+  const t = useTranslation();
+
   const source = sources.find((f) => f.id === r.source);
   if (!source)
     return (
       <button type="button" onClick={remove}>
-        Remove broken rule
+        {t("Remove broken rule")}
       </button>
     );
   const options = choices(source);
@@ -79,21 +91,26 @@ function Criterion({
     const label = upper ? "Upper limit" : "Comparison value";
     const change = (value: string) => update({ ...r, [key]: value });
     return options.length && !countOp(r.op) ? (
-      <select aria-label={label} value={r[key] ?? ""} onChange={(e) => change(e.target.value)}>
-        <option value="">Select option</option>
-        {options.map((v, i) => (
-          <option key={String(i + 1)} value={v}>
-            {v || "Untitled"}
-          </option>
-        ))}
-      </select>
+      <Dropdown
+        aria-label={t(label)}
+        value={r[key] ?? ""}
+        onValueChange={(selectedValue) => change(selectedValue)}
+        options={[
+          { value: "", label: t("Select option") },
+          ...options.map((v) => ({
+            value: v,
+            label:
+              source.kind === "yesno" || source.kind === "acknowledge" ? t(v) : v || t("Untitled"),
+          })),
+        ]}
+      />
     ) : (
       <input
-        aria-label={label}
+        aria-label={t(label)}
         maxLength={400}
         type={type}
         step={type === "number" ? "any" : undefined}
-        placeholder={upper ? "Upper limit" : "Value"}
+        placeholder={upper ? t("Upper limit") : t("Value")}
         value={r[key] ?? ""}
         onChange={(e) => change(e.target.value)}
       />
@@ -103,31 +120,31 @@ function Criterion({
     <div className="criterion">
       <div className="line">
         {!check && (
-          <select
-            aria-label="Source question"
+          <Dropdown
+            aria-label={t("Source question")}
             value={source.id}
-            onChange={(e) => {
-              const f = sources.find((f) => f.id === e.target.value);
+            onValueChange={(selectedValue) => {
+              const f = sources.find((f) => f.id === selectedValue);
               if (f) update(makeRule(f));
             }}
-          >
-            {sources.map((f) => (
-              <option key={f.id} value={f.id}>
-                {questionName(fields, f.id)}
-              </option>
-            ))}
-          </select>
+            options={sources.map((f) => ({ value: f.id, label: questionName(fields, f.id, t) }))}
+          />
         )}
-        <button type="button" aria-label="Remove condition" className="icon" onClick={remove}>
+        <ActionButton
+          type="button"
+          aria-label={t("Remove condition")}
+          className="icon"
+          onClick={remove}
+        >
           <X />
-        </button>
+        </ActionButton>
       </div>
       <div className="line">
-        <select
-          aria-label="Comparison"
+        <Dropdown
+          aria-label={t("Comparison")}
           value={r.op}
-          onChange={(e) => {
-            const op = e.target.value as Rule["op"];
+          onValueChange={(selectedValue) => {
+            const op = selectedValue as Rule["op"];
             update({
               source: r.source,
               op,
@@ -135,13 +152,8 @@ function Criterion({
               values: multiValue(op) ? [] : undefined,
             });
           }}
-        >
-          {operators(source).map((op) => (
-            <option key={op} value={op}>
-              {comparisons[op]}
-            </option>
-          ))}
-        </select>
+          options={operators(source).map((op) => ({ value: op, label: t(comparisons[op]) }))}
+        />
         {hasValue(r.op) && !multiValue(r.op) && !r.reference && operand()}
       </div>
       {r.op === "between" && operand(true)}
@@ -171,20 +183,19 @@ function Criterion({
         !countOp(r.op) &&
         r.op !== "between" &&
         comparable.length > 0 && (
-          <select
-            aria-label="Compare against"
+          <Dropdown
+            aria-label={t("Compare against")}
             value={r.reference ?? ""}
-            onChange={(e) => update({ ...r, reference: e.target.value || undefined })}
-          >
-            <option value="">Fixed value</option>
-            {comparable.map((f) => (
-              <option key={f.id} value={f.id}>
-                {questionName(fields, f.id)}
-              </option>
-            ))}
-          </select>
+            onValueChange={(selectedValue) =>
+              update({ ...r, reference: selectedValue || undefined })
+            }
+            options={[
+              { value: "", label: t("Fixed value") },
+              ...comparable.map((f) => ({ value: f.id, label: questionName(fields, f.id, t) })),
+            ]}
+          />
         )}
-      {error && <small className="rule-error">{error}</small>}
+      {error && <small className="rule-error">{t(error)}</small>}
     </div>
   );
 }
@@ -207,14 +218,16 @@ export function Conditions({
   check = false,
   nested = false,
 }: GroupProps) {
+  const t = useTranslation();
+
   const { match, rules, groups = [] } = value;
   const last = sources.at(-1);
-  if (!last) return <small>Add an earlier question to use this condition.</small>;
+  if (!last) return <small>{t("Add an earlier question to use this condition.")}</small>;
   return (
     <div className="condition-group">
       {rules.length + groups.length > 1 && (
         <div className="line">
-          <small>Match</small>
+          <small>{t("Match")}</small>
           {(["all", "any"] as const).map((m) => (
             <button
               key={m}
@@ -222,7 +235,7 @@ export function Conditions({
               aria-pressed={match === m}
               onClick={() => set({ ...value, match: m })}
             >
-              {m === "all" ? "All · AND" : "Any · OR"}
+              {m === "all" ? t("All · AND") : t("Any · OR")}
             </button>
           ))}
         </div>
@@ -263,7 +276,7 @@ export function Conditions({
           onClick={() => set({ ...value, rules: [...rules, makeRule(last)] })}
         >
           <Plus />
-          {check ? "Add check" : "Add condition"}
+          {check ? t("Add check") : t("Add condition")}
         </button>
         {!nested && !check && (
           <button
@@ -275,7 +288,7 @@ export function Conditions({
             }
           >
             <Plus />
-            Group
+            {t("Group")}
           </button>
         )}
       </div>
@@ -284,6 +297,8 @@ export function Conditions({
 }
 export type EditorProps = { fields: Field[]; field: Field; set: (patch: Partial<Field>) => void };
 export function LogicEditor({ field: f, fields, set }: EditorProps) {
+  const t = useTranslation();
+
   const index = fields.findIndex((q) => q.id === f.id);
   const previous = fields.slice(0, index),
     later = fields.slice(index + 1);
@@ -305,7 +320,7 @@ export function LogicEditor({ field: f, fields, set }: EditorProps) {
         <section>
           {f.sectionIf && (
             <>
-              <h3>Section condition</h3>
+              <h3>{t("Section condition")}</h3>
               <Conditions
                 {...input}
                 sources={previous}
@@ -315,7 +330,7 @@ export function LogicEditor({ field: f, fields, set }: EditorProps) {
               />
             </>
           )}
-          <h3>Ask this question if</h3>
+          <h3>{t("Ask this question if")}</h3>
           <Conditions
             {...input}
             sources={previous}
@@ -327,9 +342,9 @@ export function LogicEditor({ field: f, fields, set }: EditorProps) {
       <section>
         <h3>
           <GitBranch />
-          After this question
+          {t("After this question")}
         </h3>
-        <small>First matching link wins. Without a match, continue in order.</small>
+        <small>{t("First matching link wins. Without a match, continue in order.")}</small>
         {routes.map((route, i) => {
           const update = (patch: Partial<Route>) =>
             set({ routes: routes.with(i, { ...route, ...patch }) });
@@ -337,41 +352,41 @@ export function LogicEditor({ field: f, fields, set }: EditorProps) {
           return (
             <div key={String(i + 1)} className="route">
               <div className="line">
-                <b>{otherwise ? "Otherwise" : `If · ${i + 1}`}</b>
+                <b>{otherwise ? t("Otherwise") : `If · ${i + 1}`}</b>
                 {!otherwise && (
                   <>
-                    <button
+                    <ActionButton
                       className="icon"
                       type="button"
-                      aria-label="Move link up"
+                      aria-label={t("Move link up")}
                       disabled={!i}
                       onClick={() =>
                         set({ routes: routes.toSpliced(i, 1).toSpliced(i - 1, 0, route) })
                       }
                     >
                       <ArrowUp />
-                    </button>
-                    <button
+                    </ActionButton>
+                    <ActionButton
                       className="icon"
                       type="button"
-                      aria-label="Move link down"
+                      aria-label={t("Move link down")}
                       disabled={i >= routes.length - (fallback ? 2 : 1)}
                       onClick={() =>
                         set({ routes: routes.toSpliced(i, 1).toSpliced(i + 1, 0, route) })
                       }
                     >
                       <ArrowDown />
-                    </button>
+                    </ActionButton>
                   </>
                 )}
-                <button
+                <ActionButton
                   type="button"
                   className="icon"
-                  aria-label="Delete link"
+                  aria-label={t("Delete link")}
                   onClick={() => set({ routes: routes.toSpliced(i, 1) })}
                 >
                   <X />
-                </button>
+                </ActionButton>
               </div>
               {!otherwise && (
                 <Conditions
@@ -386,18 +401,16 @@ export function LogicEditor({ field: f, fields, set }: EditorProps) {
                 />
               )}
               <label>
-                Go to
-                <select
-                  aria-label="Destination"
+                {t("Go to")}
+                <Dropdown
+                  aria-label={t("Destination")}
                   value={route.to}
-                  onChange={(e) => update({ to: e.target.value })}
-                >
-                  {destinations.map((id) => (
-                    <option key={id} value={id}>
-                      {questionName(fields, id)}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={(selectedValue) => update({ to: selectedValue })}
+                  options={destinations.map((id) => ({
+                    value: id,
+                    label: questionName(fields, id, t),
+                  }))}
+                />
               </label>
             </div>
           );
@@ -405,11 +418,11 @@ export function LogicEditor({ field: f, fields, set }: EditorProps) {
         <div className="line">
           <button type="button" disabled={routes.length >= 10} onClick={() => add(false)}>
             <Plus />
-            Add link
+            {t("Add link")}
           </button>
           {!fallback && (
             <button type="button" disabled={routes.length >= 10} onClick={() => add(true)}>
-              Otherwise
+              {t("Otherwise")}
             </button>
           )}
         </div>
@@ -418,7 +431,7 @@ export function LogicEditor({ field: f, fields, set }: EditorProps) {
         <>
           {!f.required && !!previous.length && (
             <section>
-              <h3>Required if</h3>
+              <h3>{t("Required if")}</h3>
               <Conditions
                 {...input}
                 sources={previous}
@@ -429,7 +442,7 @@ export function LogicEditor({ field: f, fields, set }: EditorProps) {
             </section>
           )}
           <section>
-            <h3>Validate answer</h3>
+            <h3>{t("Validate answer")}</h3>
             <Conditions
               {...input}
               check
@@ -438,10 +451,10 @@ export function LogicEditor({ field: f, fields, set }: EditorProps) {
               set={(g) => set({ checks: g.rules, checkMatch: g.match })}
             />
             <label>
-              Validation message
+              {t("Validation message")}
               <input
                 maxLength={200}
-                placeholder="What should the respondent correct?"
+                placeholder={t("What should the respondent correct?")}
                 value={f.invalidMessage ?? ""}
                 onChange={(e) => set({ invalidMessage: e.target.value })}
               />

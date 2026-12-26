@@ -18,7 +18,7 @@
   color: var(--green);
   border-color: currentColor;
 }
-.campaign-panel .schedule :is(input:not([type="checkbox"]), textarea, select) {
+.campaign-panel .schedule :is(input:not([type="checkbox"]), textarea, .dropdown) {
   margin: 5px 0 0;
   padding: 8px 10px;
   border-radius: 7px;

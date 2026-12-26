@@ -2,8 +2,10 @@ import { PhoneOutgoing, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { phoneCompatible } from "../builder";
 import { internationalNumber } from "../campaign-plan";
+import { decimalDigits } from "../language";
 import { type Call, hasCalling, type Survey, type Workspace } from "../shared";
 import { Dialog } from "./builder/Dialog";
+import { useTranslation } from "./Language";
 import { Participation } from "./Participation";
 
 export type CallRequest = <T>(path: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
@@ -37,7 +39,7 @@ export function hasResponse(call: Call, survey?: Survey) {
 // A dialog owns one request ID. Even if the POST times out, only GETs may follow it.
 export function prepareCall(survey: Survey, request: CallRequest, agent?: Workspace["liveAgent"]) {
   const blocked = !hasCalling(survey.language)
-    ? `${survey.language} is text only. Translate this survey to a calling language first.`
+    ? "Translate the survey to a supported language before calling."
     : !phoneCompatible(survey.fields)
       ? "Replace device inputs with questions that can be answered by phone."
       : undefined;
@@ -97,7 +99,7 @@ const outcomes = new Map([
 ]);
 const finished = (status: string) => status === "connected" || outcomes.has(status);
 
-export function evidence(call: Call) {
+export function evidence(call: Call, t = (text: string) => text) {
   const labels: Record<string, string> = {
     review: "Needs review",
     empty: "No answers",
@@ -108,11 +110,11 @@ export function evidence(call: Call) {
     complete: "Complete response",
   };
   return [
-    call.quality && labels[call.quality],
-    call.userSpeech === false ? "No speech recognized" : null,
-    call.agentVersion && `Agent v${call.agentVersion}`,
+    call.quality && t(labels[call.quality] ?? ""),
+    call.userSpeech === false ? t("No speech recognized") : null,
+    call.agentVersion && `${t("Agent v")}${call.agentVersion}`,
     call.durationSeconds != null ? `${call.durationSeconds}s` : null,
-    call.reconciledAt ? "Checked against Sarvam" : null,
+    call.reconciledAt ? t("Checked against Sarvam") : null,
     call.reason,
   ]
     .filter(Boolean)
@@ -128,6 +130,8 @@ export function CallResult({
   survey: Survey;
   status: string;
 }) {
+  const t = useTranslation();
+
   const saved = call && hasResponse(call, survey);
   const message =
     status === "connected"
@@ -140,18 +144,22 @@ export function CallResult({
   return (
     <>
       <p role="status" data-saved={!!saved}>
-        {message}
+        {t(message)}
       </p>
-      {call && evidence(call) && <small>{evidence(call)}</small>}
+      {call && evidence(call, t) && <small>{evidence(call, t)}</small>}
       {saved && (
         <dl>
           {call.answers?.map((answer, i) =>
             recorded(survey, i, answer) ? (
               <div key={String(i + 1)}>
                 <dt>
-                  Q{i + 1} · {survey.questions[i]}
+                  Q{i + 1} · <bdi>{survey.questions[i]}</bdi>
                 </dt>
-                <dd>{answer}</dd>
+                <dd dir="auto">
+                  {answer && ["yesno", "acknowledge"].includes(survey.fields?.[i]?.kind ?? "")
+                    ? t(answer)
+                    : answer}
+                </dd>
               </div>
             ) : null,
           )}
@@ -162,6 +170,8 @@ export function CallResult({
 }
 
 export function DirectCall({ survey, request, onUpdate, close, agent }: Props) {
+  const t = useTranslation();
+
   const [attempt] = useState(() => prepareCall(survey, request, agent));
   const [phone, setPhone] = useState("");
   const validPhone = internationalNumber.test(phone);
@@ -214,48 +224,48 @@ export function DirectCall({ survey, request, onUpdate, close, agent }: Props) {
   }
 
   return (
-    <Dialog title={status ? "Call status" : "Direct call"} close={close} pending={sending}>
+    <Dialog title={status ? t("Call status") : t("Direct call")} close={close} pending={sending}>
       <div className="direct-call">
         <div className="call-survey">
           <b>{survey.title}</b>
           <small>
-            {survey.language} · {survey.questions.length}{" "}
-            {survey.questions.length === 1 ? "question" : "questions"}
-            {status && ` · To •••• ${phone.slice(-4)}`}
+            {t(survey.language)} · {survey.questions.length}{" "}
+            {survey.questions.length === 1 ? t("question") : t("questions")}
+            {status && ` · ${t("to")} •••• ${phone.slice(-4)}`}
           </small>
         </div>
         {attempt.blocked ? (
           <>
-            <p>{attempt.blocked}</p>
+            <p>{t(attempt.blocked)}</p>
             <a className="return-link" href={`#studio/${survey.id}`}>
-              Open survey
+              {t("Open survey")}
             </a>
           </>
         ) : status ? (
           <>
             <CallResult survey={survey} status={status} call={call} />
-            {attempt.reason && <p role="alert">{attempt.reason}</p>}
-            {error && <p role="alert">{error}</p>}
+            {attempt.reason && <p role="alert">{t(attempt.reason)}</p>}
+            {error && <p role="alert">{t(error)}</p>}
             {!complete && (
               <small>
                 {!poll.remaining
-                  ? "Automatic updates paused. Refresh to check again."
-                  : "Checking every 5 seconds. Closing this window won’t end the call."}
+                  ? t("Automatic updates paused. Refresh to check again.")
+                  : t("Checking every 5 seconds. Closing this window won’t end the call.")}
               </small>
             )}
             <div className="row">
               {call && hasResponse(call, survey) ? (
                 <a className="return-link" href="#responses">
-                  View responses
+                  {t("View responses")}
                 </a>
               ) : (
                 <a className="return-link" href="#calls">
-                  Call history
+                  {t("Call history")}
                 </a>
               )}
               {complete ? (
                 <button type="button" onClick={close}>
-                  Done
+                  {t("Done")}
                 </button>
               ) : (
                 <button
@@ -264,7 +274,7 @@ export function DirectCall({ survey, request, onUpdate, close, agent }: Props) {
                   onClick={() => setPoll({ delay: 0, remaining: 60 })}
                 >
                   <RefreshCw aria-hidden="true" />
-                  {checking ? "Refreshing…" : "Refresh"}
+                  {checking ? t("Refreshing…") : t("Refresh")}
                 </button>
               )}
             </div>
@@ -277,7 +287,7 @@ export function DirectCall({ survey, request, onUpdate, close, agent }: Props) {
             }}
           >
             <label>
-              Phone number
+              {t("Phone number")}
               <input
                 name="phone"
                 type="tel"
@@ -289,17 +299,18 @@ export function DirectCall({ survey, request, onUpdate, close, agent }: Props) {
                 value={phone}
                 disabled={sending}
                 onChange={(event) => {
-                  setPhone(event.target.value.replace(/[\s()-]/g, ""));
+                  setPhone(decimalDigits(event.target.value).replace(/[\s()-]/g, ""));
                   setConsent(false);
                 }}
               />
             </label>
             <small id="phone-format">
-              Include + and the country code, with 8–15 digits in total.
+              {t("Include + and the country code, with 8–15 digits in total.")}
             </small>
             {agent && (
               <small>
-                Agent v{agent.version} · From •••• {agent.phone.slice(-4)}
+                {t("Agent v")}
+                {agent.version} {t("· From ••••")} {agent.phone.slice(-4)}
               </small>
             )}
             {agent?.turnTools && (
@@ -320,16 +331,16 @@ export function DirectCall({ survey, request, onUpdate, close, agent }: Props) {
                 disabled={sending || !validPhone}
                 onChange={(event) => setConsent(event.target.checked)}
               />
-              This person agreed to receive this survey call.
+              {t("This person agreed to receive this survey call.")}
             </label>
-            <p>Sarvam will call this number now. Call charges apply.</p>
+            <p>{t("Sarvam will call this number now. Call charges apply.")}</p>
             <div className="row">
               <button type="button" onClick={close} disabled={sending}>
-                Cancel
+                {t("Cancel")}
               </button>
               <button type="submit" className="cta" disabled={sending || !consent}>
                 <PhoneOutgoing aria-hidden="true" />
-                {sending ? "Submitting…" : "Place paid call"}
+                {sending ? t("Submitting…") : t("Place paid call")}
               </button>
             </div>
           </form>

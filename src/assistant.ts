@@ -25,6 +25,10 @@ const builderView = z.strictObject({
 const assistantView = z.discriminatedUnion("page", [
   builderView,
   z.strictObject({
+    page: z.literal("Call history"),
+    surveyId: z.uuid(),
+  }),
+  z.strictObject({
     page: z.literal("Responses"),
     surveyId: z.uuid().optional(),
     campaignId: z.uuid().optional(),

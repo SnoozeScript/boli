@@ -1,5 +1,7 @@
-.shell .workspace.models {
-  max-width: 870px;
+.model-setup {
+  display: grid;
+  gap: 24px;
+  align-items: start;
 }
 .models p {
   font-size: 14px;
@@ -15,9 +17,9 @@
   accent-color: var(--green);
 }
 .models input:not([type="checkbox"]),
-.models select {
+.models .dropdown {
   border-radius: 10px;
-  border: 1px solid var(--field-line);
+  border: 1px solid color-mix(in srgb, var(--line) 84%, var(--muted));
   padding: 8px 9px;
   background: var(--panel);
   color: inherit;
@@ -26,9 +28,9 @@
   min-width: 0;
   text-overflow: ellipsis;
 }
-.model-defaults select,
+.model-defaults .dropdown,
 .model-form label > input:not([type="checkbox"]),
-.model-form select {
+.model-form .dropdown {
   display: block;
   width: 100%;
 }
@@ -54,8 +56,23 @@
 .model-defaults {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  margin-top: 20px;
+  gap: 18px;
+  border-radius: 14px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  background: var(--hover);
+}
+.model-defaults label {
+  min-width: 0;
+}
+@container workspace (min-width: 980px) {
+  .model-setup {
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    gap: clamp(24px, 3cqi, 44px);
+  }
+  .model-setup .model-defaults {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .model-defaults small {
   display: block;
@@ -102,9 +119,9 @@
   font-size: 13px;
 }
 .models .task-select {
-  text-align: left;
+  text-align: start;
   border-radius: 10px;
-  border-color: var(--field-line);
+  border-color: color-mix(in srgb, var(--line) 84%, var(--muted));
   justify-content: space-between;
   padding: 6px 10px;
 }
@@ -151,7 +168,7 @@
   border: 0;
   background: transparent;
   justify-content: space-between;
-  text-align: left;
+  text-align: start;
   white-space: normal;
   padding: 9px 10px;
   overflow-wrap: anywhere;
@@ -186,7 +203,12 @@
 
 .model-rows {
   margin-top: 16px;
-  border-top: 1px solid var(--line);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: clip;
+}
+button.model-row:focus-visible {
+  outline-offset: -3px;
 }
 .models .model-row {
   display: flex;
@@ -196,9 +218,9 @@
   border: none;
   border-radius: 0;
   font-size: 15px;
-  padding: 16px 0;
+  padding: 16px 20px;
   white-space: normal;
-  text-align: left;
+  text-align: start;
 }
 .model-row > :is(div, span) {
   display: block;
@@ -210,10 +232,13 @@
   border-top: 1px solid var(--line);
 }
 .models .model-row > svg:first-child {
-  width: 18px;
-  height: 18px;
+  width: 34px;
+  height: 34px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--tint);
   flex: none;
-  color: var(--muted);
+  color: var(--green);
   stroke-width: 1.75;
 }
 .models .model-row :is(p, small) {
@@ -238,8 +263,9 @@
 .models .task-row {
   padding-block: 12px;
 }
-.models .task-row > :is(button, select, small) {
-  width: min(43%, 338px);
+.models .task-row > :is(button, .dropdown, small) {
+  width: min(43%, 400px);
+  min-width: 0;
   margin: 0;
 }
 .models .task-row > small {
@@ -287,7 +313,7 @@ body:has(.models dialog[open]) {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
 }
-.model-choice :is(input, select) {
+.model-choice :is(input, .dropdown) {
   grid-column: 1 / -1;
 }
 .model-choice .plain {
@@ -328,14 +354,14 @@ body:has(.models dialog[open]) {
   .models .connection-row {
     flex-wrap: wrap;
   }
-  .models .task-row > :is(button, select, small) {
+  .models .task-row > :is(button, .dropdown, small) {
     width: 100%;
   }
   .models .model-row.task-row > svg:first-child {
     display: none;
   }
   .models .connection-row > div {
-    flex-basis: 75%;
+    flex-basis: calc(100% - 44px);
   }
   .models .connection-row .load-models {
     margin-right: auto;
@@ -345,7 +371,7 @@ body:has(.models dialog[open]) {
     min-height: 36px;
   }
   .models .model-row {
-    padding: 14px 0;
+    padding: 14px;
     gap: 8px;
   }
 }
@@ -356,7 +382,10 @@ body:has(.models dialog[open]) {
   .model-form .model-actions button:first-child {
     width: 100%;
   }
-  .models .model-row > svg:first-child {
+  .models .connection-row > svg:first-child {
     display: none;
+  }
+  .models .connection-row > div {
+    flex-basis: 100%;
   }
 }

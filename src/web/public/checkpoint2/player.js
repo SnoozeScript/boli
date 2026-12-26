@@ -6,6 +6,12 @@ const direct = document.querySelector(".direct");
 const recordings = document.querySelectorAll("[data-clip]");
 const menus = document.querySelectorAll("[data-for]");
 let chapters = [];
+let t = (key) => key;
+document.addEventListener("boli:recordingLanguage", (event) => {
+  t = event.detail;
+  showState();
+  volume.setAttribute("aria-label", t(video.muted ? "Unmute" : "Mute"));
+});
 
 function highlight() {
   const current = chapters.findLast((chapter) => chapter.start <= video.currentTime);
@@ -37,7 +43,11 @@ function selectRecording(link) {
     if (!menu.hidden) {
       video.setAttribute(
         "aria-label",
-        menu.getAttribute("aria-label").replace(" chapters", " with English captions"),
+        t(
+          link.dataset.clip === "boli"
+            ? "Demo with English captions"
+            : "Walkthrough with English captions",
+        ),
       );
       chapters = Array.from(menu.querySelectorAll("a"), (item) => ({
         link: item,
@@ -106,7 +116,7 @@ function refresh() {
 }
 
 function showState() {
-  toggle.setAttribute("aria-label", video.paused ? "Play" : "Pause");
+  toggle.setAttribute("aria-label", t(video.paused ? "Play" : "Pause"));
   toggle
     .querySelector("path")
     .setAttribute("d", video.paused ? "M4 2 18 10 4 18Z" : "M5 3h3v14H5zM12 3h3v14h-3z");
@@ -127,7 +137,7 @@ volume.addEventListener("click", () => {
   video.muted = !video.muted;
 });
 video.addEventListener("volumechange", () => {
-  volume.setAttribute("aria-label", video.muted ? "Unmute" : "Mute");
+  volume.setAttribute("aria-label", t(video.muted ? "Unmute" : "Mute"));
 });
 cc.addEventListener("click", () => {
   const captions = video.querySelector("track").track;
@@ -169,11 +179,12 @@ let stepEnd;
 function updateStep(action) {
   if (!currentStep) return;
   currentStep.toggleAttribute("data-playing", action === "Pause");
-  const label = currentStep.querySelector("span");
-  label.textContent = label.textContent.replace(/^\w+/, action);
+  const number = Array.from(document.querySelectorAll(".replay")).indexOf(currentStep) + 1;
+  const label = t(`${action} step ${number}`);
+  currentStep.querySelector("span").textContent = label;
   currentStep.setAttribute(
     "aria-label",
-    currentStep.getAttribute("aria-label").replace(/^\w+/, action),
+    `${label} · ${currentStep.closest("article").querySelector("h2").textContent}`,
   );
 }
 

@@ -75,6 +75,18 @@ test("context binds a selection to the current draft, excludes saved references 
   ).toBe(false);
 });
 
+test("filtered call history shares only a survey reference with the assistant", async () => {
+  const view = { page: "Call history", surveyId: crypto.randomUUID() } as const;
+  const input = discussion.parse({ current, messages, view });
+  expect(input.view).toEqual(view);
+  expect(await assistantContext(db, "me", input, "Responses")).toBeUndefined();
+  for (const extra of [{ answers: ["private"] }, { surveyId: "unknown" }]) {
+    expect(discussion.safeParse({ current, messages, view: { ...view, ...extra } }).success).toBe(
+      false,
+    );
+  }
+});
+
 test("a workspace refinement uses the proposed survey for current, with no edits to the saved source", async () => {
   const input = discussion.parse({ current, messages, reviewing: true });
   const resolved = await assistantContext(db, "me", input, "Surveys");

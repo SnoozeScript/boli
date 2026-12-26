@@ -255,7 +255,7 @@
   position: relative;
   color: var(--green);
 }
-.sample-heading select {
+.sample-heading .dropdown {
   appearance: none;
   padding: 0 32px 0 36px;
   margin: 0;
@@ -267,7 +267,7 @@
   font-weight: 550;
   color: inherit;
 }
-.sample-heading select:hover {
+.sample-heading .dropdown:hover {
   background: white;
 }
 .sample-heading label svg {
@@ -581,10 +581,10 @@
     min-height: 414px;
   }
   .sample-heading small,
-  .sample-heading select {
+  .sample-heading .dropdown {
     font-size: 13px;
   }
-  .sample-heading select {
+  .sample-heading .dropdown {
     padding-left: 30px;
     padding-right: 26px;
   }

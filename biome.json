@@ -3,5 +3,15 @@
     "includes": ["src/**", "tests/**", "vite.config.ts", "drizzle.config.ts", "deploy/revision.ts"]
   },
   "formatter": { "indentStyle": "space", "lineWidth": 100 },
-  "linter": { "enabled": true }
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "a11y": {
+        "noLabelWithoutControl": {
+          "level": "error",
+          "options": { "inputComponents": ["Dropdown"] }
+        }
+      }
+    }
+  }
 }

@@ -1,3 +1,4 @@
+import { useTranslation } from "./Language";
 import "./assistant-picker.css";
 import { Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -45,6 +46,8 @@ export function AssistantPicker({
   share: (value: boolean) => void;
   manage: ReactNode;
 }) {
+  const t = useTranslation();
+
   const id = useId();
   const menu = useRef<HTMLDivElement>(null);
   const job = useRef<AbortController | null>(null);
@@ -56,7 +59,7 @@ export function AssistantPicker({
   const levels = thinkingLevels(target);
   const fallback = defaultEffort(target);
   const current = effort ?? fallback;
-  const name = label(target?.model || remote.split(" · ")[0] || "Model");
+  const name = label(target?.model || remote.split(" · ")[0] || t("Model"));
   useEffect(() => () => job.current?.abort(), []);
   function back() {
     job.current?.abort();
@@ -99,13 +102,13 @@ export function AssistantPicker({
         className="sa-picker"
         popoverTarget={id}
         disabled={disabled}
-        aria-label="Choose model and thinking level"
-        title={[remote, levels.length ? `${effortLabel(current)} thinking` : null]
+        aria-label={t("Choose model and thinking level")}
+        title={[remote, levels.length ? `${t(effortLabel(current))} ${t("thinking")}` : null]
           .filter(Boolean)
           .join(" · ")}
       >
         <span>{name.replace(/^DeepSeek Flash \d+$/, "DeepSeek Flash")}</span>
-        {!!levels.length && <small>{effortLabel(current)}</small>}
+        {!!levels.length && <small>{t(effortLabel(current))}</small>}
         <ChevronDown aria-hidden="true" />
       </button>
       <div
@@ -123,22 +126,22 @@ export function AssistantPicker({
               <ChevronLeft /> {browse.name}
             </button>
             {error ? (
-              <p role="alert">Couldn’t load models from this connection.</p>
+              <p role="alert">{t("Couldn’t load models from this connection.")}</p>
             ) : !results ? (
-              <p role="status">Loading models…</p>
+              <p role="status">{t("Loading models…")}</p>
             ) : (
               <>
                 <input
                   type="search"
                   value={query}
-                  aria-label="Search models"
-                  placeholder="Search models"
+                  aria-label={t("Search models")}
+                  placeholder={t("Search models")}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") e.preventDefault();
                   }}
                 />
-                {!results.length && <p>No matching models.</p>}
+                {!results.length && <p>{t("No matching models.")}</p>}
                 {results.map((value) => (
                   <button
                     className="sa-option"
@@ -153,7 +156,9 @@ export function AssistantPicker({
                   >
                     <span>
                       {label(value)}
-                      {catalog?.provisioned?.includes(value) && <small>Provisioned access</small>}
+                      {catalog?.provisioned?.includes(value) && (
+                        <small>{t("Provisioned access")}</small>
+                      )}
                     </span>
                     {value === target?.model && <Check />}
                   </button>
@@ -187,13 +192,13 @@ export function AssistantPicker({
             })}
             {active && (
               <button type="button" className="sa-option" onClick={() => void discover(active)}>
-                <span>{target?.override ? name : "Browse models"}</span>
+                <span>{target?.override ? name : t("Browse models")}</span>
                 <ChevronRight />
               </button>
             )}
             {!!levels.length && onEffortChange && (
               <fieldset className="sa-effort">
-                <legend>Thinking</legend>
+                <legend>{t("Thinking")}</legend>
                 {(!fallback ? [undefined, ...levels] : levels).map((level) => (
                   <button
                     type="button"
@@ -204,13 +209,13 @@ export function AssistantPicker({
                       menu.current?.hidePopover();
                     }}
                   >
-                    {effortLabel(level)}
+                    {t(effortLabel(level))}
                   </button>
                 ))}
               </fieldset>
             )}
             <details className="sa-access">
-              <summary>Data access</summary>
+              <summary>{t("Data access")}</summary>
               <p>{remote}</p>
               {canShare && (
                 <label className="sa-permission">
@@ -219,10 +224,10 @@ export function AssistantPicker({
                     checked={sharing}
                     onChange={(e) => share(e.target.checked)}
                   />
-                  Include individual answers
+                  {t("Include individual answers")}
                 </label>
               )}
-              <p>Messages and replies are saved in Chat history.</p>
+              <p>{t("Messages and replies are saved in Chat history.")}</p>
             </details>
             {manage}
           </>

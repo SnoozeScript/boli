@@ -29,7 +29,7 @@ The dashboard shows the five most recent surveys and calls. Use the sidebar or m
 
 ### Survey builder
 
-Open **New survey** or select a saved survey. The builder has its own page. Name the survey and choose the call language. **Save as copy** preserves the original survey and its responses. Unsaved edits stay in memory until you leave.
+Open **New survey** or select a saved survey. The builder has its own page. Name the survey and choose the **Survey language**. **Save as copy** preserves the original survey and its responses. Unsaved edits stay in memory until you leave.
 
 - Use **Fields** on the left to search the 26 voice-compatible field types. The first selection replaces a blank short answer. Later selections append questions. Use **Outline** to jump to a question. In the editor, drag a question number or use its up and down buttons to reorder. **Compact** keeps ordering controls visible.
 - Use **Options** to add hints, defaults or guidance where available. For choice fields, enter 2–10 unique labels or import up to 64 KiB of CSV, TSV or XML. Use a label column, a single label on each line, or XML item or choice elements containing a label. Lists become part of the survey.
@@ -103,6 +103,22 @@ The assistant follows each mode’s saved assignment. Choosing another profile i
 
 Boli stores each key encrypted with AES-256-GCM using a key derived from `BETTER_AUTH_SECRET`. The server decrypts it for provider requests. Keep a secure backup of this secret. Changing it requires users to re-enter saved keys. Save only keys you are authorized to use. The Voice Agents key for paid calls belongs only in server configuration.
 
+### Language support
+
+Use the language selector on the home page, in the account menu, on your profile or in the builder toolbar. Boli starts in English and remembers your **Interface language** in this browser. The [interface catalogs](src/web/locales) load on demand without a Sarvam key. Switching languages keeps the draft, answers and survey language intact. New insights request the interface language. Technical identifiers, some service errors and recorded demo media remain in their original language.
+
+Set **Survey language** separately when creating or editing a survey. All 23 languages support drafting, saving and typed practice. Changing this setting alone does not rewrite questions. To create translated copies, configure Sarvam and use **Translate survey**. Built-in answers display in the survey language during practice and retain stable values for branching and storage.
+
+| Languages | Sarvam features |
+|---|---|
+| Bengali, English, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu | [Translation](https://docs.sarvam.ai/api-reference/text/translate-text), [Saaras transcription](https://docs.sarvam.ai/api/api-guides-tutorials/models/saaras), [Voice Agents calls](https://docs.sarvam.ai/voice-agents/overview) and [Bulbul audio](https://docs.sarvam.ai/api/api-guides-tutorials/models/bulbul) |
+| Assamese | Translation, transcription and Voice Agents calls |
+| Bodo, Dogri, Kashmiri, Konkani, Maithili, Manipuri, Nepali, Sanskrit, Santali, Sindhi, Urdu | Translation and transcription |
+
+Browser speech depends on the device's installed languages. Use typed practice when speech is unavailable. Kashmiri, Sindhi and Urdu use right-to-left layout. The [language helpers](src/language.ts) map browser `or-IN` to Sarvam `od-IN` for Odia.
+
+Interface translations were prepared locally with [AI4Bharat IndicTrans2](https://huggingface.co/ai4bharat/indictrans2-en-indic-dist-200M) and manual edits. Have fluent speakers review the wording, especially consent and billing instructions, before rollout. To update interface copy, use the English string as the lookup key and update each catalog. Keep user text, provider identifiers and stored values separate from interface strings.
+
 ### Enable Sarvam drafting and speech
 
 To supply shared server defaults for selected accounts, follow these steps. Users can also connect their own [personal models](#personal-models).
@@ -127,7 +143,7 @@ The [AI SDK provider](https://ai-sdk.dev/providers/openai-compatible-providers) 
 
 **Questionnaire audio** defaults to `bulbul:v4-pro` for those same 11 languages via REST with an explicit [voice ID](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/voices). Ask Sarvam to enable limited Pro access if the endpoint returns HTTP 422. Boli splits long prompts between choices to stay within 500 characters, allows 90 seconds per clip and flags warnings. Download the MP3s before closing the dialog. These previews include every conditional question. Your published Voice Agent controls its own live voice.
 
-**Translate survey** sends the title, all question text, choices, built-in spoken labels, sections, rows, hints, guidance, custom messages and relevant condition values to the [translation API](https://docs.sarvam.ai/api-reference/text/translate-text). In automatic mode, Boli selects `mayura:v1` in modern colloquial mode for pairs within the 11 languages above. For all other pairs it selects `sarvam-translate:v1` in formal mode, covering 23 languages including English. Choose **Add languages** to translate up to four versions directly from the source. Review each tab and save the versions you need as separate surveys. A failed target can be retried without regenerating successful versions. Each copy has its own response history. For single-language changes you can also apply the translation to the current draft. On a completed survey with Sarvam enabled, changing **Call language** opens the translation review. You can mark text already written in the target language. Accounts without access can only change the language setting manually. Translated yes/no labels retain their original branch values.
+**Translate survey** sends the title, all question text, choices, built-in spoken labels, sections, rows, hints, guidance, custom messages and relevant condition values to the [translation API](https://docs.sarvam.ai/api-reference/text/translate-text). In automatic mode, Boli selects `mayura:v1` in modern colloquial mode for pairs within the 11 languages above. For all other pairs it selects `sarvam-translate:v1` in formal mode, covering 23 languages including English. Choose **Add languages** to translate up to four versions directly from the source. Review each tab and save the versions you need as separate surveys. A failed target can be retried without regenerating successful versions. Each copy has its own response history. For single-language changes you can also apply the translation to the current draft. On a completed survey with Sarvam enabled, changing **Survey language** opens the translation review. You can mark text already written in the target language. Accounts without access can only change the language setting manually. Translated yes/no labels retain their original branch values.
 
 **Generate insights** is available after a spoken demo or under **Response insights** on a saved survey. The latter uses up to ten recent responses from your call history. The server sends question definitions and up to 400 characters per answer to the selected insights model, which defaults to `sarvam-105b` with Sarvam enabled. It omits phone and email field values. Free text may still identify participants. Only submit data you have permission to process. Check extracted answers against the originals and the numbered sources for each finding. Reports never replace recorded answers.
 
@@ -186,7 +202,14 @@ The API and worker run migrations under a PostgreSQL advisory lock on startup. U
 | Command | Coverage |
 | --- | --- |
 | `bun run check` | Biome, TypeScript, Bun tests and a Vite production build. Database tests skip unless `TEST_DATABASE_URL` points to a disposable database. |
+| `bun run test:languages` | Chrome desktop and touch emulation across all 23 languages. Creates temporary test accounts and one survey per viewport and language. |
 | `bash deploy/verify.sh` | Full CI suite on fresh PostgreSQL, migrations, authentication, ownership, simulated dispatch, survey turns, results, recovery, Docker services and HTTP checks. |
+
+For browser language tests, use Chrome and Node 22.18+ with a disposable local PostgreSQL database. Build with `bun run build`, then start a separate local server without provider credentials. Run the tests from a second terminal. Set `ONLY=Hindi,Urdu` to narrow the run.
+
+```sh
+env -i PATH="$PATH" HOME="$HOME" DATABASE_URL="$TEST_DATABASE_URL" PUBLIC_URL=http://127.0.0.1:3338 PORT=3338 BETTER_AUTH_SECRET="$(openssl rand -hex 32)" LIVE_CALLS=false bun --no-env-file src/server/index.ts
+```
 
 Run the [verification script](deploy/verify.sh) in an isolated environment without provider credentials. It uses loopback ports 55438 and 3308 and removes its temporary containers and volume on exit. Integration tests simulate Sarvam. Never set `TEST_DATABASE_URL` to a shared or production database. A passing suite still leaves the [operator's paid call check](#verify-a-call) outstanding.
 

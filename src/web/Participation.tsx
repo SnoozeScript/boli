@@ -1,5 +1,6 @@
 import { canAskParticipation } from "../builder";
 import type { Draft } from "../shared";
+import { useTranslation } from "./Language";
 
 export function Participation({
   survey,
@@ -10,6 +11,8 @@ export function Participation({
   value?: string;
   onChange: (id?: string) => void;
 }) {
+  const t = useTranslation();
+
   const first = survey.fields?.[0];
   if (!first || first.participation || !canAskParticipation(first)) return null;
   return (
@@ -19,7 +22,7 @@ export function Participation({
         checked={value === first.id}
         onChange={(e) => onChange(e.currentTarget.checked ? first.id : undefined)}
       />
-      Use Q1 for participation instead of asking twice
+      {t("Use Q1 for participation instead of asking twice")}
     </label>
   );
 }

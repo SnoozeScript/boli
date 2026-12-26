@@ -28,10 +28,13 @@ import {
   type Form,
   toDraft,
 } from "../../builder";
+import { fixedOptions } from "../../language";
 import { type RehearsalSettings, rehearsalBase } from "../../rehearsal";
 import type { AnalysisModel } from "../../shared";
 import { hasCalling, hasVoice, speechLocales } from "../../shared";
 import { type TurnResult, turnOutput } from "../../voice-survey";
+import { ActionButton } from "../ActionTip";
+import { useInterfaceLocale, useSurveyTranslation, useTranslation } from "../Language";
 import { Participation } from "../Participation";
 import { agentPrompt, type Exchange, interpret, progress, replyHint } from "./conversation";
 import { rehearse, type Session } from "./rehearsal-audio";
@@ -144,6 +147,9 @@ export function Transcript({
   current?: Field;
   pending?: string;
 }) {
+  const t = useTranslation();
+
+  const uiLocale = useInterfaceLocale();
   const log = useRef<HTMLDivElement>(null);
   const count = history.length + (pending ? 1 : 0);
   useEffect(() => {
@@ -175,14 +181,14 @@ export function Transcript({
       className="agent-log"
       ref={log}
       role="log"
-      aria-label="Conversation"
+      aria-label={t("Conversation")}
       lang={speechLocales[form.language]}
     >
       {groups.map(({ key, text, caller, detected }) => (
         <div key={key} className={caller ? "caller-message" : "agent-message"}>
-          <small lang="en">
-            {caller ? "You" : "Boli"}
-            {detected && detected !== form.language ? ` · ${detected}` : ""}
+          <small lang={uiLocale}>
+            {caller ? t("You") : "Boli"}
+            {detected && detected !== form.language ? ` · ${t(detected)}` : ""}
           </small>
           <p dir="auto">{text}</p>
         </div>
@@ -215,11 +221,14 @@ function Conversation({
   next: (exchange: Exchange) => void;
   previous?: () => void;
 }) {
+  const t = useTranslation();
+
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const active = useRef<AbortController | null>(null);
   const language = form.language;
+  const surveyText = useSurveyTranslation(language);
   const last = history.at(-1);
   const note = current?.kind === "note";
   const announcement = agentPrompt(language, current, last);
@@ -284,7 +293,10 @@ function Conversation({
           "turn",
           JSON.stringify({
             language,
-            question: current,
+            question: {
+              ...current,
+              spokenOptions: current.spokenOptions ?? fixedOptions(current.kind, language),
+            },
             transcript,
             detected,
             selection: interpretation,
@@ -297,7 +309,7 @@ function Conversation({
       }
     }
     if (request.signal.aborted) return;
-    const exchange = interpret(form, current, answers, transcript, turn, detected);
+    const exchange = interpret(form, current, answers, transcript, turn, detected, surveyText);
     next({ ...exchange, fallback: failed });
   }
 
@@ -314,39 +326,39 @@ function Conversation({
     return ["ready", note ? "Note" : "Your turn"];
   }
   const [phase, status] = presence();
-  const hint = current && replyHint(current);
+  const hint = current && replyHint(current, surveyText);
   return (
     <>
       <div className="agent-presence">
         <VoiceMark phase={phase} level={mic.level} />
         <div>
-          <strong role="status">{status}</strong>
+          <strong role="status">{t(status)}</strong>
           <small>
             {current ? `Q${form.fields.findIndex((f) => f.id === current.id) + 1} · ` : ""}
-            {language}
+            {t(language)}
           </small>
         </div>
         {current && (
           <div className="agent-switches">
             {voice && !note && (
-              <button
+              <ActionButton
                 type="button"
                 className="plain mute-control"
                 data-muted={muted}
                 disabled={!canListen(sarvam)}
-                title={muted ? "Unmute microphone" : "Mute microphone"}
-                aria-label={muted ? "Unmute microphone" : "Mute microphone"}
+                title={muted ? t("Unmute microphone") : t("Mute microphone")}
+                aria-label={muted ? t("Unmute microphone") : t("Mute microphone")}
                 onClick={toggleMute}
               >
                 {muted ? <MicOff /> : <Mic />}
-                <span>{muted ? "Unmute" : "Mute"}</span>
-              </button>
+                <span>{muted ? t("Unmute") : t("Mute")}</span>
+              </ActionButton>
             )}
-            <button
+            <ActionButton
               type="button"
               className="plain"
               disabled={!!pending}
-              title={voice ? "Switch to text" : "Switch to voice"}
+              title={voice ? t("Switch to text") : t("Switch to voice")}
               onClick={() => {
                 if (voice) return typeInstead();
                 setMuted(!canListen(sarvam) || !!draft.trim());
@@ -356,28 +368,34 @@ function Conversation({
               {voice ? (
                 <>
                   <Keyboard />
-                  Text
+                  {t("Text")}
                 </>
               ) : (
                 <>
                   <Mic />
-                  Voice
+                  {t("Voice")}
                 </>
               )}
-            </button>
+            </ActionButton>
           </div>
         )}
       </div>
       <Transcript form={form} history={history} current={current} pending={pending} />
       {last?.fallback && (
         <small className="agent-warning">
-          The model could not interpret this turn. Using local matching.
+          {t("The model could not interpret this turn. Using local matching.")}
         </small>
       )}
-      {voice && (mic.error || playback.error) && <p role="alert">{mic.error || playback.error}</p>}
+      {voice && (mic.error || playback.error) && (
+        <p role="alert">{t(mic.error || playback.error)}</p>
+      )}
       {current && (
         <>
-          {hint && <small>{hint}</small>}
+          {hint && (
+            <small dir="auto" lang={speechLocales[language]}>
+              {hint}
+            </small>
+          )}
           {!note && (
             <form
               className="agent-composer"
@@ -388,24 +406,25 @@ function Conversation({
             >
               <input
                 ref={input}
+                dir="auto"
                 value={draft}
                 disabled={!!pending}
-                aria-label="Reply to the agent"
+                aria-label={t("Reply to the agent")}
                 enterKeyHint="send"
                 autoComplete="off"
                 maxLength={2000}
-                placeholder={listening ? "Type to switch to text" : "Type a reply…"}
+                placeholder={listening ? t("Type to switch to text") : t("Type a reply…")}
                 onChange={(e) => {
                   if (voice && !muted) typeInstead();
                   setDraft(e.target.value);
                 }}
               />
               {voice && !pending && !muted ? (
-                <button
+                <ActionButton
                   type="button"
                   className="cta"
-                  aria-label={listening ? "Send recording" : "Speak"}
-                  title={listening ? "Stop and send recording" : "Speak"}
+                  aria-label={listening ? t("Send recording") : t("Speak")}
+                  title={listening ? t("Stop and send recording") : t("Speak")}
                   disabled={
                     mic.status === "requesting" ||
                     mic.status === "transcribing" ||
@@ -419,31 +438,32 @@ function Conversation({
                   }}
                 >
                   {listening ? <Square /> : <Mic />}
-                </button>
+                </ActionButton>
               ) : (
-                <button
+                <ActionButton
                   type="submit"
                   className="cta"
-                  aria-label="Send reply"
+                  aria-label={t("Send reply")}
                   disabled={!!pending || !draft.trim()}
                 >
                   <Send />
-                </button>
+                </ActionButton>
               )}
             </form>
           )}
           <div className="agent-controls">
             {previous && (
-              <button
+              <ActionButton
                 type="button"
                 className="plain"
                 onClick={previous}
                 disabled={!!pending}
-                aria-label="Previous question"
-                title="Previous question"
+                aria-label={t("Previous question")}
+                title={t("Previous question")}
               >
-                <Undo2 /> Previous<span>question</span>
-              </button>
+                <Undo2 /> {t("Previous")}
+                <span>{t("question")}</span>
+              </ActionButton>
             )}
             {voice && (
               <button
@@ -457,12 +477,12 @@ function Conversation({
                 }}
               >
                 <Volume2 />
-                {playback.state === "playing" ? "Stop audio" : "Replay"}
+                {playback.state === "playing" ? t("Stop audio") : t("Replay")}
               </button>
             )}
             {note ? (
               <button type="button" onClick={readNote}>
-                Continue
+                {t("Continue")}
               </button>
             ) : (
               !current.required && (
@@ -470,9 +490,11 @@ function Conversation({
                   type="button"
                   className="plain"
                   disabled={!!pending}
-                  onClick={() => next({ id: current.id, text: "Skipped", reply: "", answer: "" })}
+                  onClick={() =>
+                    next({ id: current.id, text: surveyText("Skipped"), reply: "", answer: "" })
+                  }
                 >
-                  <SkipForward /> Skip
+                  <SkipForward /> {t("Skip")}
                 </button>
               )
             )}
@@ -494,6 +516,8 @@ function TestRun({
   run,
   setRun,
 }: Props) {
+  const t = useTranslation();
+
   const [useCloud, setCloud] = useState(sarvam || !!interpretation);
   const [voice, setVoice] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -581,24 +605,25 @@ function TestRun({
       {!run ? (
         <div className="intro-demo">
           <VoiceMark phase="idle" />
-          <h2>Talk to your agent</h2>
-          <p>Try the survey as a caller. Your answers decide which questions come next.</p>
+          <h2>{t("Talk to your agent")}</h2>
+          <p>{t("Try the survey as a caller. Your answers decide which questions come next.")}</p>
           <div className="test-settings">
             <div>
               <Languages />
-              Language <b>{form.language}</b>
+              {t("Language")} <b>{t(form.language)}</b>
             </div>
             <div>
               <ListChecks />
-              Questions <b>{questions}</b>
+              {t("Questions")} <b>{questions}</b>
             </div>
             <div>
-              {textOnly ? <MicOff /> : <Mic />}Microphone <b>{microphone}</b>
+              {textOnly ? <MicOff /> : <Mic />}
+              {t("Microphone")} <b>{t(microphone)}</b>
             </div>
             {sarvam || interpretation ? (
               <label>
                 <AudioLines />
-                {sarvam ? "Sarvam speech" : "AI interpretation"}
+                {sarvam ? t("Sarvam speech") : t("AI interpretation")}
                 <input
                   type="checkbox"
                   role="switch"
@@ -610,14 +635,14 @@ function TestRun({
             ) : (
               <div>
                 <AudioLines />
-                Speech <b>Browser</b>
+                {t("Speech")} <b>{t("Browser")}</b>
               </div>
             )}
           </div>
           {reason && (
             <p className="test-issue">
               <CircleAlert />
-              {reason}
+              {t(reason)}
             </p>
           )}
           <button
@@ -626,7 +651,7 @@ function TestRun({
             disabled={!!reason || (textOnly && !canPlay)}
             onClick={() => start(true)}
           >
-            <PhoneCall /> Start voice test
+            <PhoneCall /> {t("Start voice test")}
           </button>
           <button
             type="button"
@@ -635,34 +660,43 @@ function TestRun({
             onClick={() => start(false)}
           >
             <Keyboard />
-            Test with text
+            {t("Test with text")}
           </button>
           <small>
             {textOnly
-              ? "Your microphone is unavailable. You can type replies."
-              : "Voice mode uses your microphone after each question."}{" "}
-            Use sample data.{" "}
+              ? t("Your microphone is unavailable. You can type replies.")
+              : t("Voice mode uses your microphone after each question.")}{" "}
+            {t("Use sample data.")}{" "}
             {cloud &&
               interpretation &&
-              `${interpretation.model} at ${interpretation.host} receives replies. Charges may apply. `}
-            {cloudSpeech
-              ? `Sarvam processes ${interpretation ? "audio" : "replies and audio"}. Charges may apply.${hasVoice(form.language) ? "" : " Your browser reads the questions."}`
-              : "Your browser may use an external speech service."}
+              `${interpretation.model} ${t("at")} ${interpretation.host} ${t("receives replies. Charges may apply.")} `}
+            {cloudSpeech ? (
+              <>
+                {interpretation
+                  ? t("Sarvam processes audio. Charges may apply.")
+                  : t("Sarvam processes replies and audio. Charges may apply.")}
+                {!hasVoice(form.language) && (
+                  <> {t("Browser playback depends on installed voices.")}</>
+                )}
+              </>
+            ) : (
+              t("Your browser may use an external speech service.")
+            )}
           </small>
         </div>
       ) : (
         <>
           <div className="row agent-session">
-            <strong>Practice</strong>
+            <strong>{t("Practice")}</strong>
             {current && <Timer start={run.startedAt} />}
             <button type="button" className="plain" disabled={result === "saving"} onClick={reset}>
               {current ? (
                 <>
-                  <PhoneOff /> End test
+                  <PhoneOff /> {t("End test")}
                 </>
               ) : (
                 <>
-                  <RotateCcw /> Restart
+                  <RotateCcw /> {t("Restart")}
                 </>
               )}
             </button>
@@ -687,16 +721,16 @@ function TestRun({
           {!current && goBack && (
             <button className="plain previous-turn" type="button" onClick={goBack}>
               <Undo2 />
-              Previous question
+              {t("Previous question")}
             </button>
           )}
           {!current && (
             <div className="demo-result">
               <details>
                 <summary>
-                  Review responses{" "}
+                  {t("Review responses")}{" "}
                   <small>
-                    {answered} answered · {questions - answered} skipped
+                    {answered} {t("answered ·")} {questions - answered} {t("skipped")}
                   </small>
                 </summary>
                 <ol className="review">
@@ -709,10 +743,12 @@ function TestRun({
                           {f.text}
                           <strong>
                             {a === undefined
-                              ? "Not asked"
+                              ? t("Not asked")
                               : f.kind === "note"
-                                ? "Read"
-                                : displayAnswer(f, a) || "No answer"}
+                                ? t("Read")
+                                : (f.kind === "yesno" || f.kind === "acknowledge"
+                                    ? t(displayAnswer(f, a))
+                                    : displayAnswer(f, a)) || t("No answer")}
                           </strong>
                         </li>
                       );
@@ -723,7 +759,7 @@ function TestRun({
                 answered > 0 &&
                 (result === "saved" ? (
                   <a className="view-all" href="#responses/tests">
-                    <Check /> View saved test runs
+                    <Check /> {t("View saved test runs")}
                   </a>
                 ) : (
                   <button
@@ -746,10 +782,12 @@ function TestRun({
                       }
                     }}
                   >
-                    {result === "saving" ? "Saving…" : "Save test response"}
+                    {result === "saving" ? t("Saving…") : t("Save test response")}
                   </button>
                 ))}
-              {!saveTest && <p>Save the survey before starting a demo to keep test responses.</p>}
+              {!saveTest && (
+                <p>{t("Save the survey before starting a demo to keep test responses.")}</p>
+              )}
               {saveError && <p role="alert">{saveError}</p>}
               {(cloudSpeech || report) && (
                 <Insights
@@ -786,6 +824,8 @@ function ConsoleTest({
   disabled: boolean;
   participation?: string;
 }) {
+  const t = useTranslation();
+
   const [choice, setChoice] = useState<string>();
   const [runId, setRunId] = useState("");
   const [pending, setPending] = useState(false);
@@ -817,10 +857,10 @@ function ConsoleTest({
   }
   return (
     <details className="console-test">
-      <summary>Sarvam console test</summary>
+      <summary>{t("Sarvam console test")}</summary>
       <small>
-        Enter this draft’s run ID as <code>boli_run_id</code> in Sarvam Test chat. It expires in 20
-        minutes. No audio or phone call.
+        {t("Enter this draft’s run ID as")} <code>boli_run_id</code>{" "}
+        {t("in Sarvam Test chat. It expires in 20 minutes. No audio or phone call.")}
       </small>
       {!settings.turnTools && !pending && (
         <Participation
@@ -833,7 +873,7 @@ function ConsoleTest({
         />
       )}
       <button type="button" onClick={create} disabled={disabled || pending}>
-        {pending ? "Creating…" : runId ? "Create another run ID" : "Create run ID"}
+        {pending ? t("Creating…") : runId ? t("Create another run ID") : t("Create run ID")}
       </button>
       {runId && (
         <>
@@ -841,12 +881,12 @@ function ConsoleTest({
             type="text"
             readOnly
             value={runId}
-            aria-label="Sarvam test run ID"
+            aria-label={t("Sarvam test run ID")}
             onFocus={(e) => e.currentTarget.select()}
           />
           <button
             type="button"
-            aria-label="Copy Sarvam test run ID"
+            aria-label={t("Copy Sarvam test run ID")}
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(runId);
@@ -858,11 +898,11 @@ function ConsoleTest({
             }}
           >
             <Copy />
-            {copied ? "Copied" : "Copy run ID"}
+            {copied ? t("Copied") : t("Copy run ID")}
           </button>
         </>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
     </details>
   );
 }
@@ -873,6 +913,8 @@ export function SarvamTest({
   reason,
   practice,
 }: Pick<Props, "form" | "reason"> & { settings: RehearsalSettings; practice: () => void }) {
+  const t = useTranslation();
+
   const [phase, setPhase] = useState<Phase>("idle");
   const [startedAt, setStartedAt] = useState(0);
   const [lines, setLines] = useState<Line[]>([]);
@@ -880,6 +922,7 @@ export function SarvamTest({
   const [muted, setMuted] = useState(false);
   const [participation, setParticipation] = useState<string>();
   const session = useRef<Session | undefined>(undefined);
+
   const log = useRef<HTMLDivElement>(null);
   const current = lines.at(-1)?.id;
   useEffect(() => {
@@ -927,20 +970,21 @@ export function SarvamTest({
       <div className="conversation" data-state="idle">
         <div className="intro-demo">
           <VoiceMark phase="idle" />
-          <h2>Rehearse with Sarvam</h2>
-          <p>Talk to the published agent in this tab. No phone number is dialed.</p>
+          <h2>{t("Rehearse with Sarvam")}</h2>
+          <p>{t("Talk to the published agent in this tab. No phone number is dialed.")}</p>
           <div className="test-settings">
             <div>
               <Headphones />
-              Agent version <b>v{settings.version}</b>
+              {t("Agent version")} <b>v{settings.version}</b>
             </div>
             <div>
               <Languages />
-              Starts in <b>{form.language}</b>
+              {t("Starts in")} <b>{t(form.language)}</b>
             </div>
             <div>
               <ListChecks />
-              Question order <b>{settings.turnTools ? "Boli rules" : "Agent prompt"}</b>
+              {t("Question order")}{" "}
+              <b>{settings.turnTools ? t("Boli rules") : t("Agent prompt")}</b>
             </div>
           </div>
           {settings.turnTools && (
@@ -953,15 +997,16 @@ export function SarvamTest({
           {blocked && (
             <p className="test-issue">
               <CircleAlert />
-              {blocked}
+              {t(blocked)}
             </p>
           )}
           <button type="button" className="cta" disabled={!!blocked} onClick={start}>
-            <Mic /> Start rehearsal
+            <Mic /> {t("Start rehearsal")}
           </button>
           <small>
-            Sarvam receives this draft and microphone audio. Charges may apply. Use sample answers.
-            The session ends after five minutes or when you leave this panel.
+            {t(
+              "Sarvam receives this draft and microphone audio. Charges may apply. Use sample answers. The session ends after five minutes or when you leave this panel.",
+            )}
           </small>
           {settings.consoleTest && (
             <ConsoleTest
@@ -980,11 +1025,14 @@ export function SarvamTest({
   return (
     <div className="conversation" data-state={done ? "complete" : "active"}>
       <div className="row agent-session">
-        <strong>Sarvam v{settings.version}</strong>
+        <strong>
+          {t("Sarvam v")}
+          {settings.version}
+        </strong>
         {!done && <Timer start={startedAt} />}
         {!done && (
           <button type="button" className="plain" onClick={() => session.current?.stop()}>
-            <Square /> End rehearsal
+            <Square /> {t("End rehearsal")}
           </button>
         )}
       </div>
@@ -993,47 +1041,47 @@ export function SarvamTest({
         <div>
           <strong role="status">
             {done
-              ? "Rehearsal ended"
+              ? t("Rehearsal ended")
               : connecting
-                ? "Connecting…"
+                ? t("Connecting…")
                 : speaking
-                  ? "Speaking"
+                  ? t("Speaking")
                   : muted
-                    ? "Muted"
-                    : "Listening"}
+                    ? t("Muted")
+                    : t("Listening")}
           </strong>
           <small>
             {done
-              ? "No phone call placed"
+              ? t("No phone call placed")
               : connecting
-                ? "Allow microphone access"
+                ? t("Allow microphone access")
                 : muted
-                  ? "Microphone off"
-                  : "Speak freely or interrupt"}
+                  ? t("Microphone off")
+                  : t("Speak freely or interrupt")}
           </small>
         </div>
         {!done && !connecting && (
           <div className="agent-switches">
-            <button
+            <ActionButton
               type="button"
               className="plain mute-control"
               data-muted={muted}
-              aria-label={muted ? "Unmute microphone" : "Mute microphone"}
+              aria-label={muted ? t("Unmute microphone") : t("Mute microphone")}
               onClick={() => {
                 session.current?.mute(!muted);
                 setMuted(!muted);
               }}
             >
               {muted ? <MicOff /> : <Mic />}
-            </button>
+            </ActionButton>
           </div>
         )}
       </div>
-      {error && <p role="alert">{error}</p>}
-      <div className="agent-log" role="log" aria-label="Rehearsal transcript" ref={log}>
+      {error && <p role="alert">{t(error)}</p>}
+      <div className="agent-log" role="log" aria-label={t("Rehearsal transcript")} ref={log}>
         {lines.map((line) => (
           <div key={line.id} className={line.user ? "caller-message" : "agent-message"}>
-            <small>{line.user ? "You" : "Boli"}</small>
+            <small>{line.user ? t("You") : "Boli"}</small>
             <p dir="auto">{line.text}</p>
           </div>
         ))}
@@ -1041,20 +1089,22 @@ export function SarvamTest({
       {done ? (
         <div className="demo-result">
           <button type="button" className="cta" onClick={() => setPhase("idle")}>
-            <RotateCcw /> New rehearsal
+            <RotateCcw /> {t("New rehearsal")}
           </button>
           <button type="button" onClick={practice}>
-            Back to practice
+            {t("Back to practice")}
           </button>
         </div>
       ) : (
-        <small>Keep this panel open. Editing the survey ends the rehearsal.</small>
+        <small>{t("Keep this panel open. Editing the survey ends the rehearsal.")}</small>
       )}
     </div>
   );
 }
 
 export function Agent(props: Props) {
+  const t = useTranslation();
+
   const [settings, setSettings] = useState<RehearsalSettings>();
   const [managed, setManaged] = useState(false);
   useEffect(() => {
@@ -1072,12 +1122,12 @@ export function Agent(props: Props) {
   return (
     <div className={choose ? "rehearsal-panel" : "rehearsal-practice"}>
       {choose && (
-        <fieldset className="rehearsal-modes" aria-label="Test mode">
+        <fieldset className="rehearsal-modes" aria-label={t("Test mode")}>
           <button type="button" aria-pressed={!managed} onClick={() => setManaged(false)}>
-            Practice
+            {t("Practice")}
           </button>
           <button type="button" aria-pressed={managed} onClick={() => setManaged(true)}>
-            Sarvam agent
+            {t("Sarvam agent")}
           </button>
         </fieldset>
       )}

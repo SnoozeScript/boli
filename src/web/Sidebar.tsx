@@ -1,3 +1,4 @@
+import { Tooltip } from "@base-ui/react/tooltip";
 import {
   ChevronUp,
   Cpu,
@@ -13,8 +14,10 @@ import {
   X,
 } from "lucide-react";
 import {
+  type CSSProperties,
   createContext,
   lazy,
+  type ReactElement,
   type ReactNode,
   Suspense,
   useContext,
@@ -26,9 +29,11 @@ import {
 import { createPortal } from "react-dom";
 import type { AssistantView } from "../assistant";
 import type { Form } from "../builder";
+import { ActionTip } from "./ActionTip";
 import { ThemePicker } from "./Appearance";
 import { useAssistantSession } from "./AssistantSession";
 import type { Member } from "./auth";
+import { LanguagePicker, useTranslation } from "./Language";
 import { Brand } from "./pages";
 
 const AssistantDock = lazy(() => import("./AssistantDock"));
@@ -49,6 +54,26 @@ const items = [
   ["#models", "AI models", Cpu],
 ] as const;
 
+const CompactRail = createContext<boolean | null>(null);
+
+function RailTooltip({
+  label,
+  children,
+  disabled,
+}: {
+  label: string;
+  children: ReactElement;
+  disabled?: boolean;
+}) {
+  const compact = useContext(CompactRail);
+  if (compact === null) return children;
+  return (
+    <ActionTip label={label} disabled={!compact || disabled} side="right">
+      {children}
+    </ActionTip>
+  );
+}
+
 function AccountMenu({
   user,
   active,
@@ -60,38 +85,55 @@ function AccountMenu({
   close: () => void;
   logout: () => void;
 }) {
+  const t = useTranslation();
+
   const id = useId();
+  const compact = useContext(CompactRail);
   const menu = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [animate, setAnimate] = useState(false);
   const name = user.name || user.email;
   function dismiss() {
     menu.current?.hidePopover();
     close();
   }
   return (
-    <div className="identity">
-      <button
-        className="account-trigger"
-        type="button"
-        popoverTarget={id}
-        aria-label={`Account menu for ${name}`}
-        aria-current={active ? "page" : undefined}
-        title={name}
+    <div className="identity" data-menu-motion={animate}>
+      <RailTooltip label={`${t("Account")} · ${name}`} disabled={open}>
+        <button
+          className="account-trigger"
+          type="button"
+          popoverTarget={id}
+          aria-label={`${t("Account menu for")} ${name}`}
+          aria-current={active ? "page" : undefined}
+          title={compact || open ? undefined : name}
+          onClick={(event) => setAnimate(event.detail > 0)}
+        >
+          <b className="avatar">{name.slice(0, 1).toUpperCase()}</b>
+          <span className="account-details">
+            <span className="account-name">{name}</span>
+            <ChevronUp />
+          </span>
+        </button>
+      </RailTooltip>
+      <div
+        id={id}
+        ref={menu}
+        className="account-menu"
+        popover="auto"
+        onToggle={(event) => setOpen(event.newState === "open")}
       >
-        <b className="avatar">{name.slice(0, 1).toUpperCase()}</b>
-        <span>{name}</span>
-        <ChevronUp />
-      </button>
-      <div id={id} ref={menu} className="account-menu" popover="auto">
         <strong>{name}</strong>
         <small>{user.email}</small>
         <a href={profileHref} onClick={dismiss}>
           <UserRound />
-          Profile
+          {t("Profile")}
         </a>
         <div className="appearance-row">
-          Appearance
+          {t("Appearance")}
           <ThemePicker />
         </div>
+        <LanguagePicker />
         <div className="sign-out">
           <button
             type="button"
@@ -101,7 +143,7 @@ function AccountMenu({
             }}
           >
             <LogOut />
-            Sign out
+            {t("Sign out")}
           </button>
         </div>
       </div>
@@ -122,6 +164,8 @@ export function Sidebar({
   onDraft: (form: Form) => void;
   children: ReactNode;
 }) {
+  const t = useTranslation();
+
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const { panel: assistant, setPanel: showAssistant } = useAssistantSession();
   const [view, setView] = useState<AssistantView>();
@@ -136,38 +180,45 @@ export function Sidebar({
     window.addEventListener("hashchange", onNavigate);
     return () => window.removeEventListener("hashchange", onNavigate);
   }, []);
-  const [compact, setCompact] = useState(false);
+  const [{ compact, animate }, setRail] = useState({ compact: false, animate: false });
   const active = page.split("/")[0];
-  const screen =
-    active === profileHref
-      ? "Account"
-      : (items.find(([href]) => href === active)?.[1] ?? "Dashboard");
+  const activeIndex = items.findIndex(([href]) => href === active);
+  const screen = active === profileHref ? "Account" : (items[activeIndex]?.[1] ?? "Dashboard");
   const menu = (
     <div className="rail">
       <div className="row">
-        <Brand />
+        <RailTooltip label={t("Boli home")}>
+          <Brand />
+        </RailTooltip>
         <button
           type="button"
           className="icon mobile"
-          aria-label="Close navigation"
+          aria-label={t("Close navigation")}
           onClick={() => drawer.current?.close()}
         >
           <X />
         </button>
       </div>
-      <nav aria-label="Workspace">
+      <nav aria-label={t("Workspace")}>
+        {activeIndex >= 0 && (
+          <div
+            aria-hidden="true"
+            className="rail-highlight"
+            style={{ "--active-row": activeIndex } as CSSProperties}
+          />
+        )}
         {items.map(([href, label, Icon]) => (
-          <a
-            key={href}
-            href={href}
-            title={label}
-            aria-label={label}
-            onClick={() => drawer.current?.close()}
-            aria-current={active === href ? "page" : undefined}
-          >
-            <Icon />
-            <span>{label}</span>
-          </a>
+          <RailTooltip key={href} label={t(label)}>
+            <a
+              href={href}
+              aria-label={t(label)}
+              onClick={() => drawer.current?.close()}
+              aria-current={active === href ? "page" : undefined}
+            >
+              <Icon />
+              <span>{t(label)}</span>
+            </a>
+          </RailTooltip>
         ))}
       </nav>
       <AccountMenu
@@ -179,46 +230,58 @@ export function Sidebar({
     </div>
   );
   return (
-    <div className="shell" data-compact={compact}>
-      <aside className="desktop">{menu}</aside>
-      <dialog ref={drawer} className="drawer" aria-label="Navigation">
+    <div className="shell" data-compact={compact} data-rail-motion={animate}>
+      <aside className="desktop">
+        <CompactRail.Provider value={compact}>
+          <Tooltip.Provider delay={250}>{menu}</Tooltip.Provider>
+        </CompactRail.Provider>
+      </aside>
+      <dialog ref={drawer} className="drawer" aria-label={t("Navigation")}>
         {menu}
       </dialog>
-      <div className="surface">
-        <div className="app-bar" data-scrolled={scrolled}>
-          <button
-            className="desktop icon"
-            type="button"
-            aria-label={compact ? "Expand sidebar" : "Collapse sidebar"}
-            aria-expanded={!compact}
-            onClick={() => setCompact(!compact)}
-          >
-            <PanelLeft />
-          </button>
-          <button
-            className="mobile icon"
-            type="button"
-            aria-label="Open navigation"
-            onClick={() => drawer.current?.showModal()}
-          >
-            <Menu />
-          </button>
-          <div className="breadcrumbs">
-            <h1>{screen === "Account" ? "Profile" : screen}</h1>
+      <div className="workspace-split">
+        <div className="surface">
+          <div className="app-bar" data-scrolled={scrolled}>
+            <button
+              className="desktop icon"
+              type="button"
+              title={
+                compact
+                  ? t("Sidebar collapsed · Expand sidebar")
+                  : t("Sidebar expanded · Collapse sidebar")
+              }
+              aria-label={compact ? t("Expand sidebar") : t("Collapse sidebar")}
+              aria-expanded={!compact}
+              onClick={(event) => setRail({ compact: !compact, animate: event.detail > 0 })}
+            >
+              <PanelLeft className="rail-toggle" aria-hidden="true">
+                <path className="rail-fill" d="M4 4h5v16H4z" fill="currentColor" stroke="none" />
+                <path className="rail-arrow" d="m16.5 9-3 3 3 3" />
+              </PanelLeft>
+            </button>
+            <button
+              className="mobile icon"
+              type="button"
+              aria-label={t("Open navigation")}
+              onClick={() => drawer.current?.showModal()}
+            >
+              <Menu />
+            </button>
+            <div className="breadcrumbs">
+              <h1>{t(screen === "Account" ? "Profile" : screen)}</h1>
+            </div>
+            <div ref={setSlot} className="toolbar-slot" />
+            <button
+              type="button"
+              className="icon assistant-trigger"
+              title={t("Assistant")}
+              aria-label={t("Assistant")}
+              aria-expanded={!!assistant}
+              onClick={() => showAssistant((v) => (v ? false : "auto"))}
+            >
+              <MessageCircle />
+            </button>
           </div>
-          <div ref={setSlot} className="toolbar-slot" />
-          <button
-            type="button"
-            className="icon assistant-trigger"
-            title="Assistant"
-            aria-label="Assistant"
-            aria-expanded={!!assistant}
-            onClick={() => showAssistant((v) => (v ? false : "auto"))}
-          >
-            <MessageCircle />
-          </button>
-        </div>
-        <div className="workspace-split">
           <div
             className="workspace-pane"
             ref={pane}
@@ -230,19 +293,19 @@ export function Sidebar({
               </SetAssistantView.Provider>
             </StartSurvey.Provider>
           </div>
-          {assistant !== undefined && (
-            <Suspense fallback={null}>
-              <AssistantDock
-                key={page}
-                open={!!assistant}
-                screen={screen}
-                view={view?.page === screen ? view : undefined}
-                close={() => showAssistant(false)}
-                apply={onDraft}
-              />
-            </Suspense>
-          )}
         </div>
+        {assistant !== undefined && (
+          <Suspense fallback={null}>
+            <AssistantDock
+              key={page}
+              open={!!assistant}
+              screen={screen}
+              view={view?.page === screen ? view : undefined}
+              close={() => showAssistant(false)}
+              apply={onDraft}
+            />
+          </Suspense>
+        )}
       </div>
     </div>
   );

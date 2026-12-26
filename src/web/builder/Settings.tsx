@@ -12,6 +12,9 @@ import {
   temporal,
   timeInput,
 } from "../../builder";
+import { ActionButton } from "../ActionTip";
+import { Dropdown } from "../Dropdown";
+import { useTranslation } from "../Language";
 import type { EditorProps } from "./Logic";
 
 export function readList(source: string, xml: boolean) {
@@ -61,12 +64,14 @@ export function readList(source: string, xml: boolean) {
   return labels;
 }
 export function ImportList({ set }: { set: EditorProps["set"] }) {
+  const t = useTranslation();
+
   const [error, setError] = useState("");
   return (
     <>
       <label className="import-list">
         <Upload />
-        Import CSV or XML
+        {t("Import CSV or XML")}
         <input
           type="file"
           accept=".csv,.tsv,.xml"
@@ -86,11 +91,13 @@ export function ImportList({ set }: { set: EditorProps["set"] }) {
           }}
         />
       </label>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
     </>
   );
 }
 export function Details({ field: f, fields, set }: EditorProps) {
+  const t = useTranslation();
+
   const before = fields.slice(
     0,
     fields.findIndex((q) => q.id === f.id),
@@ -100,10 +107,12 @@ export function Details({ field: f, fields, set }: EditorProps) {
   const input = automatic(f.kind) || f.kind === "note";
   return (
     <>
-      {device(f.kind) && <small>Choose a replacement type to use this question by phone.</small>}
+      {device(f.kind) && (
+        <small>{t("Choose a replacement type to use this question by phone.")}</small>
+      )}
       {f.kind === "hidden" && (
         <label className="limits">
-          Fixed value
+          {t("Fixed value")}
           <input
             value={f.defaultValue ?? ""}
             maxLength={400}
@@ -114,21 +123,19 @@ export function Details({ field: f, fields, set }: EditorProps) {
       {f.kind === "calculate" && (
         <div className="calc">
           <label>
-            Operation
-            <select
+            {t("Operation")}
+            <Dropdown
               value={calc.fn}
-              onChange={(e) =>
-                set({ calculation: { fn: e.target.value as typeof calc.fn, sources: [] } })
+              onValueChange={(selectedValue) =>
+                set({ calculation: { fn: selectedValue as typeof calc.fn, sources: [] } })
               }
-            >
-              {Object.entries(calculations).map(([k, name]) => (
-                <option key={k} value={k}>
-                  {name}
-                </option>
-              ))}
-            </select>
+              options={Object.entries(calculations).map(([value, name]) => ({
+                value,
+                label: t(name),
+              }))}
+            />
           </label>
-          <small>Select earlier inputs in order.</small>
+          <small>{t("Select earlier inputs in order.")}</small>
           {before
             .filter((q) => numeric(q.kind) || calc.fn === "count")
             .map((q) => {
@@ -148,7 +155,7 @@ export function Details({ field: f, fields, set }: EditorProps) {
                     })
                   }
                 >
-                  {order === -1 ? "+" : order + 1} · {q.text || "Untitled"}
+                  {order === -1 ? "+" : order + 1} · {q.text || t("Untitled")}
                 </button>
               );
             })}
@@ -156,25 +163,25 @@ export function Details({ field: f, fields, set }: EditorProps) {
       )}
       {grid(f.kind) && (
         <div className="options">
-          <small>Rows</small>
+          <small>{t("Rows")}</small>
           {rows.map((row, i) => (
             <div key={String(i + 1)} className="row">
               <input
-                aria-label={`Row ${i + 1}`}
+                aria-label={`${t("Row")} ${i + 1}`}
                 value={row}
-                placeholder={`Row ${i + 1}`}
+                placeholder={`${t("Row")} ${i + 1}`}
                 maxLength={80}
                 onChange={(e) => set({ rows: rows.with(i, e.target.value) })}
               />
-              <button
+              <ActionButton
                 type="button"
                 className="icon"
-                aria-label="Remove row"
+                aria-label={t("Remove row")}
                 disabled={rows.length <= 1}
                 onClick={() => set({ rows: rows.toSpliced(i, 1) })}
               >
                 <X />
-              </button>
+              </ActionButton>
             </div>
           ))}
           <button
@@ -184,17 +191,17 @@ export function Details({ field: f, fields, set }: EditorProps) {
             onClick={() => set({ rows: [...rows, ""] })}
           >
             <Plus />
-            Add row
+            {t("Add row")}
           </button>
         </div>
       )}
       {!input && (
         <details className="question-settings">
-          <summary>Options</summary>
+          <summary>{t("Options")}</summary>
           <div className="setting-grid">
             {(["hint", "guidance", "requiredMessage"] as const).map((key, i) => (
               <label key={key}>
-                {["Respondent hint", "Agent guidance", "Required message"][i]}
+                {[t("Respondent hint"), t("Agent guidance"), t("Required message")][i]}
                 <input
                   maxLength={200}
                   value={f[key] ?? ""}
@@ -204,18 +211,20 @@ export function Details({ field: f, fields, set }: EditorProps) {
             ))}
             {!arrayAnswer(f.kind) && !device(f.kind) && f.kind !== "acknowledge" && (
               <label htmlFor={`default-${f.id}`}>
-                Default answer
+                {t("Default answer")}
                 {choices(f).length ? (
-                  <select
+                  <Dropdown
                     id={`default-${f.id}`}
                     value={f.defaultValue ?? ""}
-                    onChange={(e) => set({ defaultValue: e.target.value })}
-                  >
-                    <option value="">None</option>
-                    {choices(f).map((v, i) => (
-                      <option key={String(i + 1)}>{v}</option>
-                    ))}
-                  </select>
+                    onValueChange={(selectedValue) => set({ defaultValue: selectedValue })}
+                    options={[
+                      { value: "", label: t("None") },
+                      ...choices(f).map((v) => ({
+                        value: v,
+                        label: f.kind === "yesno" || f.kind === "acknowledge" ? t(v) : v,
+                      })),
+                    ]}
+                  />
                 ) : (
                   <input
                     type={temporal(f.kind) ? timeInput(f.kind) : "text"}
@@ -234,7 +243,7 @@ export function Details({ field: f, fields, set }: EditorProps) {
                   checked={!!f.other}
                   onChange={(e) => set({ other: e.target.checked })}
                 />{" "}
-                Allow other answers
+                {t("Allow other answers")}
               </label>
             )}
           </div>

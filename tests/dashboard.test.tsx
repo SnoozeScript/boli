@@ -11,6 +11,8 @@ import {
   ResponsesPage,
   responseRoute,
 } from "../src/web/ResponsesPage";
+import { StartSurvey } from "../src/web/Sidebar";
+import { StudioLoader } from "../src/web/StudioLoader";
 
 const passive = {
   request: async (): Promise<never> => {
@@ -36,6 +38,33 @@ test("an empty dashboard starts from a blank survey without templates", () => {
   expect(html).not.toContain("Search surveys");
 });
 
+test("survey setup can open a blank draft and labels each value that carries into the builder", () => {
+  const html = renderToStaticMarkup(
+    <StartSurvey.Provider value={() => {}}>
+      <Dashboard
+        page="#dashboard"
+        workspace={{ surveys: [], calls: [], live: false }}
+        busy={false}
+        refresh={() => {}}
+        {...passive}
+      />
+    </StartSurvey.Provider>,
+  );
+  expect(html).toMatch(/Survey name<input[^>]*maxLength="100"/i);
+  expect(html).toContain('aria-label="Survey language"');
+  expect(html).toMatch(/First question<textarea[^>]*maxLength="400"/i);
+  expect(html).toMatch(/<button[^>]*type="submit">Open builder/);
+  expect(html).toContain("Blank survey");
+  expect(html).not.toContain("survey-overview");
+});
+
+test("the builder announces loading once and exposes no inactive buttons", () => {
+  const html = renderToStaticMarkup(<StudioLoader />);
+  expect(html.match(/role="status"/g)).toHaveLength(1);
+  expect(html).toContain("Opening builder");
+  expect(html).not.toContain("<button");
+});
+
 test("one saved survey keeps creation and counts available without an empty calls panel", () => {
   const survey = {
     id: "hackathon",
@@ -48,12 +77,71 @@ test("one saved survey keeps creation and counts available without an empty call
   expect(html).toContain('aria-label="First survey question"');
   expect(html).toContain('aria-label="Survey language"');
   expect(html).toContain('id="survey-overview"');
+  expect(html).toContain('aria-label="Refresh overview"');
+  expect(html).not.toContain('popover="auto"');
   expect(html).toContain("Saved surveys<strong>1</strong>");
   expect(html).toContain("Recent responses<strong>0</strong>");
+  expect(html).toContain('<table aria-labelledby="survey-list-title">');
+  expect(html).toContain('<th scope="col">Language</th>');
+  expect(html).toContain('<th scope="row"><a href="#studio/hackathon"');
   expect(html).toContain('aria-label="Hackathon, English, 1 question"');
   expect(html).not.toContain("Recent calls");
   expect(render(data, "#surveys")).not.toContain("First survey question");
   expect(render(data, "#calls")).toContain("No calls yet");
+});
+
+test("the full list offers sorting and the same starter as the dashboard when empty", () => {
+  const data = { surveys: [{ ...example("English"), id: "sample" }], calls: [], live: false };
+  const full = render(data, "#surveys");
+  expect(full).toContain('class="survey-total">1');
+  expect(full).toContain('aria-label="Sort surveys"');
+  expect(full).toContain('<button type="button">Questions');
+  expect(render(data)).not.toContain('<button type="button">Questions');
+  const empty = render({ ...data, surveys: [] }, "#surveys");
+  expect(empty).toContain("Create your first survey");
+  expect(empty).toContain("Open builder");
+  expect(empty).not.toContain("<table");
+});
+
+test("call history and responses show the same public answers and calculated values", () => {
+  const fields = [
+    { ...blank("Opt in"), participation: true as const },
+    { ...blank("Internal"), kind: "hidden" as const },
+    { ...blank("Read this"), kind: "note" as const },
+    blank("Score"),
+    { ...blank("Double"), kind: "calculate" as const },
+  ];
+  const survey = {
+    id: "sample",
+    title: "Visit",
+    language: "English" as const,
+    fields,
+    questions: fields.map((f) => f.text),
+  };
+  const item = {
+    id: "call",
+    surveyId: survey.id,
+    createdAt: "2026-12-01T05:00:00Z",
+    mode: "phone" as const,
+    status: "connected",
+    answers: ["private consent", "private value", "private note", "five", "ten"],
+    finishedAt: null,
+    campaignName: null,
+  };
+  const workspace = { surveys: [survey, { ...survey, id: "other" }], calls: [item], live: false };
+  const history = render(workspace, "#calls");
+  expect(history).toContain('aria-label="Filter by survey"');
+  for (const html of [
+    history,
+    render(workspace),
+    renderToStaticMarkup(<ResponseRow survey={survey} item={item} />),
+  ]) {
+    expect(html).not.toContain("private");
+    expect(html).not.toContain("Internal");
+    expect(html).toContain("five");
+    expect(html).toContain("(calculated)");
+    expect(html).toContain("ten");
+  }
 });
 
 test("only the calling operator can open a paid call from dashboard or surveys", () => {
@@ -84,7 +172,7 @@ test("incompatible language or device fields explain the issue and cannot dial",
     { ...survey, fields: [device] },
   ]) {
     const html = renderToStaticMarkup(<DirectCall survey={blocked} {...passive} />);
-    expect(html).toContain(blocked.language === "Urdu" ? "text only" : "device inputs");
+    expect(html).toContain(blocked.language === "Urdu" ? "supported language" : "device inputs");
     expect(html).toContain('href="#studio/water"');
     expect(html).not.toContain("Place paid call");
     expect(prepareCall(blocked, passive.request).submit("+15550100123", true)).toBeUndefined();
@@ -199,6 +287,8 @@ test("the dashboard links surveys and pairs each response with its original ques
   expect(html).toContain('href="#studio/water"');
   expect(html).toContain("Search surveys");
   expect(html).toContain("Recent responses<strong>1</strong>");
+  expect(html).toContain('id="responses-water">1');
+  expect(html).toContain('id="responses-other">0');
   expect(html).toContain(survey.questions[0] ?? "Missing Hindi question");
   expect(html).toContain("हैंडपंप");
   expect(html).toContain("No answers recorded.");

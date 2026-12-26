@@ -107,6 +107,7 @@ export function demoRoutes(
     const input = z
       .object({
         form: formSchema,
+        outputLanguage: z.enum(languages).default("English"),
         rows: z
           .array(z.array(z.string().trim().max(2000).nullable()).max(10))
           .min(1)
@@ -125,7 +126,7 @@ export function demoRoutes(
     if (!safe.some((row) => row.some(Boolean)))
       return c.json({ error: "No analyzable answers." }, 400);
     try {
-      return c.json(await speech.report(form, safe, c.req.raw.signal));
+      return c.json(await speech.report(form, safe, c.req.raw.signal, input.data.outputLanguage));
     } catch {
       return c.json({ error: "Could not generate a report aligned with these responses." }, 502);
     }

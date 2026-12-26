@@ -75,13 +75,13 @@ test("assistant and speech defaults can use different profiles and only Sarvam k
       change={() => {}}
     />,
   );
-  const [chat, speech] = html.split("</select>");
-  expect(chat).toContain("Boli default · Default chat");
-  expect(chat).toContain('value="first" selected=""');
-  expect(chat).toContain('value="second"');
-  expect(speech).toContain("Boli default · Sarvam");
-  expect(speech).toContain('value="second" selected=""');
-  expect(speech).not.toContain('value="first"');
+  const [chat, speech] = html.split("</button>");
+  expect(chat).toContain('data-value="first"');
+  expect(chat).toContain("Form writer · writing-2 · models.example.com");
+  expect(speech).toContain('data-value="second"');
+  expect(speech).toContain("Fieldwork");
+  expect(speech).not.toContain("Form writer");
+  expect(html).not.toContain("<select");
 });
 
 test("without a Sarvam key the voice selector is disabled and prompts to add one", () => {
@@ -93,8 +93,11 @@ test("without a Sarvam key the voice selector is disabled and prompts to add one
     />,
   );
   expect(html).toContain("Add a Sarvam model");
-  expect(html).toContain('aria-label="Voice and translation key" disabled=""');
-  expect(html).toContain('value="" selected="">Off');
+  const speech = html.split("</button>")[1];
+  expect(speech).toContain('aria-label="Voice and translation key"');
+  expect(speech).toContain('disabled=""');
+  expect(speech).toContain('data-value=""');
+  expect(speech).toContain(">Off<");
 });
 
 test("custom URLs accept a pasted chat endpoint but reject credentials, queries and HTTP", () => {
