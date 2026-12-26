@@ -6,6 +6,7 @@ import { z } from "zod";
 import { discussion, proposalRequest } from "../assistant";
 import { pages } from "../assistant-pages";
 import { formSchema, phoneCompatible, toDraft } from "../builder";
+import { assignedModel, assistantModel } from "../model-tasks";
 import { hasCalling, languages } from "../shared";
 import type { assistant } from "./assistant";
 import { assistantTurn } from "./assistant-actions";
@@ -105,7 +106,7 @@ export function surveys(
   api.route("/workspace", responseRoutes(db));
   const models = modelConfig(db, process.env.BETTER_AUTH_SECRET ?? "", ai);
   api.route("/workspace/models", models.routes);
-  api.route("/workspace/demo", demoRoutes(ai, models.speech));
+  api.route("/workspace/demo", demoRoutes(ai, models.speech, models.analysis));
   const summary = {
     reason: dispatchJobs.reason,
     id: calls.id,
@@ -141,7 +142,17 @@ export function surveys(
   api.get("/workspace/data", async (c) => {
     const id = c.get("userId");
     const owner = eq(table.ownerId, id);
-    const draftModel = await models.active(id);
+    const directory = await models.directory(id);
+    const profiles = directory.available ? directory.models : [];
+    const draftModel = assistantModel(profiles, "draft");
+    const analysisModel = (task: "report" | "turn") => {
+      const profile = assignedModel(profiles, task);
+      return (
+        profile && { id: profile.id, model: profile.model, host: new URL(profile.baseUrl).host }
+      );
+    };
+    const report = analysisModel("report");
+    const turn = analysisModel("turn");
     const surveys = await db.select().from(table).where(owner).orderBy(desc(table.createdAt));
     const history = await db
       .select(summary)
@@ -154,7 +165,8 @@ export function surveys(
     return c.json({
       surveys,
       calls: history,
-      assistant: (await models.hasSpeech(id))
+      analysis: report || turn ? { report, turn } : undefined,
+      assistant: profiles.some((profile) => profile.speech)
         ? "Sarvam"
         : ai?.enabled(id)
           ? ai.provider
@@ -170,19 +182,31 @@ export function surveys(
   api.post("/workspace/assist/:action?", async (c) => {
     const id = c.get("userId");
     const body = await c.req
-      .json<{ modelId?: string; selectedProfile?: string; page?: string }>()
+      .json<{
+        modelId?: string;
+        selectedProfile?: string;
+        page?: string;
+        mode?: string;
+        taskModel?: string;
+      }>()
       .catch(() => null);
     const chosen = z.uuid().optional().safeParse(body?.selectedProfile);
     if (!chosen.success) return c.json({ error: "Invalid assistant selection." }, 400);
-    const custom = chosen.data ? { id: chosen.data } : await models.active(id);
+    const action = c.req.param("action");
+    const task = action === "chat" ? (body?.mode === "chat" ? "chat" : "auto") : "draft";
+    const custom = chosen.data
+      ? { id: chosen.data, model: undefined }
+      : await models.active(id, task);
     if (!custom && !ai?.enabled(id))
       return c.json({ error: "Choose an assistant model in AI models." }, 403);
-    if (custom?.id !== body?.modelId)
+    if (
+      custom?.id !== body?.modelId ||
+      (!chosen.data && body?.taskModel !== undefined && custom?.model !== body.taskModel)
+    )
       return c.json(
         { error: "Your selected model changed. Refresh before sending your survey." },
         409,
       );
-    const action = c.req.param("action");
     if (action === "chat") {
       const input = discussion.safeParse(body);
       if (!input.success)
@@ -212,7 +236,15 @@ export function surveys(
         try {
           const turn = assistantTurn(db, id, input.data, page === "Builder");
           const content = custom
-            ? await models.chat(id, custom.id, messages, signal, !!chosen.data, turn)
+            ? await models.chat(
+                id,
+                custom.id,
+                messages,
+                signal,
+                !!chosen.data,
+                turn,
+                body?.taskModel,
+              )
             : await ai?.chat(messages, signal, turn);
           if (!content) throw new Error("No reply");
           return Response.json({
@@ -234,7 +266,7 @@ export function surveys(
     return assistantResponse(c, async (signal) => {
       try {
         const form = custom
-          ? await models.propose(id, custom.id, input.data, signal, !!chosen.data)
+          ? await models.propose(id, custom.id, input.data, signal, !!chosen.data, body?.taskModel)
           : await ai?.propose(id, input.data, signal);
         if (!form)
           return Response.json({ error: "Wait ten seconds before trying again." }, { status: 429 });

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 72">
+  <title>Two woven speech bubbles</title>
+  <defs>
+    <pattern color="white" id="weave" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path fill="currentColor" opacity=".12" d="M0 0h24v24H0z"/>
+      <g stroke="currentColor" stroke-width="1.35">
+        <path d="M1 0v12m2.5-12v12M6 0v12M8.5 0v12M11 0v12M12 13h12m-12 2.5h12M12 18h12m-12 2.5h12M12 23h12"/>
+        <path d="M12 3l3-3m-3 7 7-7m-7 11L23 0m-7 12 8-8m-4 8 4-4M0 16l8 8m-8-4 4 4M0 12l12 12M4 12l8 8m-4-8 4 4"/>
+      </g>
+    </pattern>
+    <mask id="threads">
+      <path fill="url(#weave)" d="M0 0h108v72H0z"/>
+    </mask>
+    <linearGradient id="gold" x2="1" y2="1">
+      <stop stop-color="#edbd60"/>
+      <stop offset="1" stop-color="#d89736"/>
+    </linearGradient>
+    <linearGradient id="jade" x2="1" y2=".6">
+      <stop stop-color="#79bf96"/>
+      <stop offset="1" stop-color="#338973"/>
+    </linearGradient>
+  </defs>
+  <g mask="url(#threads)">
+    <path fill="url(#gold)" d="M0 0h60v24H24L12 36V24H0z"/>
+    <path fill="url(#jade)" d="M36 30h72v30H96v12L84 60H36z"/>
+  </g>
+</svg>

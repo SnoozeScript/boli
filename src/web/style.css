@@ -44,7 +44,7 @@ button {
   justify-content: center;
   font-weight: 650;
   font-size: 14px;
-  background: white;
+  background: var(--panel, white);
   border: 1px solid #d5dcd6;
   border-radius: 10px;
   padding: 11px 15px;
@@ -186,7 +186,7 @@ p {
   border-radius: 22px;
   overflow-wrap: anywhere;
   padding: 30px;
-  background: white;
+  background: var(--panel, white);
   border: 1px solid var(--line);
 }
 fieldset {
@@ -220,14 +220,14 @@ select {
   display: block;
   min-width: 0;
   width: 100%;
-  background: white;
-  border: 1px solid #d6ddd6;
+  background: var(--panel, white);
+  border: 1px solid var(--field-line, #d6ddd6);
   border-radius: 10px;
   padding: 12px 14px;
   font-size: 16px;
   font-weight: 450;
   line-height: 1.4;
-  color: #193b32;
+  color: var(--ink, #193b32);
 }
 textarea {
   resize: vertical;
@@ -269,8 +269,8 @@ strong {
   color: inherit;
 }
 button:hover:not(:disabled) {
-  background: #e6efe6;
-  color: #15442e;
+  background: var(--hover, #e6efe6);
+  color: var(--ink, #15442e);
 }
 .note {
   padding: 18px 12px;
@@ -289,8 +289,8 @@ details {
 [role="status"] {
   padding: 15px 20px;
   border-radius: 12px;
-  background: #feeddc;
-  color: #6a3713;
+  background: var(--warning-bg, #feeddc);
+  color: var(--warning, #6a3713);
 }
 @media (max-width: 800px) {
   .layout {

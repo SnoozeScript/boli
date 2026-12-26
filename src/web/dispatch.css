@@ -1,9 +1,9 @@
 .dispatch-panel {
-  padding: 14px 18px;
-  background: #fff;
+  padding: 18px 20px;
+  background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 8px;
-  font-size: 13px;
+  border-radius: 12px;
+  font-size: 14px;
 }
 .dispatch-panel > div,
 .dispatch-panel form,
@@ -28,18 +28,19 @@ label.participation-choice {
   margin-top: 6px;
 }
 .dispatch-panel [role="alert"] {
-  color: #a3371e;
+  color: var(--danger);
 }
-.dispatch-panel input,
-.dispatch-panel button {
-  border-radius: 6px;
+.dispatch-panel input[type="tel"] {
+  border-radius: 10px;
   padding: 7px 10px;
-  width: auto;
-  font-size: 13px;
+  margin: 0;
+  width: min(100%, 230px);
+  font-size: 14px;
+  border-color: var(--field-line);
 }
 label.participation-choice {
   flex-wrap: nowrap;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 470;
 }
 label.participation-choice input[type="checkbox"] {

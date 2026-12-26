@@ -118,6 +118,7 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
           <Studio
             request={request}
             assistant={workspace.assistant}
+            analysis={workspace.analysis}
             seed={seed}
             onCopy={(survey) =>
               setWorkspace(

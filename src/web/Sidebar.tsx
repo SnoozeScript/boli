@@ -1,4 +1,5 @@
 import {
+  ChevronUp,
   Cpu,
   Files,
   LayoutDashboard,
@@ -8,7 +9,7 @@ import {
   MessageSquareText,
   PanelLeft,
   PhoneCall,
-  Settings2,
+  UserRound,
   X,
 } from "lucide-react";
 import {
@@ -18,29 +19,92 @@ import {
   Suspense,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
 } from "react";
 import { createPortal } from "react-dom";
 import type { Form } from "../builder";
+import { ThemePicker } from "./Appearance";
 import type { Member } from "./auth";
 import { Brand } from "./pages";
 
 const AssistantDock = lazy(() => import("./AssistantDock"));
 const Actions = createContext<HTMLDivElement | null>(null);
+export const StartSurvey = createContext<((form: Form) => void) | null>(null);
 export function Toolbar({ children }: { children: ReactNode }) {
   const slot = useContext(Actions);
   return slot ? createPortal(children, slot) : children;
 }
 
+const profileHref = "#account";
 const items = [
   ["#dashboard", "Dashboard", LayoutDashboard],
   ["#surveys", "Surveys", Files],
   ["#responses", "Responses", MessageSquareText],
   ["#calls", "Call history", PhoneCall],
   ["#models", "AI models", Cpu],
-  ["#account", "Account", Settings2],
 ] as const;
+
+function AccountMenu({
+  user,
+  active,
+  close,
+  logout,
+}: {
+  user: Member;
+  active: boolean;
+  close: () => void;
+  logout: () => void;
+}) {
+  const id = useId();
+  const menu = useRef<HTMLDivElement>(null);
+  const name = user.name || user.email;
+  function dismiss() {
+    menu.current?.hidePopover();
+    close();
+  }
+  return (
+    <div className="identity">
+      <button
+        className="account-trigger"
+        type="button"
+        popoverTarget={id}
+        aria-label={`Account menu for ${name}`}
+        aria-current={active ? "page" : undefined}
+        title={name}
+      >
+        <b className="avatar">{name.slice(0, 1).toUpperCase()}</b>
+        <span>{name}</span>
+        <ChevronUp />
+      </button>
+      <div id={id} ref={menu} className="account-menu" popover="auto">
+        <strong>{name}</strong>
+        <small>{user.email}</small>
+        <a href={profileHref} onClick={dismiss}>
+          <UserRound />
+          Profile
+        </a>
+        <div className="appearance-row">
+          Appearance
+          <ThemePicker />
+        </div>
+        <div className="sign-out">
+          <button
+            type="button"
+            onClick={() => {
+              dismiss();
+              logout();
+            }}
+          >
+            <LogOut />
+            Sign out
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function Sidebar({
   user,
@@ -57,19 +121,24 @@ export function Sidebar({
 }) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [assistant, showAssistant] = useState<boolean>();
+  const [scrolled, setScrolled] = useState(false);
+  const pane = useRef<HTMLDivElement>(null);
   const drawer = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const close = () => {
+    const onNavigate = () => {
+      pane.current?.scrollTo(0, 0);
       drawer.current?.close();
       if (location.hash === "#models") showAssistant(false);
     };
-    window.addEventListener("hashchange", close);
-    return () => window.removeEventListener("hashchange", close);
+    window.addEventListener("hashchange", onNavigate);
+    return () => window.removeEventListener("hashchange", onNavigate);
   }, []);
   const [compact, setCompact] = useState(false);
   const active = page.split("/")[0];
-  const screen = items.find(([href]) => href === active)?.[1] ?? "Dashboard";
-  const name = user.name || user.email;
+  const screen =
+    active === profileHref
+      ? "Account"
+      : (items.find(([href]) => href === active)?.[1] ?? "Dashboard");
   const menu = (
     <div className="rail">
       <div className="row">
@@ -98,24 +167,12 @@ export function Sidebar({
           </a>
         ))}
       </nav>
-      <div className="identity">
-        <a href="#account" title={name}>
-          <b>{name.slice(0, 1).toUpperCase()}</b>
-          <div>
-            <strong>{name}</strong>
-            <small>{user.email}</small>
-          </div>
-        </a>
-        <button
-          type="button"
-          className="icon"
-          aria-label="Sign out"
-          title="Sign out"
-          onClick={logout}
-        >
-          <LogOut />
-        </button>
-      </div>
+      <AccountMenu
+        user={user}
+        active={active === profileHref}
+        close={() => drawer.current?.close()}
+        logout={logout}
+      />
     </div>
   );
   return (
@@ -125,7 +182,7 @@ export function Sidebar({
         {menu}
       </dialog>
       <div className="surface">
-        <div className="app-bar">
+        <div className="app-bar" data-scrolled={scrolled}>
           <button
             className="desktop icon"
             type="button"
@@ -144,7 +201,7 @@ export function Sidebar({
             <Menu />
           </button>
           <div className="breadcrumbs">
-            <h1>{screen}</h1>
+            <h1>{screen === "Account" ? "Profile" : screen}</h1>
           </div>
           <div ref={setSlot} className="toolbar-slot" />
           <button
@@ -159,8 +216,14 @@ export function Sidebar({
           </button>
         </div>
         <div className="workspace-split">
-          <div className="workspace-pane">
-            <Actions.Provider value={slot}>{children}</Actions.Provider>
+          <div
+            className="workspace-pane"
+            ref={pane}
+            onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}
+          >
+            <StartSurvey.Provider value={onDraft}>
+              <Actions.Provider value={slot}>{children}</Actions.Provider>
+            </StartSurvey.Provider>
           </div>
           {assistant !== undefined && (
             <Suspense fallback={null}>

@@ -1,13 +1,22 @@
 import "@fontsource-variable/dm-sans";
+import "@fontsource/noto-sans-bengali/bengali-400.css";
+import "@fontsource/noto-sans-bengali/bengali-500.css";
 import "@fontsource/noto-sans-bengali/bengali-600.css";
+import "@fontsource/noto-sans-devanagari/devanagari-400.css";
+import "@fontsource/noto-sans-devanagari/devanagari-500.css";
 import "@fontsource/noto-sans-devanagari/devanagari-600.css";
+import "@fontsource/noto-sans-kannada/kannada-400.css";
+import "@fontsource/noto-sans-kannada/kannada-500.css";
 import "@fontsource/noto-sans-kannada/kannada-600.css";
 import "./style.css";
 import "./home.css";
 import "./workspace.css";
+import "./overview.css";
+import "./profile.css";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Form } from "../builder";
+import { AppearanceProvider } from "./Appearance";
 import { Account, authClient, Login } from "./auth";
 import { ModelsPage } from "./Models";
 import { Footer, Header, Home } from "./pages";
@@ -121,4 +130,9 @@ function App() {
   );
 }
 const root = document.getElementById("root");
-if (root) createRoot(root).render(<App />);
+if (root)
+  createRoot(root).render(
+    <AppearanceProvider>
+      <App />
+    </AppearanceProvider>,
+  );

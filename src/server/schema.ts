@@ -13,6 +13,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { Field } from "../builder";
+import type { TaskModels } from "../model-tasks";
 import { languages } from "../shared";
 
 export * from "./dispatch-schema";
@@ -193,6 +194,7 @@ export const modelProfiles = pgTable(
     encryptedKey: text("encrypted_key").notNull(),
     active: boolean("active").notNull().default(false),
     speech: boolean("speech").notNull().default(false),
+    tasks: jsonb("tasks").$type<TaskModels>().notNull().default({}),
     createdAt: created(),
     updatedAt: updated(),
   },

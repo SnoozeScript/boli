@@ -1,19 +1,80 @@
 import {
+  ArrowUp,
+  ChartColumn,
+  ChevronDown,
   ChevronRight,
   FileText,
   Languages,
-  MessageSquareText,
   PhoneCall,
   PhoneOutgoing,
   Plus,
   RefreshCw,
   Search,
 } from "lucide-react";
-import { useState } from "react";
-import type { Call, Workspace } from "../shared";
+import { useContext, useRef, useState } from "react";
+import { toForm } from "../builder";
+import { type Call, type Language, languages, type Workspace } from "../shared";
 import { type CallRequest, DirectCall, evidence, hasResponse } from "./DirectCall";
 import { DispatchPanel } from "./DispatchPanel";
-import { Toolbar } from "./Sidebar";
+import { StartSurvey, Toolbar } from "./Sidebar";
+
+function SurveyStarter({ first }: { first: boolean }) {
+  const start = useContext(StartSurvey);
+  const [question, setQuestion] = useState("");
+  const [language, setLanguage] = useState<Language>("English");
+  const text = question.trim();
+  return (
+    <section className="survey-starter">
+      <h2>{first ? "Create your first survey" : "Start a voice survey"}</h2>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (text) start?.(toForm({ title: "", language, questions: [text] }));
+        }}
+      >
+        <textarea
+          rows={2}
+          aria-label="First survey question"
+          placeholder="Write your first question…"
+          maxLength={400}
+          value={question}
+          onChange={(event) => setQuestion(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
+        />
+        <div className="row">
+          <label className="starter-language">
+            <Languages aria-hidden="true" />
+            {language}
+            <ChevronDown aria-hidden="true" />
+            <select
+              aria-label="Survey language"
+              value={language}
+              onChange={(event) => setLanguage(event.target.value as Language)}
+            >
+              {languages.map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="cta"
+            type="submit"
+            disabled={!text || !start}
+            title="Continue in Studio"
+            aria-label="Continue in Studio"
+          >
+            <ArrowUp aria-hidden="true" />
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
 
 export function Dashboard({
   workspace,
@@ -33,6 +94,7 @@ export function Dashboard({
   const overview = page === "#dashboard";
   const { surveys, calls } = workspace;
   const [search, setSearch] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
   const [calling, setCalling] = useState<string>();
   const query = search.trim().toLowerCase();
   const filtered = surveys.filter((s) =>
@@ -46,85 +108,125 @@ export function Dashboard({
       New survey
     </a>
   );
-  if (page !== "#calls" && !surveys.length)
+  if (page === "#surveys" && !surveys.length)
     return (
       <main className="workspace first-survey">
-        <FileText aria-hidden="true" />
-        <h2>No surveys yet</h2>
+        <h2>Create your first survey</h2>
         <p>Start with a question or draft a survey with AI.</p>
         {create}
       </main>
     );
   return (
-    <main className="workspace dashboard">
-      <Toolbar>{create}</Toolbar>
-      {overview && (
-        <section className="stats" aria-label="Survey overview">
-          <div>
-            <FileText aria-hidden="true" />
-            Saved surveys<strong>{surveys.length}</strong>
+    <main className="workspace dashboard" data-overview={overview}>
+      <Toolbar>
+        {overview && surveys.length > 0 && (
+          <button
+            type="button"
+            className="plain overview-trigger"
+            popoverTarget="survey-overview"
+            aria-label="Survey overview"
+            title="Survey overview"
+          >
+            <ChartColumn />
+            <span>Overview</span>
+          </button>
+        )}
+        {create}
+      </Toolbar>
+      {overview && <SurveyStarter first={!surveys.length} />}
+      {overview && surveys.length > 0 && (
+        <section popover="auto" id="survey-overview" aria-label="Survey overview">
+          <div className="row">
+            <h2>Overview</h2>
+            <button type="button" className="plain" onClick={refresh} disabled={busy}>
+              <RefreshCw />
+              {busy ? "Refreshing…" : "Refresh"}
+            </button>
           </div>
-          <div>
-            <Languages aria-hidden="true" />
-            Languages<strong>{new Set(surveys.map((s) => s.language)).size}</strong>
-          </div>
-          <div>
-            <MessageSquareText aria-hidden="true" />
-            <a href="#responses">
-              Recent responses
-              <strong>{calls.filter((c) => hasResponse(c, byId.get(c.surveyId))).length}</strong>
-            </a>
+          <div className="stats">
+            <div>
+              Saved surveys<strong>{surveys.length}</strong>
+            </div>
+            <div>
+              Languages<strong>{new Set(surveys.map((s) => s.language)).size}</strong>
+            </div>
+            <div>
+              <a href="#responses">
+                Recent responses
+                <strong>{calls.filter((c) => hasResponse(c, byId.get(c.surveyId))).length}</strong>
+              </a>
+            </div>
           </div>
         </section>
       )}
-      {page !== "#calls" && (
-        <section className="sheet history">
+      {page !== "#calls" && surveys.length > 0 && (
+        <section className="history survey-history">
           <div className="row">
             <h2>{overview ? "Recent surveys" : "All surveys"}</h2>
-            {surveys.length > 0 && (
-              <div className="search">
-                <Search aria-hidden="true" />
-                <input
-                  type="search"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search by name or language"
-                  aria-label="Search surveys"
-                />
-              </div>
-            )}
+            <div className="search">
+              <Search aria-hidden="true" />
+              <input
+                ref={searchInput}
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={overview ? "Search" : "Search by name or language"}
+                title="Search by name or language"
+                aria-label="Search surveys"
+              />
+            </div>
           </div>
           {filtered.length === 0 ? (
-            <p>No surveys match your search.</p>
+            <div className="no-matches">
+              <p>No surveys match your search.</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  searchInput.current?.focus();
+                }}
+              >
+                Clear search
+              </button>
+            </div>
           ) : (
-            <ul className="surveys">
-              {(overview && !query ? filtered.slice(0, 5) : filtered).map((s) => (
-                <li key={s.id}>
-                  <a href={`#studio/${s.id}`}>
-                    <FileText aria-hidden="true" />
-                    <b>{s.title}</b>
-                    <small>
-                      {s.language} · {s.questions.length}{" "}
-                      {s.questions.length === 1 ? "question" : "questions"}
-                    </small>
-                    <span>Open</span>
-                  </a>
-                  {workspace.live && (
-                    <button
-                      type="button"
-                      className="survey-call"
-                      aria-label={`Call with ${s.title} in ${s.language}`}
-                      aria-haspopup="dialog"
-                      disabled={busy}
-                      onClick={() => setCalling(s.id)}
+            <div className="survey-list" data-live={workspace.live}>
+              <div className="list-labels" aria-hidden="true">
+                <span>Survey</span>
+                <span>Questions</span>
+              </div>
+              <ul className="surveys">
+                {(overview && !query ? filtered.slice(0, 5) : filtered).map((s) => (
+                  <li key={s.id}>
+                    <a
+                      href={`#studio/${s.id}`}
+                      aria-label={`${s.title}, ${s.language}, ${s.questions.length} ${s.questions.length === 1 ? "question" : "questions"}`}
                     >
-                      <PhoneOutgoing aria-hidden="true" />
-                      Call
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
+                      <FileText aria-hidden="true" />
+                      <b>{s.title}</b>
+                      <small>{s.language}</small>
+                      <span className="question-count">
+                        {s.questions.length}
+                        <span>{s.questions.length === 1 ? "question" : "questions"}</span>
+                      </span>
+                    </a>
+                    {workspace.live && (
+                      <button
+                        type="button"
+                        className="survey-call"
+                        aria-label={`Call with ${s.title} in ${s.language}`}
+                        aria-haspopup="dialog"
+                        disabled={busy}
+                        onClick={() => setCalling(s.id)}
+                      >
+                        <PhoneOutgoing aria-hidden="true" />
+                        Call
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           {overview && surveys.length > 5 && !query && (
             <a className="view-all" href="#surveys">
@@ -136,8 +238,8 @@ export function Dashboard({
       {page === "#calls" && workspace.liveAgent && (
         <DispatchPanel agent={workspace.liveAgent} request={request} />
       )}
-      {page !== "#surveys" && (
-        <section className="sheet history">
+      {(page === "#calls" || (overview && calls.length > 0)) && (
+        <section className="history">
           <div className="row">
             <h2>{overview ? "Recent calls" : "Latest 100 calls"}</h2>
             <button type="button" onClick={refresh} disabled={busy}>

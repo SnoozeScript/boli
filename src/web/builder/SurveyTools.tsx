@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { automatic, type Form, privateField } from "../../builder";
+import type { AnalysisModel } from "../../shared";
 import { hasCalling, type Language, languages } from "../../shared";
 import { previewParts, type Report } from "../../voice-survey";
 import { Dialog } from "./Dialog";
@@ -323,8 +324,8 @@ export function AudioPreview({ form, close }: Props) {
     <Dialog title="Questionnaire audio" close={close}>
       <p>
         Generate {parts.length} MP3 {parts.length === 1 ? "clip" : "clips"} in {form.language} with
-        Bulbul v4 Pro. Includes all conditional questions. Download clips before closing. Model
-        charges may apply.
+        your selected Bulbul voice model. Includes all conditional questions. Download clips before
+        closing. Model charges may apply.
       </p>
       <div className="dialog-actions">
         {clips.length < parts.length && (
@@ -365,7 +366,15 @@ export function AudioPreview({ form, close }: Props) {
 }
 
 export type Rows = (string | null)[][];
-export function Insights({ form, rows }: { form: Form; rows: Rows }) {
+export function Insights({
+  form,
+  rows,
+  selection,
+}: {
+  form: Form;
+  rows: Rows;
+  selection?: AnalysisModel;
+}) {
   const { busy, run, alert } = useJob();
   const [result, setResult] = useState<Report>();
   if (
@@ -405,9 +414,10 @@ export function Insights({ form, rows }: { form: Form; rows: Rows }) {
       ) : (
         <>
           <p>
-            Send {rows.length} {rows.length === 1 ? "response" : "responses"} to Sarvam for
-            analysis. Phone and email fields are excluded. Free text may contain personal details.
-            Model charges may apply.
+            Send {rows.length} {rows.length === 1 ? "response" : "responses"} to{" "}
+            {selection ? `${selection.model} at ${selection.host}` : "Sarvam"} for analysis. Phone
+            and email fields are excluded. Free text may contain personal details. Model charges may
+            apply.
           </p>
           <button
             className="cta"
@@ -416,7 +426,9 @@ export function Insights({ form, rows }: { form: Form; rows: Rows }) {
             onClick={() =>
               run(async (signal) =>
                 setResult(
-                  await (await demo("report", JSON.stringify({ form, rows }), signal)).json(),
+                  await (
+                    await demo("report", JSON.stringify({ form, rows, selection }), signal)
+                  ).json(),
                 ),
               )
             }

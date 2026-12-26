@@ -29,6 +29,7 @@ import {
   toDraft,
 } from "../../builder";
 import { type RehearsalSettings, rehearsalBase } from "../../rehearsal";
+import type { AnalysisModel } from "../../shared";
 import { hasCalling, hasVoice, speechLocales } from "../../shared";
 import { type TurnResult, turnOutput } from "../../voice-survey";
 import { Participation } from "../Participation";
@@ -53,6 +54,8 @@ type Props = {
   setRun: React.Dispatch<React.SetStateAction<Rehearsal | undefined>>;
   form: Form;
   sarvam: boolean;
+  interpretation?: AnalysisModel;
+  report?: AnalysisModel;
   reason?: string;
   saveTest?: (id: string, answers: (Answer | null)[]) => Promise<void>;
   onStep: (id: string | undefined) => void;
@@ -191,6 +194,7 @@ export function Transcript({
 function Conversation({
   form,
   sarvam,
+  interpretation,
   voice,
   setVoice,
   muted,
@@ -200,7 +204,7 @@ function Conversation({
   previous,
   current,
   answers,
-}: Pick<Props, "form" | "sarvam"> & {
+}: Pick<Props, "form" | "sarvam" | "interpretation"> & {
   voice: boolean;
   setVoice: (enabled: boolean) => void;
   muted: boolean;
@@ -274,11 +278,17 @@ function Conversation({
     setPending(transcript);
     let turn: TurnResult | undefined;
     let failed = false;
-    if (sarvam) {
+    if (sarvam || interpretation) {
       try {
         const response = await demo(
           "turn",
-          JSON.stringify({ language, question: current, transcript, detected }),
+          JSON.stringify({
+            language,
+            question: current,
+            transcript,
+            detected,
+            selection: interpretation,
+          }),
           request.signal,
         );
         turn = turnOutput.parse(await response.json());
@@ -361,7 +371,7 @@ function Conversation({
       <Transcript form={form} history={history} current={current} pending={pending} />
       {last?.fallback && (
         <small className="agent-warning">
-          Sarvam could not interpret this turn. Using local matching.
+          The model could not interpret this turn. Using local matching.
         </small>
       )}
       {voice && (mic.error || playback.error) && <p role="alert">{mic.error || playback.error}</p>}
@@ -473,12 +483,23 @@ function Conversation({
   );
 }
 
-function TestRun({ form, sarvam, reason, onStep, saveTest, run, setRun }: Props) {
-  const [useCloud, setCloud] = useState(sarvam);
+function TestRun({
+  form,
+  sarvam,
+  interpretation,
+  report,
+  reason,
+  onStep,
+  saveTest,
+  run,
+  setRun,
+}: Props) {
+  const [useCloud, setCloud] = useState(sarvam || !!interpretation);
   const [voice, setVoice] = useState(false);
   const [muted, setMuted] = useState(false);
   const [permission, setPermission] = useState<PermissionState>("prompt");
   const cloud = run?.cloud ?? useCloud;
+  const cloudSpeech = cloud && sarvam;
   const history = run?.history ?? [];
   const result = run?.result;
   const saveError = run?.error;
@@ -537,9 +558,11 @@ function TestRun({ form, sarvam, reason, onStep, saveTest, run, setRun }: Props)
     previous >= 0 && result === "idle"
       ? () => update({ error: undefined, history: history.slice(0, previous) })
       : undefined;
-  const available = typeof window === "undefined" || canListen(cloud);
+  const available = typeof window === "undefined" || canListen(cloudSpeech);
   const canPlay =
-    typeof window === "undefined" || (cloud && hasVoice(form.language)) || !!window.speechSynthesis;
+    typeof window === "undefined" ||
+    (cloudSpeech && hasVoice(form.language)) ||
+    !!window.speechSynthesis;
   const microphone = !available
     ? "Unavailable"
     : permission === "denied"
@@ -572,10 +595,10 @@ function TestRun({ form, sarvam, reason, onStep, saveTest, run, setRun }: Props)
             <div>
               {textOnly ? <MicOff /> : <Mic />}Microphone <b>{microphone}</b>
             </div>
-            {sarvam ? (
+            {sarvam || interpretation ? (
               <label>
                 <AudioLines />
-                Sarvam speech
+                {sarvam ? "Sarvam speech" : "AI interpretation"}
                 <input
                   type="checkbox"
                   role="switch"
@@ -619,8 +642,11 @@ function TestRun({ form, sarvam, reason, onStep, saveTest, run, setRun }: Props)
               ? "Your microphone is unavailable. You can type replies."
               : "Voice mode uses your microphone after each question."}{" "}
             Use sample data.{" "}
-            {cloud
-              ? `Sarvam processes replies and audio. Charges may apply.${hasVoice(form.language) ? "" : " Your browser reads the questions."}`
+            {cloud &&
+              interpretation &&
+              `${interpretation.model} at ${interpretation.host} receives replies. Charges may apply. `}
+            {cloudSpeech
+              ? `Sarvam processes ${interpretation ? "audio" : "replies and audio"}. Charges may apply.${hasVoice(form.language) ? "" : " Your browser reads the questions."}`
               : "Your browser may use an external speech service."}
           </small>
         </div>
@@ -646,7 +672,8 @@ function TestRun({ form, sarvam, reason, onStep, saveTest, run, setRun }: Props)
             form={form}
             current={current}
             answers={answers}
-            sarvam={cloud}
+            sarvam={cloudSpeech}
+            interpretation={cloud ? interpretation : undefined}
             voice={voice}
             setVoice={setVoice}
             muted={muted}
@@ -724,8 +751,9 @@ function TestRun({ form, sarvam, reason, onStep, saveTest, run, setRun }: Props)
                 ))}
               {!saveTest && <p>Save the survey before starting a demo to keep test responses.</p>}
               {saveError && <p role="alert">{saveError}</p>}
-              {cloud && (
+              {(cloudSpeech || report) && (
                 <Insights
+                  selection={report}
                   form={form}
                   rows={[
                     form.fields.map((f) => {

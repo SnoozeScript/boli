@@ -1,15 +1,14 @@
 .shell .workspace.models {
   max-width: 870px;
-  padding-top: clamp(20px, 4vw, 52px);
 }
 .models p {
-  font-size: 13px;
+  font-size: 14px;
   margin: 5px 0 0;
   text-wrap: pretty;
 }
 .models label {
-  font-size: 13px;
-  font-weight: 560;
+  font-size: 14px;
+  font-weight: 500;
 }
 .model-copy input {
   margin: 0;
@@ -17,15 +16,21 @@
 }
 .models input:not([type="checkbox"]),
 .models select {
-  border-radius: 6px;
-  border: 1px solid #d9dce1;
+  border-radius: 10px;
+  border: 1px solid var(--field-line);
   padding: 8px 9px;
-  background: white;
+  background: var(--panel);
   color: inherit;
   margin-top: 6px;
-  font-size: 13px;
+  font-size: 14px;
   min-width: 0;
   text-overflow: ellipsis;
+}
+.model-defaults select,
+.model-form label > input:not([type="checkbox"]),
+.model-form select {
+  display: block;
+  width: 100%;
 }
 .models input:not([type="checkbox"]):read-only {
   color: var(--muted);
@@ -37,20 +42,138 @@
   padding: 9px 11px;
   border-radius: 6px;
 }
+.models .model-feedback {
+  position: sticky;
+  z-index: 2;
+  top: 8px;
+}
 .models [role="status"] {
   background: var(--tint);
   color: var(--green);
 }
-.model-default {
+.model-defaults {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(235px, 38%);
-  align-items: center;
-  gap: 28px;
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 20px;
 }
-.model-default + .model-default {
-  padding-top: 20px;
+.model-defaults small {
+  display: block;
+  margin-top: 5px;
+}
+.model-section-heading,
+.models h2,
+.model-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.model-section-heading,
+.model-group {
+  justify-content: space-between;
+}
+.model-search svg {
+  width: 16px;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  left: 10px;
+  color: var(--muted);
+}
+.task-options button svg,
+.models .task-select svg {
+  flex: none;
+  color: var(--muted);
+}
+.workspace.models h2 svg {
+  width: 18px;
+  color: var(--green);
+}
+.models .model-list {
+  padding-top: 40px;
+}
+.model-list > .model-rows + p {
+  font-size: 13px;
+  margin-top: 10px;
+}
+.task-options small {
+  margin-top: 2px;
+  font-weight: 450;
+  font-size: 13px;
+}
+.models .task-select {
+  text-align: left;
+  border-radius: 10px;
+  border-color: var(--field-line);
+  justify-content: space-between;
+  padding: 6px 10px;
+}
+.models .task-select span,
+.models .task-select small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.models .task-select small {
+  margin-top: 1px;
+  font-size: 12px;
+}
+.models .model-group .load-models {
+  font-size: 13px;
+}
+.models .task-select:hover:not(:disabled),
+.models .load-models:hover:not(:disabled) {
+  border-color: #a1b8b0;
+  background: var(--hover);
+}
+.task-picker {
+  margin-top: 8px;
+}
+.model-search {
+  position: relative;
+  display: block;
+  margin: 10px 0;
+}
+.models .model-search input[type="search"] {
+  width: 100%;
+  border-radius: 99px;
+  padding-left: 34px;
+  margin: 0;
+}
+.task-options {
+  max-height: min(52dvh, 425px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.models .task-options button[aria-pressed] {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  justify-content: space-between;
+  text-align: left;
+  white-space: normal;
+  padding: 9px 10px;
+  overflow-wrap: anywhere;
+}
+.models .task-options button[aria-pressed]:hover {
+  background: var(--paper);
+}
+.models .task-options button[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--green);
+}
+.task-options :is(small, span) {
+  display: block;
+}
+.model-group {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  padding: 12px 4px;
+  margin-top: 8px;
+  border-block: 1px solid var(--line);
+  font-size: 14px;
 }
 .models .model-copy {
   display: flex;
@@ -60,14 +183,10 @@
   cursor: pointer;
   font-weight: 500;
 }
-.model-list {
-  padding-top: 22px;
-}
+
 .model-rows {
-  margin-top: 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  overflow: hidden;
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
 }
 .models .model-row {
   display: flex;
@@ -76,8 +195,8 @@
   width: 100%;
   border: none;
   border-radius: 0;
-  font-size: 14px;
-  padding: 15px 16px;
+  font-size: 15px;
+  padding: 16px 0;
   white-space: normal;
   text-align: left;
 }
@@ -91,30 +210,41 @@
   border-top: 1px solid var(--line);
 }
 .models .model-row > svg:first-child {
-  width: 33px;
-  height: 33px;
+  width: 18px;
+  height: 18px;
   flex: none;
-  padding: 7px;
-  border-radius: 7px;
-  background: var(--tint);
-  color: var(--green);
+  color: var(--muted);
   stroke-width: 1.75;
 }
 .models .model-row :is(p, small) {
   margin-top: 3px;
   display: block;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 450;
 }
 .models .model-row .model-badge {
   display: inline-block;
   color: var(--green);
   padding: 1px 7px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 570;
   border-radius: 5px;
   margin: 0 0 0 9px;
   background: var(--tint);
+}
+.models .model-row b {
+  font-weight: 500;
+}
+.models .task-row {
+  padding-block: 12px;
+}
+.models .task-row > :is(button, select, small) {
+  width: min(43%, 338px);
+  margin: 0;
+}
+.models .task-row > small {
+  padding-inline: 10px;
+  font-size: 14px;
 }
 .models .builder-dialog {
   width: min(94%, 460px);
@@ -146,7 +276,7 @@ body:has(.models dialog[open]) {
 }
 .models .model-form small {
   display: block;
-  font-size: 12px;
+  font-size: 13px;
   margin-top: 4px;
 }
 .models .model-form :is([role="alert"], [role="status"]) {
@@ -161,7 +291,7 @@ body:has(.models dialog[open]) {
   grid-column: 1 / -1;
 }
 .model-choice .plain {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--green);
   min-height: 22px;
   padding: 2px 4px;
@@ -190,14 +320,33 @@ body:has(.models dialog[open]) {
   background: #87251e;
 }
 @container workspace (max-width: 650px) {
-  .model-default {
+  .model-defaults {
     grid-template-columns: minmax(0, 1fr);
-    gap: 7px;
-    padding-bottom: 18px;
+    gap: 14px;
+  }
+  .models .task-row,
+  .models .connection-row {
+    flex-wrap: wrap;
+  }
+  .models .task-row > :is(button, select, small) {
+    width: 100%;
+  }
+  .models .model-row.task-row > svg:first-child {
+    display: none;
+  }
+  .models .connection-row > div {
+    flex-basis: 75%;
+  }
+  .models .connection-row .load-models {
+    margin-right: auto;
+  }
+  .models .model-row > .icon {
+    min-width: 36px;
+    min-height: 36px;
   }
   .models .model-row {
-    padding: 12px;
-    gap: 6px;
+    padding: 14px 0;
+    gap: 8px;
   }
 }
 @media (max-width: 430px) {

@@ -1,7 +1,7 @@
 .conversation {
   font-size: 13px;
   line-height: 1.5;
-  color: #20242c;
+  color: var(--ink);
   overflow-wrap: anywhere;
   container-type: inline-size;
 }
@@ -43,7 +43,7 @@
   margin: 0 auto 15px;
 }
 .shell .intro-demo h2 {
-  color: #20242c;
+  color: var(--ink);
   font-size: 17px;
   font-weight: 620;
   letter-spacing: -0.035em;
@@ -76,7 +76,7 @@
   flex: none;
 }
 .test-settings b {
-  color: #20242c;
+  color: var(--ink);
   font-weight: 540;
   margin-left: auto;
 }
@@ -91,12 +91,12 @@
   padding: 2px;
   border-radius: 30px;
   cursor: pointer;
-  background: #b4bac2;
+  background: var(--field-line);
 }
 .test-settings input[type="checkbox"]::after {
   content: "";
   display: block;
-  background: white;
+  background: var(--panel);
   box-shadow: 0 1px 2px #0e262329;
   height: 12px;
   width: 12px;
@@ -123,7 +123,7 @@
   max-width: none;
   text-align: left;
   margin: 0 0 12px;
-  color: #925b1c;
+  color: var(--warning);
 }
 .test-issue svg {
   margin-top: 2px;
@@ -149,7 +149,7 @@
   font-size: 12px;
 }
 .conversation[data-state="active"] .agent-session button {
-  color: #b23d35;
+  color: var(--danger);
 }
 .agent-presence {
   display: flex;
@@ -173,8 +173,8 @@
   gap: 3px;
 }
 .agent-switches .mute-control[data-muted="true"] {
-  color: #9e3029;
-  background: #fcf1ef;
+  color: var(--danger);
+  background: var(--danger-bg);
 }
 .agent-log {
   scrollbar-width: thin;
@@ -203,7 +203,7 @@
   font-weight: 550;
 }
 .agent-log p {
-  color: #20242c;
+  color: var(--ink);
   white-space: pre-wrap;
   max-width: 96%;
   margin: 0;
@@ -216,8 +216,8 @@
   padding: 7px 10px;
   max-width: 90%;
   border-radius: 8px 3px 8px 8px;
-  color: #124c3b;
-  background: #eaf5f0;
+  color: var(--green);
+  background: var(--tint);
 }
 .conversation .agent-composer {
   display: flex;
@@ -226,7 +226,7 @@
   border-radius: 8px;
   padding: 4px;
   margin-top: 7px;
-  border: 1px solid #d7dae0;
+  border: 1px solid var(--line);
   box-shadow: 0 1px 2px #13192305;
 }
 .conversation .agent-composer:focus-within {
@@ -238,7 +238,7 @@
   padding: 6px;
   border: 0;
   outline: none;
-  color: #20242c;
+  color: var(--ink);
   font-size: 13px;
   box-shadow: none;
 }
@@ -250,8 +250,8 @@
   border-radius: 5px;
 }
 .conversation .agent-composer .cta:disabled {
-  background: #f2f4f6;
-  color: #9098a3;
+  background: var(--paper);
+  color: var(--quiet);
   opacity: 1;
   box-shadow: none;
 }

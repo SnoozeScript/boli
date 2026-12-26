@@ -1,42 +1,50 @@
 import { ChevronDown, Languages, UserRound } from "lucide-react";
 import { useState } from "react";
 import { example } from "./example";
-import pump from "./hand-pump.webp";
 import mark from "./mark.webp";
+import workshop from "./workshop.webp";
 
 const samples = [
   {
     language: "Hindi",
     lang: "hi",
-    answers: ["गाँव के हैंडपंप से।", "लाइन लंबी हो तो एक घंटा।", "सात में से पाँच दिन।"],
+    answers: ["नहीं।", "गाँव में दोपहर को क्लास हो तो आ सकती हूँ।", "अपने अचार का सही दाम तय करना।"],
   },
   {
     language: "Bengali",
     lang: "bn",
-    answers: ["গ্রামের টিউবওয়েল থেকে।", "লাইন লম্বা হলে এক ঘণ্টা লাগে।", "সাত দিনের মধ্যে পাঁচ দিন।"],
+    answers: ["না।", "গ্রামে দুপুরে ক্লাস হলে আসতে পারব।", "আমার বানানো আচারের দাম কীভাবে ঠিক করতে হয়।"],
   },
   {
     language: "Kannada",
     lang: "kn",
-    answers: ["ಊರಿನ ಕೈಪಂಪಿನಿಂದ.", "ಸಾಲು ಉದ್ದವಾಗಿದ್ದರೆ ಒಂದು ಗಂಟೆ ಬೇಕಾಗುತ್ತದೆ.", "ಏಳು ದಿನಗಳಲ್ಲಿ ಐದು ದಿನ."],
+    answers: [
+      "ಇಲ್ಲ.",
+      "ನಮ್ಮ ಹಳ್ಳಿಯಲ್ಲಿ ಮಧ್ಯಾಹ್ನ ತರಗತಿ ನಡೆದರೆ ಬರಬಹುದು.",
+      "ನಾನು ಮಾಡುವ ಉಪ್ಪಿನಕಾಯಿಗೆ ಸರಿಯಾದ ಬೆಲೆ ನಿಗದಿ ಮಾಡುವುದನ್ನು.",
+    ],
   },
   {
     language: "Marathi",
     lang: "mr",
-    answers: ["गावातल्या हातपंपावरून.", "रांग मोठी असेल तर एक तास लागतो.", "सातपैकी पाच दिवस."],
+    answers: [
+      "नाही.",
+      "गावात दुपारी वर्ग असेल तर मला येता येईल.",
+      "मी बनवलेल्या लोणच्याची योग्य किंमत कशी ठरवायची ते.",
+    ],
   },
 ] as const;
 
 const english = example("English");
 const meanings = [
-  "From the village hand pump.",
-  "An hour if the queue is long.",
-  "Five days out of seven.",
+  "No.",
+  "I could come to an afternoon class in the village.",
+  "How to set the right price for my pickles.",
 ];
 
 export function SurveyExample() {
   const [language, setLanguage] = useState("hi");
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(2);
   const sample = samples.find(({ lang }) => lang === language) ?? samples[0];
   const survey = example(sample.language);
 
@@ -47,7 +55,7 @@ export function SurveyExample() {
           <small>Sample call</small>
           <h3>{survey.title}</h3>
         </div>
-        <img src={pump} width="640" height="291" alt="" loading="lazy" />
+        <img src={workshop} width="640" height="291" alt="" loading="lazy" />
       </div>
       <div className="exchange" aria-live="polite" aria-atomic="true">
         {survey.questions.map((question, i) => (

@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ModelDefaults, ModelEditor, modelRoot } from "../src/web/Models";
+import { assistantModel, modelSettings } from "../src/model-tasks";
+import { ModelDefaults, ModelEditor, modelRoot, TaskPicker } from "../src/web/Models";
 
 function render(initial: ComponentProps<typeof ModelEditor>["initial"]) {
   return renderToStaticMarkup(<ModelEditor initial={initial} close={() => {}} onSave={() => {}} />);
@@ -10,6 +11,7 @@ function render(initial: ComponentProps<typeof ModelEditor>["initial"]) {
 test("Token Factory starts with the DeepSeek API ID and requires a key before testing", () => {
   const html = render({ provider: "sarvam" });
   expect(html).toContain("Sarvam Token Factory");
+  expect(html).toContain('class="plain">Load models');
   expect(html).toContain('value="DeepSeek V4.1 Flash 1214"');
   expect(html).toContain('value="deepseekv4.1-flash-1214"');
   expect(html).toMatch(/type="url"[^>]*readOnly[^>]*value="https:\/\/api\.sarvam\.ai\/v2"/);
@@ -107,4 +109,45 @@ test("custom URLs accept a pasted chat endpoint but reject credentials, queries 
     expect(html).toContain('aria-invalid="true"');
     expect(html).toMatch(/<button[^>]*disabled="">Save changes/);
   }
+});
+
+test("the task picker keeps saved assignments alongside refreshed model IDs", () => {
+  const second = {
+    ...saved,
+    id: "second",
+    active: false,
+    name: "Studio",
+    model: "base",
+    tasks: { chat: "saved-chat", draft: "draft-2" },
+  };
+  const models = [saved, second];
+  const settings = modelSettings(models);
+  expect(assistantModel(models, "auto")?.id).toBe(saved.id);
+  expect(assistantModel(models, "chat")).toMatchObject({ id: "second", model: "saved-chat" });
+  expect(assistantModel(models, "draft")?.model).toBe("draft-2");
+  const html = renderToStaticMarkup(
+    <TaskPicker
+      task="chat"
+      directory={{ models, available: true, speechDefault: false }}
+      settings={settings}
+      catalogs={{
+        second: {
+          models: ["base", "discovered", "discovered"],
+          provisioned: ["base"],
+          other: [{ id: "clef", label: "Decisions only" }],
+        },
+      }}
+      close={() => {}}
+      select={() => {}}
+      load={() => {}}
+    />,
+  );
+  expect(html).toContain('aria-label="Search models"');
+  expect(html).toContain('aria-pressed="true">saved-chat');
+  expect(html).toContain("Use default");
+  expect(html).toContain("Load models");
+  expect(html).toContain("Refresh");
+  expect(html).toContain("Provisioned access");
+  expect(html).toMatch(/disabled="" aria-pressed="false">clef<small>Decisions only/);
+  expect(html.match(/discovered/g)).toHaveLength(1);
 });

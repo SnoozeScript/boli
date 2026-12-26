@@ -7,7 +7,7 @@
   overscroll-behavior: contain;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: white;
+  background: var(--panel);
   padding: 22px;
   box-shadow: 0 16px 80px #10281720;
 }
@@ -128,15 +128,16 @@ body:has(.builder-dialog[open]) {
   margin: 0;
   padding: 0 1px 3px;
   line-height: 1.25;
-  font-size: clamp(24px, 2.5vw, 30px);
-  font-weight: 680;
-  letter-spacing: -0.04em;
+  font-family: var(--display);
+  font-size: clamp(24px, 2.5vw, 32px);
+  font-weight: 400;
+  letter-spacing: normal;
   border: 0;
   border-radius: 0;
   color: inherit;
 }
 .survey-title::placeholder {
-  color: #9196a0;
+  color: var(--quiet);
 }
 .editor textarea.survey-title:focus-visible,
 .field-card > textarea:where(:focus-visible) {
@@ -169,14 +170,14 @@ body:has(.builder-dialog[open]) {
   font-weight: 550;
   letter-spacing: -0.01em;
   line-height: 1.3;
-  color: #505762;
+  color: var(--muted);
   border-radius: 5px;
   padding: 5px 7px;
-  background: #f4f5f7;
+  background: var(--paper);
   white-space: nowrap;
 }
 .kind-control:hover {
-  background: #e9ebef;
+  background: var(--selected);
 }
 .kind-control:focus-within {
   box-shadow: 0 0 0 2px #17735e44;
@@ -200,20 +201,19 @@ body:has(.builder-dialog[open]) {
   font-size: 14px;
 }
 .field-card {
-  background: white;
+  background: var(--panel);
   position: relative;
   margin: 0 0 12px;
   padding: 12px 16px 11px;
   scroll-margin-block: 80px;
   border: 1px solid var(--line);
-  border-radius: 9px;
-  box-shadow: 0 1px 2px #191f2b05;
+  border-radius: 12px;
   transition:
     border-color 0.16s,
     box-shadow 0.16s;
 }
 .field-card:hover {
-  border-color: #cfd3d8;
+  border-color: var(--field-line);
 }
 .field-card:focus-within {
   border-color: #8bb5a8;
@@ -240,7 +240,7 @@ body:has(.builder-dialog[open]) {
   padding-left: 0;
 }
 .grip svg {
-  color: #969ba4;
+  color: var(--quiet);
 }
 .field-tools {
   margin-left: auto;
@@ -250,8 +250,8 @@ body:has(.builder-dialog[open]) {
   opacity: 0.3;
 }
 .field-tools :where(button:last-child):hover:not(:disabled) {
-  color: #b33935;
-  background: #fff1ed;
+  color: var(--danger);
+  background: var(--danger-bg);
 }
 .field-card > textarea {
   display: block;
@@ -278,7 +278,7 @@ body:has(.builder-dialog[open]) {
 }
 .field-card > textarea::placeholder {
   font-weight: 450;
-  color: #8a909b;
+  color: var(--quiet);
 }
 .field-foot {
   min-height: 22px;
@@ -299,7 +299,7 @@ body:has(.builder-dialog[open]) {
   white-space: nowrap;
   font-size: 12px;
   font-weight: 500;
-  color: #616673;
+  color: var(--muted);
 }
 .field-foot > label {
   margin-left: auto;
@@ -310,7 +310,7 @@ body:has(.builder-dialog[open]) {
   width: 24px;
   height: 14px;
   margin: 0;
-  background: #c6c9cf;
+  background: var(--field-line);
   border-radius: 10px;
   cursor: pointer;
   display: grid;
@@ -321,7 +321,7 @@ body:has(.builder-dialog[open]) {
   content: "";
   width: 10px;
   height: 10px;
-  background: white;
+  background: var(--panel);
   box-shadow: 0 1px 2px #0002;
   border-radius: 50%;
 }
@@ -357,7 +357,7 @@ body:has(.builder-dialog[open]) {
   margin: 0;
   border-radius: 5px;
   padding: 6px 9px;
-  border-color: #dfe1e6;
+  border-color: var(--line);
   color: inherit;
 }
 .row.limits {
@@ -367,7 +367,7 @@ body:has(.builder-dialog[open]) {
 .limits label,
 .limits {
   font-size: 12px;
-  color: #616673;
+  color: var(--muted);
   font-weight: 520;
 }
 .field-card :where(.limits) input,
@@ -380,9 +380,9 @@ body:has(.builder-dialog[open]) {
 }
 .add-field {
   width: 100%;
-  border: 1px dashed #d5d8de;
-  background: white;
-  color: #555b65;
+  border: 1px dashed light-dark(#d5d8de, #55595d);
+  background: var(--panel);
+  color: var(--muted);
   padding: 9px;
   font-weight: 510;
 }
@@ -404,7 +404,7 @@ body:has(.builder-dialog[open]) {
   font-size: 13px;
   font-weight: 490;
   gap: 10px;
-  color: #383d47;
+  color: var(--ink);
 }
 .picker svg,
 .model-tools svg,
@@ -422,8 +422,8 @@ body:has(.builder-dialog[open]) {
 }
 .picker button:where(:hover:not(:disabled)),
 .model-tools button:where(:hover:not(:disabled)) {
-  background: #edeff2;
-  color: #23282f;
+  background: var(--selected);
+  color: var(--ink);
 }
 .model-tools,
 .phone {
@@ -581,33 +581,31 @@ body:has(.builder-dialog[open]) {
 .mode-switch {
   display: flex;
   align-items: center;
-  border-radius: 7px;
-  background: #f0f1f3;
-  padding: 2px;
+  gap: 2px;
 }
 .mode-switch button {
   background: transparent;
   border: 0;
-  min-height: 26px;
-  padding: 4px 9px;
-  font-size: 12px;
+  border-radius: 99px;
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 14px;
   color: var(--muted);
 }
 .mode-switch button[aria-pressed="true"] {
-  background: white;
-  box-shadow: 0 1px 3px #2025351c;
-  color: var(--green);
+  background: var(--selected);
+  color: var(--ink);
 }
 .field-search {
   position: relative;
   margin: 4px 3px 12px;
 }
 .field-search input[type="search"] {
-  font-size: 12px;
-  border-radius: 6px;
+  font-size: 13px;
+  border-radius: 99px;
   padding: 6px 8px 6px 28px;
   margin: 0;
-  border-color: #dee1e6;
+  border-color: var(--field-line);
 }
 .field-search svg {
   position: absolute;
@@ -628,7 +626,7 @@ body:has(.builder-dialog[open]) {
   justify-content: space-between;
   font-size: 12px;
   font-weight: 590;
-  color: #56616e;
+  color: var(--muted);
   padding: 9px 7px;
 }
 .picker details + details {
@@ -714,7 +712,7 @@ body:has(.builder-dialog[open]) {
   min-width: 0;
   color: inherit;
   border-radius: 6px;
-  border-color: #dce0e4;
+  border-color: var(--line);
 }
 .import-list {
   display: inline-flex;
@@ -830,7 +828,7 @@ body:has(.builder-dialog[open]) {
   grid-template-columns: minmax(0, 1fr);
 }
 .criterion {
-  border-left: 2px solid #c7dad6;
+  border-left: 2px solid var(--line);
   padding-left: 8px;
 }
 :where(.criterion) .line:where(:first-child:has(> button:only-child)) {
@@ -840,7 +838,7 @@ body:has(.builder-dialog[open]) {
 :where(.condition-group) .condition-group,
 .route {
   border: 1px solid var(--line);
-  background: white;
+  background: var(--panel);
   padding: 10px;
   border-radius: 7px;
 }
@@ -850,12 +848,12 @@ body:has(.builder-dialog[open]) {
   margin-top: 8px;
 }
 .rule-error {
-  color: #a44226;
+  color: var(--danger);
 }
 .flow-map {
   position: relative;
   min-width: 0;
-  background: #fbfcfd;
+  background: light-dark(#fbfcfd, #141516);
 }
 .flow-map > [role="alert"] {
   position: absolute;
@@ -864,9 +862,15 @@ body:has(.builder-dialog[open]) {
   z-index: 5;
 }
 .flow-map .react-flow {
-  --xy-controls-button-background-color: white;
+  --xy-controls-button-background-color: var(--panel);
+  --xy-controls-button-background-color-hover: var(--hover);
+  --xy-controls-button-color: var(--ink);
+  --xy-controls-button-border-color: var(--line);
+  --xy-node-color: var(--ink);
+  --xy-background-color: transparent;
+  --xy-edge-label-background-color: var(--panel);
   --xy-handle-background-color: #1d745c;
-  --xy-handle-border-color: white;
+  --xy-handle-border-color: var(--panel);
 }
 .flow-map .react-flow__controls-button {
   border-radius: 0;
@@ -875,8 +879,8 @@ body:has(.builder-dialog[open]) {
 }
 .flow-step {
   width: 244px;
-  border: 1px solid #d8dce1;
-  background: white;
+  border: 1px solid var(--line);
+  background: var(--panel);
   border-radius: 10px;
   padding: 12px 15px;
   box-shadow: 0 2px 5px #1023280a;
@@ -890,7 +894,7 @@ body:has(.builder-dialog[open]) {
   font-size: 12px;
   font-weight: 550;
   gap: 6px;
-  color: #5e6875;
+  color: var(--muted);
 }
 .flow-step svg {
   width: 15px;
@@ -921,7 +925,7 @@ body:has(.builder-dialog[open]) {
 .answer-port {
   position: relative;
   height: 24px;
-  border-top: 1px solid #eff1f4;
+  border-top: 1px solid var(--line);
   padding: 3px 0;
 }
 .answer-port small {
@@ -930,7 +934,7 @@ body:has(.builder-dialog[open]) {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
-  color: #3c655b;
+  color: var(--green);
 }
 .answer-port .react-flow__handle {
   right: -16px;
@@ -938,9 +942,9 @@ body:has(.builder-dialog[open]) {
 .edge-note {
   position: absolute;
   padding: 3px 7px;
-  border: 1px solid #cddfd9;
-  background: white;
-  color: #17604c;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--green);
   max-width: 140px;
   border-radius: 6px;
   font-size: 11px;
@@ -993,7 +997,7 @@ body:has(.builder-dialog[open]) {
 }
 .flow-map .react-flow__edge-text {
   font-size: 12px;
-  fill: #67717c;
+  fill: var(--muted);
 }
 .flow-map .react-flow__handle.connectable:hover {
   box-shadow: 0 0 0 5px #19795e26;
@@ -1011,6 +1015,7 @@ body:has(.builder-dialog[open]) {
   height: 100dvh;
 }
 .builder-bar {
+  border-bottom: 1px solid var(--line);
   flex: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -1030,8 +1035,9 @@ body:has(.builder-dialog[open]) {
   margin: 0 4px 0 8px;
   padding-left: 14px;
   border-left: 1px solid var(--line);
-  font-size: 13px;
-  font-weight: 610;
+  font-size: 15px;
+  font-weight: 450;
+  letter-spacing: normal;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1039,7 +1045,7 @@ body:has(.builder-dialog[open]) {
 .builder-id small {
   color: var(--muted);
   font-size: 11px;
-  background: #f3f4f6;
+  background: var(--paper);
   border-radius: 4px;
   padding: 2px 6px;
 }
@@ -1060,7 +1066,7 @@ body:has(.builder-dialog[open]) {
 }
 .question-scroll {
   overflow: auto;
-  background: #fafbfc;
+  background: light-dark(#fafafa, #131415);
   scrollbar-width: thin;
 }
 .flow-map {
@@ -1138,7 +1144,7 @@ body:has(.builder-dialog[open]) {
   width: min(352px, 94vw);
   max-width: none;
   border: 0;
-  background: white;
+  background: var(--panel);
   padding: 0;
   color: inherit;
   margin: 0;
@@ -1161,7 +1167,7 @@ body:has(.builder-dialog[open]) {
   flex-direction: column;
   height: 100%;
   min-width: 0;
-  background: white;
+  background: var(--panel);
 }
 .panel-tabs {
   display: flex;
@@ -1184,11 +1190,11 @@ body:has(.builder-dialog[open]) {
   border-bottom: 2px solid transparent;
 }
 .panel-tabs button:where(:hover) {
-  color: #19242d;
+  color: var(--ink);
 }
 .panel-tabs button:where([aria-pressed="true"]) {
-  border-color: var(--green);
-  color: var(--green);
+  border-color: var(--ink);
+  color: var(--ink);
 }
 .panel-tabs button svg {
   width: 14px;
@@ -1216,7 +1222,7 @@ body:has(.builder-dialog[open]) {
 }
 .panel-foot button:where(:hover),
 .survey-tree button:where(:hover) {
-  background: #f3f4f6;
+  background: var(--paper);
 }
 .survey-tree button {
   width: 100%;
@@ -1231,8 +1237,8 @@ body:has(.builder-dialog[open]) {
   line-height: 1.4;
 }
 .survey-tree button[aria-current="true"] {
-  background: var(--tint);
-  color: var(--green);
+  background: var(--selected);
+  color: var(--ink);
 }
 .survey-tree b {
   font-size: 11px;
@@ -1252,7 +1258,7 @@ body:has(.builder-dialog[open]) {
 .inspector select.logic-source {
   padding: 8px 9px;
   border-radius: 6px;
-  border-color: #d7dae0;
+  border-color: var(--line);
   font-size: 13px;
 }
 .inspector select.logic-source {
@@ -1390,7 +1396,7 @@ body:has(.builder-dialog[open]) {
 }
 .assist-modes button[aria-pressed="true"] {
   color: var(--green);
-  background: white;
+  background: var(--panel);
   box-shadow: 0 1px 3px #122b1a18;
 }
 .language-tabs {

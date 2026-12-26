@@ -43,6 +43,13 @@
       "when": 1798279285730,
       "tag": "0005_reliable_outbound",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798292922138,
+      "tag": "0006_model_tasks",
+      "breakpoints": true
     }
   ]
 }

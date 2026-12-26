@@ -4,6 +4,15 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { ProposalRequest } from "../assistant";
 import {
+  type AssistantTask,
+  assistantModel,
+  type ModelCatalog,
+  modelSettings,
+  type TaskModels,
+  textTasks,
+  voiceOptions,
+} from "../model-tasks";
+import {
   type assistant,
   type ChatMessage,
   compatibleAssistant,
@@ -43,6 +52,16 @@ const modelId = z
   .min(1)
   .max(180)
   .regex(/^[!-~]+$/);
+const settings = z.strictObject({
+  active: z.uuid().nullable(),
+  speech: z.uuid().nullable(),
+  tasks: z.partialRecord(z.enum(textTasks), z.strictObject({ id: z.uuid(), model: modelId })),
+  voice: z.strictObject({
+    speak: z.enum(voiceOptions.speak),
+    audio: z.enum(voiceOptions.audio),
+    translate: z.enum(voiceOptions.translate),
+  }),
+});
 const name = z.string().trim().min(1).max(80);
 type Profile = typeof profiles.$inferSelect;
 const visible = {
@@ -53,6 +72,7 @@ const visible = {
   provider: profiles.provider,
   active: profiles.active,
   speech: profiles.speech,
+  tasks: profiles.tasks,
 };
 const missing = () => new ModelError("Model not found.", 404);
 const owned = (uid: string) => eq(profiles.userId, uid);
@@ -110,6 +130,59 @@ function read<T>(schema: z.ZodType<T>, body: unknown) {
   return result.data;
 }
 
+const catalogRows = z.object({
+  data: z.array(
+    z.object({
+      id: z.string(),
+      active: z.boolean().optional(),
+      disabled: z.boolean().optional(),
+      type: z.string().nullish().catch(undefined),
+      endpoints: z.array(z.string()).nullish().catch(undefined),
+      access: z.string().nullish().catch(undefined),
+    }),
+  ),
+});
+
+function modelCatalog(body: unknown, provider: Profile["provider"], apiKey: string): ModelCatalog {
+  const models = new Set<string>();
+  const provisioned = new Set<string>();
+  const other = new Map<string, string>();
+  for (const row of catalogRows.parse(body).data) {
+    const id = row.id.trim();
+    if (
+      row.active === false ||
+      row.disabled ||
+      !modelId.safeParse(id).success ||
+      (apiKey && id.includes(apiKey))
+    )
+      continue;
+    if (provider === "sarvam") {
+      const chat =
+        row.endpoints?.includes("/v2/chat/completions") ?? (!row.type || row.type === "chat");
+      if (!chat) {
+        other.set(
+          id,
+          row.type === "decision"
+            ? "Decisions only"
+            : row.type === "embedding"
+              ? "Embeddings only"
+              : "No chat support",
+        );
+        continue;
+      }
+      if (row.access === "provisioned") provisioned.add(id);
+    } else if (/(embedding|rerank|whisper|text-to-speech)/i.test(id)) continue;
+    models.add(id);
+  }
+  const ids = [...models].sort();
+  if (provider === "custom") return { models: ids.slice(0, 1000) };
+  return {
+    models: ids,
+    provisioned: [...provisioned].sort(),
+    other: [...other].filter(([id]) => !models.has(id)).map(([id, label]) => ({ id, label })),
+  };
+}
+
 export function modelConfig(
   db: Database,
   secret: string,
@@ -121,10 +194,14 @@ export function modelConfig(
   const keys = vault(secret);
   const attempts = new Map<string, number>();
   const lastDraft = new Map<string, number>();
-  const active = async (uid: string) =>
-    available
-      ? (await db.select(visible).from(profiles).where(selected(uid)).limit(1))[0]
-      : undefined;
+  async function active(uid: string, task?: AssistantTask) {
+    if (!available) return;
+    if (!task) return (await db.select(visible).from(profiles).where(selected(uid)).limit(1))[0];
+    return assistantModel(
+      await db.select(visible).from(profiles).where(owned(uid)).limit(20),
+      task,
+    );
+  }
   async function directory(uid: string) {
     const models = await db
       .select(visible)
@@ -158,12 +235,29 @@ export function modelConfig(
       await change(tx);
     });
   }
-  async function connection(uid: string, id: string, explicit = false) {
-    if (!available) throw missing();
-    const [profile] = await db.select().from(profiles).where(byId(uid, id));
-    if (!profile || (!profile.active && !explicit)) throw missing();
+  function client(profile: Profile, model: string) {
     const url = canonicalUrl(profile.baseUrl, profile.provider);
-    return compatibleAssistant(profile, keys.decrypt(profile), modelTransport(url, network));
+    return compatibleAssistant(
+      { ...profile, model },
+      keys.decrypt(profile),
+      modelTransport(url, network),
+    );
+  }
+  async function connection(
+    uid: string,
+    id: string,
+    explicit: boolean,
+    task: AssistantTask,
+    expected?: string,
+  ) {
+    if (!available) throw missing();
+    const rows = await db.select().from(profiles).where(owned(uid));
+    const profile = rows.find((row) => row.id === id);
+    if (!profile) throw missing();
+    if (explicit) return client(profile, profile.model);
+    const chosen = assistantModel(rows, task);
+    if (chosen?.id !== id || (expected ?? profile.model) !== chosen.model) throw missing();
+    return client(profile, chosen.model);
   }
   routes.onError((error, c) => {
     if (error instanceof ModelError) return c.json({ error: error.message }, error.status);
@@ -178,6 +272,43 @@ export function modelConfig(
     await next();
   });
   routes.get("/", async (c) => c.json(await directory(c.get("userId"))));
+  routes.post("/settings", async (c) => {
+    const uid = c.get("userId");
+    const input = settings.safeParse(await c.req.json().catch(() => null));
+    if (!input.success) throw new ModelError("Check your task and model selections.");
+    const { active, speech, tasks, voice } = input.data;
+    await update(uid, async (tx) => {
+      const rows = await tx.select(visible).from(profiles).where(owned(uid));
+      const assignments = new Map<string, TaskModels>();
+      for (const row of rows) assignments.set(row.id, {});
+      if (active && !assignments.has(active)) throw missing();
+      if (
+        speech &&
+        !rows.some(
+          (row) => row.id === speech && row.provider === "sarvam" && row.baseUrl === tokenBase,
+        )
+      )
+        throw missing();
+      for (const task of textTasks) {
+        const choice = tasks[task];
+        if (!choice) continue;
+        const target = assignments.get(choice.id);
+        if (!target) throw missing();
+        target[task] = choice.model;
+      }
+      if (speech) assignments.set(speech, { ...assignments.get(speech), ...voice });
+      // Release both unique flags before activating their new owners.
+      await tx.update(profiles).set({ active: false, speech: false, tasks: {} }).where(owned(uid));
+      for (const [id, tasks] of assignments) {
+        if (id === active || id === speech || Object.keys(tasks).length)
+          await tx
+            .update(profiles)
+            .set({ active: id === active, speech: id === speech, tasks, updatedAt: new Date() })
+            .where(byId(uid, id));
+      }
+    });
+    return c.json(await directory(uid));
+  });
   routes.post("/", async (c) => {
     const uid = c.get("userId");
     const body = await c.req.json().catch(() => null);
@@ -207,7 +338,11 @@ export function modelConfig(
       const speech =
         input.provider === "sarvam" &&
         (previous?.speech || !rows.some((row) => row.provider === "sarvam"));
-      const values = { ...binding, model, name: label, encryptedKey, speech };
+      // Never carry survey data permissions across endpoint changes.
+      const sameEndpoint =
+        previous?.provider === input.provider && previous.baseUrl === input.baseUrl;
+      const tasks = sameEndpoint ? previous.tasks : {};
+      const values = { ...binding, model, name: label, encryptedKey, speech, tasks };
       if (input.id)
         await tx
           .update(profiles)
@@ -259,7 +394,10 @@ export function modelConfig(
       const previous = input.id
         ? (await db.select().from(profiles).where(byId(uid, input.id)))[0]
         : undefined;
-      const apiKey = getKey(input, previous);
+      // Token Factory publishes a public catalog. Only send a key if one was supplied or saved.
+      const publicList =
+        action === "discover" && input.provider === "sarvam" && !input.id && !input.apiKey;
+      const apiKey = publicList ? "" : getKey(input, previous);
       // Permit several rapid test/edit attempts while bounding requests per account.
       const now = Date.now();
       const next = Math.max(attempts.get(uid) ?? 0, now) + 5000;
@@ -275,37 +413,32 @@ export function modelConfig(
         return c.json({ ok: true });
       }
       const response = await send(`${input.baseUrl}/models`, {
-        headers: modelHeaders(input.provider, apiKey),
+        headers: apiKey ? modelHeaders(input.provider, apiKey) : undefined,
         signal: AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(15000)]),
       });
-      const data = z
-        .object({
-          data: z.array(
-            z.object({
-              id: z.string(),
-              active: z.boolean().optional(),
-              disabled: z.boolean().optional(),
-            }),
-          ),
-        })
-        .parse(await response.json()).data;
-      const models = data
-        .filter(
-          (row) =>
-            row.active !== false &&
-            !row.disabled &&
-            modelId.safeParse(row.id).success &&
-            !row.id.includes(apiKey) &&
-            !/(embedding|rerank|whisper|text-to-speech)/i.test(row.id),
-        )
-        .map((row) => row.id);
-      return c.json({ models: Array.from(new Set(models)).sort().slice(0, 1000) });
+      return c.json(modelCatalog(await response.json(), input.provider, apiKey));
     });
   }
 
   return {
     routes,
     active,
+    directory,
+    async analysis(uid: string, task: "report" | "turn", binding: unknown) {
+      const rows = available ? await db.select().from(profiles).where(owned(uid)) : [];
+      const choice = modelSettings(rows).tasks[task];
+      const expected = z.object({ id: z.uuid(), model: modelId }).optional().safeParse(binding);
+      if (
+        !expected.success ||
+        expected.data?.id !== choice?.id ||
+        expected.data?.model !== choice?.model
+      )
+        throw new ModelError("Model settings changed. Refresh the builder and try again.", 409);
+      if (!choice) return;
+      const profile = rows.find((row) => row.id === choice.id);
+      if (!profile) throw missing();
+      return client(profile, choice.model);
+    },
     async hasSpeech(uid: string) {
       return (
         available &&
@@ -318,7 +451,7 @@ export function modelConfig(
       if (!available) return;
       const [profile] = await db.select().from(profiles).where(speechSelection(uid));
       if (!profile) return;
-      return sarvamModels(keys.decrypt(profile), network.send);
+      return sarvamModels(keys.decrypt(profile), network.send, profile.tasks);
     },
     async chat(
       uid: string,
@@ -327,8 +460,13 @@ export function modelConfig(
       signal: AbortSignal,
       explicit = false,
       turn?: AssistantTurn,
+      expected?: string,
     ) {
-      return (await connection(uid, id, explicit)).chat(messages, signal, turn);
+      return (await connection(uid, id, explicit, turn?.readOnly ? "chat" : "auto", expected)).chat(
+        messages,
+        signal,
+        turn,
+      );
     },
     async propose(
       uid: string,
@@ -336,8 +474,9 @@ export function modelConfig(
       input: ProposalRequest,
       signal = new AbortController().signal,
       explicit = false,
+      expected?: string,
     ) {
-      const client = await connection(uid, id, explicit);
+      const client = await connection(uid, id, explicit, "draft", expected);
       const now = Date.now();
       if (now - (lastDraft.get(uid) ?? 0) < 10000) return null;
       lastDraft.set(uid, now);

@@ -1,6 +1,7 @@
 import { createAuthClient } from "better-auth/react";
-import { Eye, EyeOff, LockKeyhole, UserRound } from "lucide-react";
+import { ChevronDown, Eye, EyeOff, LockKeyhole, Pencil } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { ThemePicker } from "./Appearance";
 
 export const authClient = createAuthClient();
 export type Member = typeof authClient.$Infer.Session.user;
@@ -150,11 +151,12 @@ export function Account({ user }: { user: Member }) {
   const profile = useAuthAction();
   const password = useAuthAction();
   const [name, setName] = useState(user.name);
+  const [editing, setEditing] = useState(false);
   return (
     <main className="account workspace">
       <div className="settings">
         <form
-          className="sheet"
+          className="profile-info"
           onSubmit={(e) => {
             e.preventDefault();
             const trimmed = name.trim();
@@ -163,82 +165,114 @@ export function Account({ user }: { user: Member }) {
               () => authClient.updateUser({ name: trimmed }),
               () => {
                 setName(trimmed);
+                setEditing(false);
                 profile.setNotice("Name updated.");
               },
             );
           }}
         >
-          <h2>
-            <UserRound aria-hidden="true" />
-            Profile
-          </h2>
-          <fieldset disabled={profile.pending}>
-            <label>
-              Full name
-              <input
-                name="name"
-                autoComplete="name"
-                required
-                maxLength={80}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-            <label>
-              Email
-              <input type="email" autoComplete="email" value={user.email} readOnly />
-            </label>
-            <button
-              className="cta"
-              type="submit"
-              disabled={!name.trim() || name.trim() === user.name}
-            >
-              {profile.pending ? "Saving…" : "Save changes"}
-            </button>
+          <b className="avatar" aria-hidden="true">
+            {(user.name || user.email).slice(0, 1).toUpperCase()}
+          </b>
+          <div>
+            {editing ? (
+              <fieldset disabled={profile.pending}>
+                <label>
+                  Full name
+                  <input
+                    name="name"
+                    autoComplete="name"
+                    required
+                    maxLength={80}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </label>
+                <div className="profile-actions">
+                  <button
+                    type="submit"
+                    className="cta"
+                    disabled={!name.trim() || name.trim() === user.name}
+                  >
+                    {profile.pending ? "Saving…" : "Save changes"}
+                  </button>
+                  <button
+                    type="button"
+                    className="plain"
+                    onClick={() => {
+                      setName(user.name);
+                      setEditing(false);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </fieldset>
+            ) : (
+              <div className="profile-name">
+                <h2>{user.name || user.email}</h2>
+                <button
+                  type="button"
+                  className="icon"
+                  title="Edit name"
+                  aria-label="Edit name"
+                  onClick={() => setEditing(true)}
+                >
+                  <Pencil />
+                </button>
+              </div>
+            )}
+            <p>{user.email}</p>
             {profile.feedback}
-            <label>
-              Account ID
-              <input value={user.id} readOnly onFocus={(e) => e.currentTarget.select()} />
-            </label>
-          </fieldset>
+          </div>
         </form>
-        <form
-          className="sheet"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const target = e.currentTarget;
-            const form = new FormData(target);
-            const currentPassword = String(form.get("currentPassword"));
-            const newPassword = String(form.get("newPassword"));
-            if (currentPassword === newPassword)
-              return password.setError("Choose a different password.");
-            password.run(
-              () =>
-                authClient.changePassword({
-                  currentPassword,
-                  newPassword,
-                  revokeOtherSessions: true,
-                }),
-              () => {
-                target.reset();
-                password.setNotice("Password changed. Other sessions have been signed out.");
-              },
-            );
-          }}
-        >
-          <h2>
-            <LockKeyhole aria-hidden="true" />
-            Password
-          </h2>
-          <fieldset disabled={password.pending}>
-            <Password label="Current password" name="currentPassword" />
-            <Password label="New password" name="newPassword" create />
-            <button className="cta" type="submit">
-              {password.pending ? "Updating…" : "Change password"}
-            </button>
-            {password.feedback ?? <p>Changing your password signs you out on other devices.</p>}
-          </fieldset>
-        </form>
+        <section className="appearance-row">
+          <h2>Appearance</h2>
+          <ThemePicker />
+        </section>
+        <label className="account-id">
+          Account ID
+          <input value={user.id} readOnly onFocus={(e) => e.currentTarget.select()} />
+        </label>
+        <details className="password-section">
+          <summary>
+            <LockKeyhole />
+            Change password
+            <ChevronDown />
+          </summary>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const target = e.currentTarget;
+              const form = new FormData(target);
+              const currentPassword = String(form.get("currentPassword"));
+              const newPassword = String(form.get("newPassword"));
+              if (currentPassword === newPassword)
+                return password.setError("Choose a different password.");
+              password.run(
+                () =>
+                  authClient.changePassword({
+                    currentPassword,
+                    newPassword,
+                    revokeOtherSessions: true,
+                  }),
+                () => {
+                  target.reset();
+                  password.setNotice("Password changed. Other sessions have been signed out.");
+                },
+              );
+            }}
+          >
+            <fieldset disabled={password.pending}>
+              <Password label="Current password" name="currentPassword" />
+              <Password label="New password" name="newPassword" create />
+              <button className="cta" type="submit">
+                {password.pending ? "Updating…" : "Change password"}
+              </button>
+              {password.feedback ?? <p>Changing your password signs you out on other devices.</p>}
+            </fieldset>
+          </form>
+        </details>
       </div>
     </main>
   );

@@ -10,7 +10,7 @@ import {
 } from "../assistant";
 import { validatedProposal } from "../assistant-schema";
 import type { AssistantTurn } from "./assistant-actions";
-import { type Send, sarvamModels } from "./sarvam-models";
+import { type Send, sarvamModels, surveyAnalysis } from "./sarvam-models";
 
 export const tokenBase = "https://api.sarvam.ai/v2";
 export const tokenModel = "deepseekv4.1-flash-1214";
@@ -51,6 +51,7 @@ export function compatibleAssistant(connection: Connection, apiKey: string, send
   const api = createOpenAICompatible({
     baseURL: baseUrl,
     name: provider,
+    supportsStructuredOutputs: provider === "sarvam",
     headers: modelHeaders(provider, apiKey),
     fetch: ((url: RequestInfo | URL, init?: RequestInit) =>
       send(url, { ...init, redirect: "error" })) as typeof fetch,
@@ -64,11 +65,13 @@ export function compatibleAssistant(connection: Connection, apiKey: string, send
         : undefined,
   };
   return {
+    ...surveyAnalysis(() => options, provider === "sarvam"),
     async test(signal: AbortSignal) {
       const { text } = await generateText({
         ...options,
         prompt: "Reply OK",
-        maxOutputTokens: 32,
+        // Reasoning models may spend the first tokens before producing visible text.
+        maxOutputTokens: provider === "sarvam" ? 256 : 32,
         abortSignal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
       });
       if (!text.trim()) throw new Error("No response");
@@ -101,7 +104,14 @@ export function compatibleAssistant(connection: Connection, apiKey: string, send
         ...options,
         system: instructions,
         prompt: JSON.stringify(input),
-        output: Output.json(),
+        output:
+          provider === "sarvam"
+            ? Output.object({
+                schema: validatedProposal.safeExtend({
+                  language: z.literal(input.current.language),
+                }),
+              })
+            : Output.json(),
         maxOutputTokens: 4500,
         abortSignal: AbortSignal.any([signal, AbortSignal.timeout(45000)]),
       });

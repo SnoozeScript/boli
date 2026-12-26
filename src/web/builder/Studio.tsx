@@ -61,6 +61,7 @@ export default function Studio({
   rows,
   live,
   assistant,
+  analysis,
   seed,
   onCopy,
   onSave,
@@ -71,6 +72,7 @@ export default function Studio({
   rows: Rows;
   live: boolean;
   assistant: Workspace["assistant"];
+  analysis?: Workspace["analysis"];
   seed?: Form;
   onCopy: (survey: Survey) => void;
   onSave: (survey: Survey) => void;
@@ -628,6 +630,8 @@ export default function Studio({
                   form={valid ?? form}
                   reason={valid ? undefined : reason}
                   sarvam={assistant === "Sarvam"}
+                  interpretation={analysis?.turn}
+                  report={analysis?.report}
                   run={rehearsal}
                   setRun={setRun}
                   onStep={setStep}
@@ -734,16 +738,18 @@ export default function Studio({
                           Questionnaire audio
                         </button>
                       )}
-                      {saved && (
-                        <button
-                          type="button"
-                          disabled={!rows.length || busy}
-                          onClick={() => setDialog("insights")}
-                        >
-                          <ChartNoAxesCombined />
-                          Response insights ({rows.length})
-                        </button>
-                      )}
+                    </section>
+                  )}
+                  {saved && (analysis?.report || assistant === "Sarvam") && (
+                    <section className="model-tools">
+                      <button
+                        type="button"
+                        disabled={!rows.length || busy}
+                        onClick={() => setDialog("insights")}
+                      >
+                        <ChartNoAxesCombined />
+                        Response insights ({rows.length})
+                      </button>
                     </section>
                   )}
                   <section className="model-tools">
@@ -923,7 +929,7 @@ export default function Studio({
       )}
       {dialog === "insights" && valid && (
         <Dialog title="Recent response insights" close={() => setDialog(undefined)}>
-          <Insights form={valid} rows={rows} />
+          <Insights form={valid} rows={rows} selection={analysis?.report} />
         </Dialog>
       )}
     </main>

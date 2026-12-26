@@ -295,7 +295,7 @@ export default function Flow({
           setMessage("");
         }}
       >
-        <Background gap={18} size={1.15} color="#d9dee4" />
+        <Background gap={18} size={1.15} color="light-dark(#d9dee4, #383c40)" />
         <Controls showInteractive={false} />
       </ReactFlow>
       {message && <p role="alert">{message}</p>}

@@ -84,7 +84,9 @@ export type Call = {
   answers: (string | null)[] | null;
   createdAt: string;
 };
+export type AnalysisModel = { id: string; model: string; host: string };
 export type Workspace = {
+  analysis?: { report?: AnalysisModel; turn?: AnalysisModel };
   surveys: Survey[];
   calls: Call[];
   live: boolean;

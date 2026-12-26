@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en" data-appearance="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boli · Dashboard design study</title>
+<link rel="stylesheet" href="../node_modules/@fontsource-variable/dm-sans/index.css">
+<link rel="stylesheet" href="../src/web/style.css">
+<link rel="stylesheet" href="../src/web/workspace.css">
+<link rel="stylesheet" href="../src/web/overview.css">
+<link rel="stylesheet" href="../src/web/profile.css">
+<link rel="stylesheet" href="../src/web/assistant-dock.css">
+<link rel="stylesheet" href="../src/web/builder/assist.css">
+<style>
+/* The study controls sit outside the workspace. The sample never contacts an API. */
+body {margin:0;background:#f5f5f5;font-family:"DM Sans Variable",system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh}
+.review {display:flex;align-items:center;gap:16px;padding:12px 20px;flex-wrap:wrap;color:#343434;font-size:13px}
+.review b {font-weight:550;margin-right:auto}
+.review div {display:flex;padding:3px;gap:2px;border-radius:50px;background:#e7e7e7}
+.review button {background:none;color:#464646;font-size:13px;border:0;border-radius:50px;padding:7px 13px;font-weight:450}
+.review button[aria-pressed=true] {background:white;color:#141414;box-shadow:0 1px 3px #0001}
+.review button:hover {color:#141414;background:#ffffff73}
+.review label {display:flex;align-items:center;gap:6px;font:inherit;cursor:pointer}
+.review input {margin:0;accent-color:#14634f}
+.study-note {font-size:13px;line-height:1.5;padding:12px 20px 16px;color:#525252;max-width:90ch}
+.study-note strong {display:inline;font-weight:550;color:#141414}
+.shell[data-compact] {position:relative;isolation:isolate;margin:0 8px;min-height:0;height:auto;border-radius:12px}
+.shell .assistant-dock {display:block;z-index:2}
+[hidden],.shell .assistant-dock[hidden] {display:none!important}
+.shell svg {width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.shell .stats svg {width:34px;height:34px}
+.shell .search svg {height:100%}
+.shell .first-survey > svg {height:36px;width:36px}
+.shell a,.shell button:disabled {cursor:default}
+.shell button:disabled {opacity:1}
+.shell .rail nav a {cursor:default}
+.shell .identity svg {margin-left:auto}
+.shell .sa-box .sa-send {opacity:.44}
+.shell .sa-box .sa-row {gap:8px}
+.shell .sa-header .sa-title {cursor:pointer}
+.shell:not(.proposal) .sa-disclosure {font-size:12px;color:var(--muted);margin-top:8px}
+@container workspace (max-width:780px) { .shell .stats svg {width:18px;height:18px} }
+@media(max-width:960px) {
+  .shell .app-bar {z-index:5}
+}
+@media(max-width:800px) {
+  .shell .workspace-split {transition:none}
+  .shell .assistant-dock {position:absolute;inset:0;height:100%;z-index:6}
+}
+/* After uses the app styles. Before approximates the earlier version for these sample records. */
+.proposal .dashboard > .stats,.proposal .before,.shell:not(.proposal) :is(.after,.question-count,.list-labels,.survey-starter) {display:none}
+.proposal .rail nav a:nth-child(5) {margin-top:auto}
+.proposal .rail nav a:last-child {display:none}
+.shell .identity .account-menu svg {margin:0}
+.shell .account-menu {bottom:88px}
+.shell .identity .account-trigger {cursor:pointer}
+.shell .survey-starter .cta:disabled {opacity:.44}
+.shell:not(.proposal) .dashboard > .stats {display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line)}
+.shell:not(.proposal) .surveys a svg {padding:0;width:18px;height:18px;background:transparent}
+.shell:not(.proposal) .identity {display:flex;align-items:center;gap:10px}
+.shell:not(.proposal) .rail nav a {margin:0}
+.shell:not(.proposal) .survey-history .row {flex-direction:row;align-items:center}
+.review {color-scheme:light}
+html[data-appearance=dark] body {background:#101111}
+html[data-appearance=dark] :is(.review,.study-note,.study-note strong) {color:#eee}
+
+.proposal .sheet.history {border:0;padding:0}
+.shell:not(.proposal) {
+  --bar:48px;--panel-header:44px;--rail:188px;--line:#e7e8eb;--ink:#20242c;--muted:#696e79;
+  font-size:14px;line-height:normal;letter-spacing:-.012em;
+}
+.shell:not(.proposal)[data-compact=true] {--rail:52px}
+.shell:not(.proposal) .desktop {background:#f7f8f9}
+.shell:not(.proposal) .rail {padding-inline:8px}
+.shell:not(.proposal) .rail nav a {font-size:13px;font-weight:510;min-height:32px;border-radius:6px;color:#4c515a}
+.shell:not(.proposal) .rail [aria-current] {background:#e7eceb;color:#155743;font-weight:610}
+.shell:not(.proposal) .app-bar {padding-inline:10px;border-bottom:1px solid var(--line)}
+.shell:not(.proposal) .breadcrumbs h1 {font-size:13px;font-weight:630}
+.shell:not(.proposal) :is(.cta,button) {min-width:28px;min-height:30px;font-size:13px;font-weight:550;border-radius:6px;padding:6px 10px}
+.shell:not(.proposal) .cta {background:var(--green)}
+.shell:not(.proposal) .workspace h2 {font:630 15px/1.2 "DM Sans Variable",sans-serif;letter-spacing:-.02em}
+.shell:not(.proposal) .workspace.first-survey h2 {font-size:18px}
+.shell:not(.proposal) .stats {border-radius:8px;padding-block:16px}
+.shell:not(.proposal) .stats div {display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px 10px;padding-inline:14px;font-weight:530}
+.shell:not(.proposal) .stats div+div {border-left:1px solid var(--line)}
+.shell:not(.proposal) .stats svg {grid-row:1/3;padding:8px;background:var(--tint);color:var(--green);border-radius:7px}
+.shell:not(.proposal) .stats strong {font:700 23px/1.05 "DM Sans Variable",sans-serif;color:inherit}
+.shell:not(.proposal) .history {margin:16px 0;padding:16px 18px;border-radius:8px}
+.shell:not(.proposal) .history button {border:1px solid #dcdee3;color:var(--green)}
+.shell:not(.proposal) .search input {font-size:13px;min-height:30px;border-radius:6px;border-color:var(--line)}
+.shell:not(.proposal) .surveys a {min-height:0;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:4px 10px;padding:12px 0}
+.shell:not(.proposal) .surveys b {font-weight:700}
+.shell:not(.proposal) .surveys small {grid-column:auto;font-size:12px}
+.shell:not(.proposal) .surveys span {font-size:12px;color:var(--green)}
+.shell:not(.proposal) .surveys a svg {color:var(--green);grid-row:auto}
+.shell:not(.proposal) .call-entry summary span {background:var(--paper);font-weight:580;font-size:13px;border-radius:6px;padding:4px 8px}
+.shell:not(.proposal) .call-entry summary [data-connected=true] {background:var(--tint)}
+.shell:not(.proposal) :is(.first-survey,.sa-empty,[data-connected])::before {display:none}
+.shell:not(.proposal) .sa-title {font-size:13px;font-weight:610}
+.shell:not(.proposal) .sa-header {border-bottom:1px solid var(--line)}
+.shell:not(.proposal) .sa-empty h3 {font:620 15px/1.32 "DM Sans Variable",sans-serif}
+.shell:not(.proposal) .sa-empty button {border:1px solid var(--line);margin-block:6px}
+.shell:not(.proposal) .sa-box {border-radius:8px;border-color:#d7dae0}
+@container workspace (max-width:780px) {
+  .shell:not(.proposal) .stats div {display:flex;flex-direction:column;align-items:start}
+  .shell:not(.proposal) .stats svg {background:none;padding:0}
+  .shell:not(.proposal) .surveys a {grid-template-columns:auto minmax(0,1fr)}
+  .shell:not(.proposal) .surveys small {grid-column:2}
+  .shell:not(.proposal) .surveys span {display:none}
+}
+@media(max-width:1120px) {
+  .proposal .workspace-split {transition:none}
+  .proposal .assistant-dock {position:absolute;inset:0;height:100%;z-index:6}
+  .proposal .assistant-dock .survey-assistant {max-width:560px;margin:auto}
+}
+@media(max-width:660px) {
+  .review {padding:10px;gap:10px}
+  .review b {width:100%}
+  .proposal .app-bar {padding-inline:6px;gap:3px}
+  .proposal .app-bar .cta {padding-inline:10px;gap:5px}
+  .proposal .app-bar .breadcrumbs {padding:0}
+  .proposal .app-bar h1 {font-size:15px}
+  .shell[data-compact] {margin:0;border-radius:0}
+  .study-note {padding:12px}
+}
+@media(max-width:360px) { .shell .app-bar .cta svg {display:none} .proposal .app-bar .cta {padding-inline:7px} }
+@media(pointer:coarse) {
+  .proposal .icon,.proposal .history button,.proposal .cta {min-height:44px}
+  .proposal .search input[type=search],.proposal .sa-box textarea {font-size:16px}
+}
+</style>
+</head>
+<body>
+<div class="review" aria-label="Design study controls">
+  <b>Boli &nbsp; / &nbsp; Dashboard study</b>
+  <div role="group" aria-label="Design">
+    <button id="current" aria-pressed="false">Before</button>
+    <button id="proposed" aria-pressed="true">After</button>
+  </div>
+  <label><input type="checkbox" id="dark">Dark</label>
+  <label><input type="checkbox" id="empty">First visit</label>
+  <label><input type="checkbox" id="assist">Assistant</label>
+</div>
+<div class="shell proposal" data-compact="false">
+  <aside class="desktop">
+    <div class="rail">
+      <div class="row"><a class="brand"><img alt="" src="../src/web/mark.webp"><b>Boli</b></a></div>
+      <nav aria-label="Sample navigation"></nav>
+      <div class="identity">
+        <button class="account-trigger" popovertarget="sample-account" aria-label="Account menu"><b class="avatar">M</b><span>Mira Rao</span><i data-icon="chevron"></i></button>
+        <div id="sample-account" class="account-menu" popover>
+          <strong>Mira Rao</strong><small>mira@example.org</small>
+          <a><i data-icon="settings"></i>Profile</a>
+          <div class="appearance-row">Appearance<div class="theme-picker"><button id="light-mode">Light</button><button id="dark-mode">Dark</button></div></div>
+          <div class="sign-out"><button disabled><i data-icon="logout"></i>Sign out</button></div>
+        </div>
+        <span class="before"><i data-icon="logout"></i></span>
+      </div>
+    </div>
+  </aside>
+  <div class="surface">
+    <div class="app-bar">
+      <button class="desktop icon" id="collapse" aria-label="Toggle sidebar"><i data-icon="rail"></i></button>
+      <button class="mobile icon" disabled aria-label="Navigation sample"><i data-icon="menu"></i></button>
+      <div class="breadcrumbs"><h1>Dashboard</h1></div>
+      <div class="toolbar-slot"><button class="plain overview-trigger after" popovertarget="survey-overview" aria-label="Survey overview"><i data-icon="chart"></i><span>Overview</span></button><a class="cta"><i data-icon="plus"></i>New survey</a></div>
+      <button class="icon assistant-trigger" aria-label="Toggle assistant" id="toggle"><i data-icon="chat"></i></button>
+    </div>
+    <div class="workspace-split">
+      <div class="workspace-pane">
+        <main class="workspace first-survey" hidden>
+          <i data-icon="sound"></i><h2>Create your first survey</h2>
+          <p>Start with a question or draft a survey with AI.</p>
+          <a class="cta"><i data-icon="plus"></i>New survey</a>
+        </main>
+        <main class="workspace dashboard">
+          <section class="survey-starter">
+            <h2>Start a voice survey</h2>
+            <form>
+              <textarea readonly rows="2" aria-label="Example first question" placeholder="Write your first question…"></textarea>
+              <div class="row"><span class="starter-language"><i data-icon="languages"></i>English<i data-icon="down"></i></span><button class="cta" disabled aria-label="Continue in Studio"><i data-icon="up"></i></button></div>
+            </form>
+          </section>
+          <section id="survey-overview" popover>
+            <div class="row"><h2>Overview</h2><button class="plain" disabled><i data-icon="refresh"></i>Refresh</button></div>
+            <div class="stats"><div>Saved surveys<strong>3</strong></div><div>Languages<strong>2</strong></div><div><a>Recent responses<strong>18</strong></a></div></div>
+          </section>
+          <section class="stats">
+            <div><i data-icon="file"></i>Saved surveys<strong>3</strong></div>
+            <div><i data-icon="languages"></i>Languages<strong>2</strong></div>
+            <div><i data-icon="chat"></i><a>Recent responses<strong>18</strong></a></div>
+          </section>
+          <section class="sheet history survey-history">
+            <div class="row"><h2>Recent surveys</h2><div class="search"><i data-icon="search"></i><input aria-label="Search surveys" type="search" placeholder="Search by name or language"></div></div>
+            <div class="survey-list" data-live="true">
+              <div class="list-labels"><span>Survey</span><span>Questions</span></div>
+              <ul class="surveys"></ul>
+            </div>
+            <p id="none" hidden>No surveys match your search.</p>
+          </section>
+          <section class="sheet history">
+            <div class="row"><h2>Recent calls</h2><button disabled><i data-icon="refresh"></i>Refresh</button></div>
+            <details class="call-entry"><summary><i data-icon="next"></i><div><b>After the clinic visit</b><small>Hindi · Phone</small></div><time>Today, 10:42 AM</time><span data-connected="true">Connected</span></summary><p>How long did you wait?<strong>About fifteen minutes.</strong></p></details>
+            <details class="call-entry"><summary><i data-icon="next"></i><div><b>Water supply reliability</b><small>English · Campaign</small></div><time>Today, 9:15 AM</time><span>No answer</span></summary><p>No answers recorded.</p></details>
+          </section>
+        </main>
+      </div>
+      <aside class="assistant-dock" hidden aria-label="Assistant sample">
+        <div class="survey-assistant">
+          <div class="sa-header">
+            <button class="sa-title after" aria-label="Assistant settings" popovertarget="sample-settings"><span class="sa-mark"></span>Assistant<i data-icon="down"></i></button>
+            <div class="before sa-title">Assistant · Dashboard</div>
+            <div class="sa-settings" id="sample-settings" popover>
+              <b>On Dashboard</b>
+              <label>Assistant model<select disabled><option>Task default</option></select></label>
+              <p>Messages and workspace data go to the selected model.</p>
+              <label class="sa-permission"><input type="checkbox" disabled>Share individual answers with this model</label>
+              <a class="sa-models-link">AI models</a>
+            </div>
+            <button disabled class="icon" aria-label="New chat sample"><i data-icon="plus"></i></button>
+            <button id="close" aria-label="Close assistant" class="icon"><i data-icon="close"></i></button>
+          </div>
+          <div class="sa-scroll">
+            <div class="sa-empty">
+              <h3 class="after">What’s on your mind?</h3>
+              <h3 class="before">What would you like to do?</h3><p class="before">Find a survey, explore your results or draft changes for review.</p>
+              <div><button disabled>Summarize my workspace</button><button disabled>Which surveys have responses?</button><button disabled>Draft a short feedback survey</button></div>
+            </div>
+          </div>
+          <div class="sa-form">
+            <div class="sa-box"><textarea readonly rows="1" aria-label="Sample message" placeholder="Ask about this page…"></textarea>
+              <div class="sa-row"><i data-icon="clip"></i><div class="sa-mode"><select disabled aria-label="Mode sample"><option>Auto</option></select><i data-icon="down"></i></div><div class="sa-spacer"></div><button disabled class="sa-send" aria-label="Send sample"><i data-icon="up"></i></button></div>
+            </div>
+            <label class="sa-permission before"><input type="checkbox" disabled>Share individual answers with this model</label>
+            <div class="sa-disclosure before">Messages and requested data go to the selected model.</div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+<div class="study-note"><strong>Sample data only.</strong> Compare both layouts, search the list or expand a call. The survey, calling and AI controls are visual examples. No data is sent.</div>
+<script>
+const get = selector => document.querySelector(selector);
+const icons = {
+  chart:'M3 3v18h18M8 16v-5m5 5V5m5 11V9',chevron:'M6 15l6-6 6 6',
+  grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  file:'M5 3h9l5 5v13H5z M14 3v6h5 M9 13h6 M9 17h4',
+  files:'M7 3h9l4 4v10H7z M3 7v14h13',
+  chat:'M5 17a9 9 0 1 1 4 3L3 21z M8 10h8 M8 14h5',
+  phone:'M5 3h4l1 5-3 2q2 5 7 7l2-3 5 1v4q0 3-5 2Q5 18 3 7Q2 3 5 3z',
+  model:'M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3',
+  settings:'M3 8h5m4 0h9M3 16h10m4 0h4M8 8a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 16a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
+  rail:'M3 4h18v16H3z M9 4v16',menu:'M3 6h18M3 12h18M3 18h18',
+  plus:'M4 12h16M12 4v16',logout:'M10 3H4v18h6 M10 12h11l-5-5m5 5-5 5',
+  languages:'M2 5h12M8 3v2m4 0Q10 13 3 16M5 8l6 6m1 7 5-13 5 13m-8-5h6',
+  sound:'M2 11v2m4-6v10m4-14v18m4-15v12m4-9v6m4-4v2',
+  refresh:'M20 4v6h-6M4 20v-6h6M4 9a8 8 0 0 1 16 1M20 15a8 8 0 0 1-16-1',
+  next:'M9 6l6 6-6 6',down:'M6 9l6 6 6-6',close:'M5 5l14 14M5 19 19 5',
+  up:'M12 20V4m-7 7 7-7 7 7',clip:'M20 11 11 20a6 6 0 0 1-8-8l9-9a4 4 0 0 1 6 6L9 18a2 2 0 0 1-3-3l9-9'
+};
+get('.rail nav').innerHTML = [['grid','Dashboard'],['files','Surveys'],['chat','Responses'],['phone','Call history'],['model','AI models'],['settings','Account']].map(([icon,label],i)=>'<a href="#sample" tabindex="-1" inert '+(i===0?'aria-current="page"':'')+'><i data-icon="'+icon+'"></i><span>'+label+'</span></a>').join('');
+get('.surveys').innerHTML = [['After the clinic visit','Hindi',6],['Water supply reliability','English',8],['Community health worker follow-up','Hindi',5]].map(([title,lang,count])=>'<li><a><i data-icon="file"></i><b>'+title+'</b><small>'+lang+'<span class="before"> · '+count+' questions</span></small><span class="before">Open</span><span class="question-count">'+count+'<span> questions</span></span></a><button class="survey-call" disabled><i data-icon="phone"></i>Call</button></li>').join('');
+document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[el.dataset.icon]+'"/></svg>');
+function render() {
+  const first=get('#empty').checked, dock=get('#assist').checked, proposed=get('.shell').classList.contains('proposal');
+  get('#current').setAttribute('aria-pressed',!proposed);
+  get('#proposed').setAttribute('aria-pressed',proposed);
+  get('#dark').disabled=!proposed;
+  const dark=proposed&&get('#dark').checked;
+  document.documentElement.dataset.appearance=dark?'dark':'light';
+  get('#light-mode').setAttribute('aria-pressed',!dark);
+  get('#dark-mode').setAttribute('aria-pressed',dark);
+  get('.dashboard').hidden=first&&!proposed;
+  get('.dashboard').dataset.overview=String(proposed);
+  get('.overview-trigger').hidden=first;
+  get('.survey-starter h2').textContent=first?'Create your first survey':'Start a voice survey';
+  get('.search input').placeholder=proposed?'Search':'Search by name or language';
+  for(const section of document.querySelectorAll('.history'))section.hidden=first;
+  get('.toolbar-slot a').hidden=first&&!proposed;
+  get('.first-survey').hidden=proposed||!first;
+  get('.first-survey h2').textContent=proposed?'Create your first survey':'No surveys yet';
+  get('.first-survey path').setAttribute('d',proposed?icons.sound:icons.file);
+  get('.assistant-dock').hidden=!dock;
+  get('#toggle').setAttribute('aria-expanded',dock);
+  const overlay=dock&&matchMedia(proposed?'(max-width:1120px)':'(max-width:800px)').matches;
+  get('.assistant-dock').toggleAttribute('open',dock&&!overlay);
+  for(const part of document.querySelectorAll('.shell > .desktop,.app-bar,.workspace-pane'))part.inert=overlay;
+}
+window.addEventListener('resize',render);
+get('.workspace-pane').onscroll=e=>{get('.app-bar').dataset.scrolled=String(e.currentTarget.scrollTop>0)};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&get('#assist').checked&&!get(':popover-open')){get('#assist').checked=false;render();get('#toggle').focus()}});
+get('#assist').checked=matchMedia('(min-width:1150px)').matches;
+get('#current').onclick=()=>{get('.shell').classList.remove('proposal');render()};
+get('#proposed').onclick=()=>{get('.shell').classList.add('proposal');render()};
+get('#dark-mode').onclick=()=>{get('#dark').checked=true;render()};
+get('#light-mode').onclick=()=>{get('#dark').checked=false;render()};
+get('#dark').onchange=get('#assist').onchange=get('#empty').onchange=render;
+get('#close').onclick=get('#toggle').onclick=()=>{get('#assist').checked=!get('#assist').checked;render()};
+get('#collapse').onclick=()=>{const s=get('.shell').dataset;s.compact=String(s.compact!=='true')};
+get('.search input').oninput=e=>{
+  for(const row of document.querySelectorAll('.surveys li'))row.hidden=![row.querySelector('b').textContent,row.querySelector('small').textContent.split(' · ')[0]].some(text=>text.toLowerCase().includes(e.target.value.trim().toLowerCase()));
+  get('#none').hidden=!!get('.surveys li:not([hidden])');
+};
+render();
+</script>
+</body>
+</html>

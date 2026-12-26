@@ -2,15 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import type { AssistantReply } from "../assistant";
 import { pages, type Screen } from "../assistant-pages";
 import type { Form } from "../builder";
+import { type AssistantTask, assistantModel, type Directory } from "../model-tasks";
 import { Assist } from "./builder/Assist";
 import { useNarrow } from "./builder/Panel";
 import "./assistant-dock.css";
 
 const empty: Form = { language: "English", fields: [], title: "" };
-type Directory = {
-  models: { id: string; name: string; model: string; baseUrl: string; active: boolean }[];
-  defaultName?: string;
-};
 async function assistantRequest<T>(path: string, signal: AbortSignal, params?: object): Promise<T> {
   const response = await fetch(`/api/workspace/${path}`, {
     method: params ? "POST" : "GET",
@@ -51,7 +48,7 @@ export default function AssistantDock({
   const [error, setError] = useState(false);
   const [selection, choose] = useState<string>();
   const ref = useRef<HTMLDialogElement>(null);
-  const small = useNarrow(screen === "Builder" ? "(max-width: 769px)" : "(max-width: 800px)");
+  const small = useNarrow(screen === "Builder" ? "(max-width: 769px)" : "(max-width: 1120px)");
   useEffect(() => {
     const el = ref.current;
     if (!open) {
@@ -82,22 +79,27 @@ export default function AssistantDock({
       abort.abort();
     };
   }, [open]);
-  const active = directory?.models.find((m) => m.active);
-  const selected = selection && directory?.models.find((m) => m.id === selection);
-  const model = selected || active;
-  const remote = model ? `${model.model} · ${new URL(model.baseUrl).host}` : directory?.defaultName;
-  const selectedModel = model?.id ?? "";
-  const modelChoices = directory?.models.map((m) => ({ id: m.id, name: m.name })) ?? [];
-  if (!active && directory?.defaultName)
-    modelChoices.unshift({ id: "", name: directory.defaultName });
-  const binding = { modelId: model?.id, selectedProfile: selected ? selected.id : undefined };
+  const models = directory?.models ?? [];
+  const selected = models.find((m) => m.id === selection);
+  function route(task: AssistantTask) {
+    const model = selected ?? assistantModel(models, task);
+    return {
+      remote: model ? `${model.model} · ${new URL(model.baseUrl).host}` : directory?.defaultName,
+      binding: { modelId: model?.id, taskModel: model?.model, selectedProfile: selected?.id },
+    };
+  }
+  const routes = { auto: route("auto"), chat: route("chat"), draft: route("draft") };
+  const modelChoices = models.map((m) => ({ id: m.id, name: m.name }));
+  if (
+    models.some((m) => m.active || m.tasks?.auto || m.tasks?.chat || m.tasks?.draft) ||
+    directory?.defaultName
+  )
+    modelChoices.unshift({ id: "", name: "Task default" });
   function change(id: string) {
     if (
-      id !== selectedModel &&
-      (!remote ||
-        window.confirm(
-          "Switch models and start a new chat? This clears the current conversation and attachments.",
-        ))
+      window.confirm(
+        "Switch models and start a new chat? This clears the current conversation and attachments.",
+      )
     )
       choose(id);
   }
@@ -109,32 +111,33 @@ export default function AssistantDock({
       aria-label="Assistant"
       onCancel={close}
       onKeyDown={(event) => {
-        if (!small && event.key === "Escape") close();
+        if (!small && event.key === "Escape" && !event.currentTarget.querySelector(":popover-open"))
+          close();
       }}
     >
       {directory ? (
         <Assist
-          key={JSON.stringify([selectedModel, remote])}
+          key={JSON.stringify(routes)}
           open={open}
           expanded={expanded}
           onExpand={small ? undefined : () => expand((v) => !v)}
           initialMode={initialMode}
           form={form}
-          remote={remote}
+          routes={routes}
           pageLabel={screen === "Builder" ? undefined : screen}
           suggestions={[...pages[screen].suggestions]}
           modelChoices={modelChoices}
-          selectedModel={selectedModel}
+          selectedModel={selected?.id ?? ""}
           onModelChange={change}
           chat={(input, signal) =>
             assistantRequest<AssistantReply>("assist/chat", signal, {
               ...input,
-              ...binding,
+              ...routes[input.mode ?? "auto"].binding,
               page: screen,
             })
           }
           generate={(input, signal) =>
-            assistantRequest<Form>("assist", signal, { ...input, ...binding })
+            assistantRequest<Form>("assist", signal, { ...input, ...routes.draft.binding })
           }
           close={close}
           apply={apply}

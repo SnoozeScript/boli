@@ -41,7 +41,9 @@ test("Sarvam uses the AI SDK v2 chat endpoint in JSON mode with no response hist
     const body = JSON.parse(String(init?.body));
     expect(body.model).toBe("deepseekv4.1-flash-1214");
     expect(body.reasoning_effort).toBe("none");
-    expect(body.response_format).toEqual({ type: "json_object" });
+    expect(body.response_format.type).toBe("json_schema");
+    expect(body.response_format.json_schema.schema.properties.fields.type).toBe("array");
+    expect(body.response_format.json_schema.schema.properties.language.const).toBe("Hindi");
     expect(body.messages[0].role).toBe("system");
     expect(JSON.parse(body.messages[1].content)).toEqual(input);
     expect(JSON.stringify(body)).not.toContain("private-sentinel");
@@ -181,6 +183,18 @@ function jsonPost(body: unknown) {
     body: JSON.stringify(body),
   };
 }
+test("Bulbul Pro accepts an explicit null warnings field in a successful response", async () => {
+  const app = demo(async () =>
+    Response.json({ audios: ["SUQz"], request_id: "test-1", warnings: null }),
+  );
+  const response = await app.request(
+    "/demo/speak",
+    jsonPost({ language: "English", text: "Water", pro: true }),
+  );
+  expect(response.headers.get("X-Voice-Warnings")).toBe("0");
+  expect(await response.text()).toBe("ID3");
+});
+
 test("Pro enforces the documented limit, forwards warnings, and explains access errors", async () => {
   let requests = 0;
   const app = demo(async (_, init) => {
@@ -240,6 +254,8 @@ test("conversational reasoning accepts valid suggestions and rejects invented op
   const app = demo(async (_, init) => {
     const body = JSON.parse(String(init?.body));
     expect(body.model).toBe("sarvam-105b-conversations");
+    expect(body.response_format.type).toBe("json_schema");
+    expect(body.response_format.json_schema.schema.properties.action).toBeDefined();
     return completion({ action, answer, reply: "Thanks." });
   });
   const send = () =>
@@ -272,6 +288,8 @@ test("insights suppress phone fields and refuse invented answers or sources", as
     demo(async (_, init) => {
       const body = JSON.parse(String(init?.body));
       expect(body.model).toBe("sarvam-105b");
+      expect(body.response_format.type).toBe("json_schema");
+      expect(body.response_format.json_schema.schema.properties.answers).toBeDefined();
       expect(JSON.parse(body.messages[1].content).rows).toEqual([["Yes", null]]);
       return completion(output);
     }).request("/demo/report", jsonPost({ form, rows: [["Yes", "+12025550107"]] }));

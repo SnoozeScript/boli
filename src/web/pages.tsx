@@ -192,23 +192,24 @@ export function Home({ signedIn }: { signedIn: boolean }) {
               <FileText aria-hidden="true" />
               <h3>Create a survey</h3>
               <p>
-                Choose a language and write your questions, or start with the drinking water survey.
+                A women’s self-help group writes three questions to ask members what they want to
+                learn and where they can meet.
               </p>
             </li>
             <li>
               <PhoneCall aria-hidden="true" />
               <h3>Reach people by phone</h3>
               <p>
-                Boli’s voice agent calls people who agreed to take part and asks one question at a
-                time.
+                Boli calls members who agreed to take part. If someone can’t get to town, Boli asks
+                what would help her attend.
               </p>
             </li>
             <li>
               <ListChecks aria-hidden="true" />
               <h3>Review responses</h3>
               <p>
-                Read each answer in the speaker’s own words. A family might live near a pump but
-                still wait an hour for water.
+                Members’ replies could help the group plan an afternoon class in the village on
+                pricing homemade goods.
               </p>
             </li>
           </ol>

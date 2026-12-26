@@ -37,7 +37,7 @@ export const pages = {
   },
   "AI models": {
     description:
-      "AI models lets you save Sarvam Token Factory and OpenAI-compatible endpoints. Choose the assistant and the Sarvam speech key separately. Testing a connection can incur charges.",
+      "AI models lets you save Sarvam Token Factory and OpenAI-compatible endpoints. Load models from a connection, choose defaults and assign models to Auto, Chat, survey drafting, response insights and practice replies. Save changes to apply them. Voice and translation use a separate Sarvam key. Testing a connection can incur charges.",
     suggestions: [
       "How do I connect DeepSeek?",
       "Can I add a custom endpoint?",

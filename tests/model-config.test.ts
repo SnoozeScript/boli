@@ -2,8 +2,11 @@ import { expect, test } from "bun:test";
 import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { proposalRequest } from "../src/assistant";
+import { type Directory, modelSettings } from "../src/model-tasks";
 import { assistant, tokenBase, tokenModel } from "../src/server/assistant";
-import { database, migrate } from "../src/server/db";
+import { assistantTurn } from "../src/server/assistant-actions";
+import { type Database, database, migrate } from "../src/server/db";
+import { demoRoutes } from "../src/server/demo";
 import { modelConfig } from "../src/server/model-config";
 import {
   canonicalUrl,
@@ -25,6 +28,70 @@ function reply(content: string) {
     usage: { prompt_tokens: 3, completion_tokens: 6, total_tokens: 9 },
   });
 }
+test("Sarvam discovery classifies the public catalog by endpoint and only uses credentials when provided", async () => {
+  const headers: string[] = [];
+  const network: ModelNetwork = {
+    resolve: async () => [],
+    send: async (url, init) => {
+      expect(String(url)).toBe(`${tokenBase}/models`);
+      headers.push(new Headers(init?.headers).get("api-subscription-key") ?? "public");
+      return Response.json({
+        object: "list",
+        data: [
+          {
+            id: "glm5.3",
+            type: "chat",
+            endpoints: ["/v2/chat/completions", "/v2/responses"],
+            access: "standard",
+          },
+          {
+            id: "deepseekv4-pro",
+            type: "chat",
+            endpoints: ["/v2/chat/completions"],
+            access: "provisioned",
+            status: "beta",
+          },
+          { id: "clef", type: "decision", endpoints: ["/v2/systemone"] },
+          { id: "sarvam-prism", type: "decision" },
+          { id: "embeddinggemma-2", type: "embedding", endpoints: ["/v2/embeddings"] },
+          { id: "disabled", active: false },
+          { id: "glm5.3" },
+        ],
+      });
+    },
+  };
+  const config = modelConfig({} as Database, crypto.randomUUID(), undefined, network);
+  const app = new Hono<{ Variables: { userId: string } }>();
+  app.use("*", async (c, next) => {
+    c.set("userId", "tester");
+    await next();
+  });
+  app.route("/models", config.routes);
+  const post = (path: string, body: object) =>
+    app.request(`/models/${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const sarvam = { baseUrl: tokenBase, provider: "sarvam" };
+  for (const apiKey of [undefined, key]) {
+    const result = await post("discover", { ...sarvam, apiKey });
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual({
+      models: ["deepseekv4-pro", "glm5.3"],
+      provisioned: ["deepseekv4-pro"],
+      other: [
+        { id: "clef", label: "Decisions only" },
+        { id: "sarvam-prism", label: "Decisions only" },
+        { id: "embeddinggemma-2", label: "Embeddings only" },
+      ],
+    });
+  }
+  expect((await post("test", { ...sarvam, model: tokenModel })).status).toBe(400);
+  expect((await post("discover", incoming)).status).toBe(400);
+  expect(headers).toEqual(["public", key]);
+});
+
 test("Model URLs are HTTPS-only, without credentials or private DNS answers", async () => {
   for (const url of [
     "http://example.com",
@@ -272,6 +339,157 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       await request(`/${custom.id}/activate`, {}, 404);
       await request(`/${replacement.id}/delete`, {});
       expect((await request("")).models).toEqual([]);
+    } finally {
+      await db.delete(user).where(inArray(user.id, [uid, other]));
+      await db.$client.close();
+    }
+  },
+);
+
+test.skipIf(!process.env.TEST_DATABASE_URL)(
+  "task choices save together, bind requests to the displayed model and respect account boundaries",
+  async () => {
+    const db = database(process.env.TEST_DATABASE_URL);
+    const uid = crypto.randomUUID();
+    const other = crypto.randomUUID();
+    const secret = crypto.randomUUID();
+    const sent: string[] = [];
+    const form = {
+      title: "Water",
+      language: "English",
+      fields: [{ id: "q1", kind: "yesno", text: "Is water available?" }],
+    };
+    const network: ModelNetwork = {
+      resolve: async () => ["8.8.8.8"],
+      send: async (url, init) => {
+        const body = JSON.parse(String(init?.body));
+        sent.push(body.model);
+        if (String(url).startsWith("https://api.sarvam.ai/")) {
+          expect(new Headers(init?.headers).get("api-subscription-key")).toBe("voice-key");
+          if (String(url).endsWith("/translate"))
+            return Response.json({ translated_text: `T ${body.input}` });
+          return Response.json({ audios: ["SUQz"] });
+        }
+        expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${key}`);
+        if (body.model === "draft-json") return reply(JSON.stringify(form));
+        if (body.model === "interpret")
+          return reply(JSON.stringify({ action: "answer", answer: "Yes", reply: "OK" }));
+        if (body.model === "insights") {
+          expect(JSON.parse(body.messages[1].content).rows).toEqual([["Yes", null]]);
+          return reply(
+            JSON.stringify({ summary: "One answer", answers: [["Yes", null]], findings: [] }),
+          );
+        }
+        return reply("OK");
+      },
+    };
+    try {
+      await migrate(db);
+      await db
+        .insert(user)
+        .values([uid, other].map((id) => ({ id, email: `${id}@example.com`, name: "test" })));
+      const config = modelConfig(db, secret, undefined, network);
+      const app = new Hono<{ Variables: { userId: string } }>();
+      app.use("*", async (c, next) => {
+        c.set("userId", c.req.header("user") ?? uid);
+        await next();
+      });
+      app.route("/models", config.routes);
+      app.route("/demo", demoRoutes(undefined, config.speech, config.analysis));
+      async function post(path: string, data: object, status = 200, account = uid) {
+        const response = await app.request(path, {
+          method: "POST",
+          headers: { user: account, "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        });
+        expect(response.status).toBe(status);
+        return response;
+      }
+      const add = async (data: object, account = uid) =>
+        ((await (await post("/models", data, 200, account)).json()) as Directory).models.at(-1)
+          ?.id as string;
+      const id = await add({ ...incoming, apiKey: key });
+      const voice = await add({
+        provider: "sarvam",
+        model: tokenModel,
+        name: "Voice",
+        apiKey: "voice-key",
+        baseUrl: tokenBase,
+      });
+      const foreign = await add({ ...incoming, apiKey: key }, other);
+      const choice = (model: string) => ({ id, model });
+      const prefs = {
+        active: voice,
+        speech: voice,
+        tasks: {
+          auto: choice("actions"),
+          chat: choice("talk"),
+          draft: choice("draft-json"),
+          report: choice("insights"),
+          turn: choice("interpret"),
+        },
+        voice: {
+          speak: "bulbul:v4-pro",
+          audio: "bulbul:v4-flash",
+          translate: "sarvam-translate:v1",
+        },
+      };
+      await post("/models/settings", prefs);
+      const reload = modelConfig(db, secret, undefined, network);
+      expect(modelSettings((await reload.directory(uid)).models)).toEqual(prefs);
+      await post(
+        "/models/settings",
+        { ...prefs, active: id, tasks: { draft: { id: foreign, model } } },
+        404,
+      );
+      await post("/models/settings", { ...prefs, speech: id }, 404);
+      await post("/models/settings", { ...prefs, tasks: { unsupported: choice("x") } }, 400);
+      await post("/models/settings", { ...prefs, voice: { ...prefs.voice, speak: "chat" } }, 400);
+      await post("/models/settings", { ...prefs, tasks: { chat: choice("bad id") } }, 400);
+      expect(modelSettings((await reload.directory(uid)).models)).toEqual(prefs);
+      expect((await reload.active(uid, "chat"))?.model).toBe("talk");
+      expect((await reload.active(other, "chat"))?.model).toBe(model);
+      await expect(
+        reload.chat(uid, id, messages, signal, false, undefined, "stale"),
+      ).rejects.toThrow();
+      await post("/demo/turn", { selection: choice("old") }, 409);
+      await post("/demo/report", {}, 409);
+      expect(sent).toEqual([]);
+      await reload.chat(uid, id, messages, signal, false, undefined, "actions");
+      const current = { title: "", language: "English" as const, fields: [] };
+      const turn = assistantTurn(db, uid, { mode: "chat", current, messages }, false);
+      await reload.chat(uid, id, messages, signal, false, turn, "talk");
+      await reload.chat(uid, id, messages, signal, true);
+      await reload.propose(
+        uid,
+        id,
+        { prompt: "Draft a survey about water", current },
+        signal,
+        false,
+        "draft-json",
+      );
+      await post("/demo/turn", {
+        selection: prefs.tasks.turn,
+        language: "English",
+        question: form.fields[0],
+        transcript: "Yes",
+      });
+      await post("/demo/report", {
+        selection: prefs.tasks.report,
+        form: { ...form, fields: [...form.fields, { id: "q2", text: "Phone", kind: "phone" }] },
+        rows: [["Yes", "5551234567"]],
+      });
+      expect(sent).toEqual(["actions", "talk", model, "draft-json", "interpret", "insights"]);
+      const clip = { text: "Hello", language: "English" };
+      await post("/demo/speak", clip);
+      await post("/demo/speak", { ...clip, pro: true });
+      await post("/demo/translate", { form, target: "Hindi" });
+      expect(sent.slice(6, 8)).toEqual(["bulbul:v4-pro", "bulbul:v4-flash"]);
+      expect(new Set(sent.slice(8))).toEqual(new Set(["sarvam-translate:v1"]));
+      await post(`/models/${id}/delete`, {});
+      expect((await reload.active(uid, "chat"))?.id).toBe(voice);
+      await post("/demo/report", { selection: prefs.tasks.report }, 409);
+      expect(modelSettings((await reload.directory(uid)).models).tasks).toEqual({});
     } finally {
       await db.delete(user).where(inArray(user.id, [uid, other]));
       await db.$client.close();

@@ -16,8 +16,9 @@ export async function translateForm(
   form: Form,
   target: Language,
   translate: (body: object) => Promise<unknown>,
+  model = "auto",
 ) {
-  const colloquial = hasVoice(form.language) && hasVoice(target);
+  const colloquial = model === "auto" && hasVoice(form.language) && hasVoice(target);
   const sources = new Map(form.fields.map((f) => [f.id, f]));
   const fixedLabels = new Set<string>();
   const terms = new Set<string>([form.title]);

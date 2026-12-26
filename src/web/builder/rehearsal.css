@@ -15,7 +15,7 @@
   grid-template-columns: 1fr 1fr;
   padding: 3px;
   border-radius: 8px;
-  background: #f3f5f6;
+  background: var(--paper);
 }
 .rehearsal-modes button {
   min-height: 29px;
@@ -29,12 +29,12 @@
   box-shadow: none;
 }
 .rehearsal-modes button:hover {
-  color: #20242c;
+  color: var(--ink);
 }
 .rehearsal-modes button[aria-pressed="true"] {
-  color: #184f40;
-  background: white;
-  border-color: #e2e7e5;
+  color: var(--green);
+  background: var(--panel);
+  border-color: var(--line);
   box-shadow: 0 1px 2px #1526240a;
 }
 .rehearsal-panel .intro-demo {

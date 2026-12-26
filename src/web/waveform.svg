@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 64" fill="none" stroke-linecap="round" stroke-width="4">
+  <title>Voice waveform</title>
+  <g stroke="#14634f">
+    <path opacity=".25" d="M4 30v4m104-4v4"/>
+    <path opacity=".45" d="M12 26v12m88-12v12"/>
+    <path opacity=".65" d="M20 22v20m72-22v24"/>
+    <path opacity=".85" d="M28 27v10m56-23v36"/>
+    <path d="M36 18v28m8-38v48m8-40v32m8-22v12m8-18v24m8-38v52"/>
+  </g>
+</svg>

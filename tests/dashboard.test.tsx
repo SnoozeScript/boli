@@ -30,10 +30,30 @@ test("an empty dashboard starts from a blank survey without templates", () => {
   const html = render({ surveys: [], calls: [], live: false });
   expect(html).toContain('href="#studio"');
   expect(html).not.toContain("template");
-  expect(html).toContain("No surveys yet");
+  expect(html).toContain("Create your first survey");
   expect(html).not.toContain("Recent calls");
   expect(render({ surveys: [], calls: [], live: false }, "#calls")).toContain("No calls yet");
   expect(html).not.toContain("Search surveys");
+});
+
+test("one saved survey keeps creation and counts available without an empty calls panel", () => {
+  const survey = {
+    id: "hackathon",
+    title: "Hackathon",
+    language: "English" as const,
+    questions: ["How was it?"],
+  };
+  const data = { surveys: [survey], calls: [], live: false };
+  const html = render(data);
+  expect(html).toContain('aria-label="First survey question"');
+  expect(html).toContain('aria-label="Survey language"');
+  expect(html).toContain('id="survey-overview"');
+  expect(html).toContain("Saved surveys<strong>1</strong>");
+  expect(html).toContain("Recent responses<strong>0</strong>");
+  expect(html).toContain('aria-label="Hackathon, English, 1 question"');
+  expect(html).not.toContain("Recent calls");
+  expect(render(data, "#surveys")).not.toContain("First survey question");
+  expect(render(data, "#calls")).toContain("No calls yet");
 });
 
 test("only the calling operator can open a paid call from dashboard or surveys", () => {
@@ -41,7 +61,7 @@ test("only the calling operator can open a paid call from dashboard or surveys",
   const data = { surveys: [survey], calls: [], live: true };
   for (const page of ["#dashboard", "#surveys"]) {
     const html = render(data, page);
-    expect(html).toContain('aria-label="Call with Drinking water access in Hindi"');
+    expect(html).toContain(`aria-label="Call with ${survey.title} in Hindi"`);
     expect(html).toContain('aria-haspopup="dialog"');
     expect(html).not.toContain("Place paid call");
     expect(render({ ...data, live: false }, page)).not.toContain("Call with");
@@ -89,7 +109,7 @@ test("a single confirmed call is submitted once and monitored with GET by exact 
       expect(body).toEqual({ id, mode: "phone", phone: "+15550100123", consent: true });
       return { id } as T;
     }
-    return { ...history, id, answers: ["Well", null, null] } as T;
+    return { ...history, id, answers: ["Yes", null, null] } as T;
   });
   expect(attempt.submit("555", true)).toBeUndefined();
   expect(attempt.submit("+15550100123", false)).toBeUndefined();
@@ -102,8 +122,8 @@ test("a single confirmed call is submitted once and monitored with GET by exact 
   expect(call?.id).toBe(id);
   const html = renderToStaticMarkup(<CallResult survey={survey} call={call} status="connected" />);
   expect(html).toContain("Answers saved");
-  expect(html).toContain("Where does your household");
-  expect(html).toContain("Well");
+  expect(html).toContain(survey.questions[0] ?? "");
+  expect(html).toContain("Yes");
   expect(html).not.toContain("Other response");
 });
 

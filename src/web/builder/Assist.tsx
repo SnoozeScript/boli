@@ -5,14 +5,13 @@ import {
   ArrowUp,
   ChevronDown,
   FileText,
-  MessageCircle,
   Mic,
   Paperclip,
   Plus,
   Square,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import type {
   AssistantProposal,
   AssistantReply,
@@ -43,6 +42,7 @@ type Props = {
   open?: boolean;
   form: Form;
   remote?: string;
+  routes?: Record<Mode, { remote?: string; binding: { modelId?: string } }>;
   generate: (input: ProposalRequest, signal: AbortSignal) => Promise<Form>;
   chat: (input: Discussion, signal: AbortSignal) => Promise<AssistantReply>;
   close: () => void;
@@ -60,7 +60,7 @@ type Props = {
 const limit = 1600;
 const starters = [
   "Draft a short feedback survey",
-  "Ask about access to drinking water",
+  "Plan a skills class with a women’s group",
   "Create a follow-up survey after a visit",
 ];
 function welcome(mode: Mode, page: string | undefined, editing: boolean, suggestions: string[]) {
@@ -102,7 +102,7 @@ function welcome(mode: Mode, page: string | undefined, editing: boolean, suggest
       prompts: starters,
     };
   return {
-    title: page ? "What would you like to do?" : "How can I help with this survey?",
+    title: page ? "What’s on your mind?" : "How can I help with this survey?",
     detail: page
       ? "Find a survey, explore your results or draft changes for review."
       : "Review questions, refine wording or change how a call branches.",
@@ -292,7 +292,8 @@ export function ReviewDraft({
 export function Assist({
   open = true,
   form,
-  remote,
+  remote: defaultRemote,
+  routes,
   generate,
   chat,
   close,
@@ -324,10 +325,14 @@ export function Assist({
   const recorder = useRef<Dictation | null>(null);
   const job = useRef<AbortController | null>(null);
   const transcript = useRef<HTMLDivElement>(null);
+  const settingsId = useId();
   const text = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const outgoing = prompt.trim() || (brief ? attachmentPrompt(mode) : "");
   const over = outgoing.length > limit;
+  const alert = over ? `Shorten your message by ${outgoing.length - limit} characters.` : error;
+  const canShare = !proposal && mode !== "draft" && !brief;
+  const remote = routes?.[mode].remote ?? defaultRemote;
   const ready = !!remote;
   const activeMode = mode === "draft" ? "draft" : "chat";
   const basis = JSON.stringify(form);
@@ -359,6 +364,10 @@ export function Assist({
       </a>
     );
   }
+  function shareAnswers(share: boolean) {
+    if (!share) setHistoryStart(messages.length);
+    setIncludeAnswers(share);
+  }
   function cancel() {
     job.current?.abort();
     job.current = null;
@@ -380,6 +389,23 @@ export function Assist({
     setMode(initialMode ?? "auto");
     text.current?.focus();
   }
+  function switchMode(next: Mode, instructions?: string) {
+    const different =
+      routes &&
+      (routes[next].binding.modelId !== routes[mode].binding.modelId ||
+        routes[next].remote !== remote);
+    if (different) {
+      if (
+        (messages.length || brief || proposal) &&
+        !window.confirm("This mode uses a different model. Start a new chat and clear attachments?")
+      )
+        return;
+      reset();
+      setPrompt(prompt);
+    }
+    if (instructions) setPrompt(instructions);
+    setMode(next);
+  }
   useEffect(
     () => () => {
       job.current?.abort();
@@ -387,6 +413,7 @@ export function Assist({
     },
     [],
   );
+  const openMode = useEffectEvent(switchMode);
   useEffect(() => {
     if (!open) {
       job.current?.abort();
@@ -396,14 +423,18 @@ export function Assist({
       recorder.current = null;
       current?.abort();
       setListening(false);
-    } else if (initialMode) setMode(initialMode);
+    } else if (initialMode) openMode(initialMode);
   }, [open, initialMode]);
   useEffect(() => {
     const area = transcript.current;
-    if (!area || (!messages.length && !proposal && !pending && !brief)) return;
+    if (!area) return;
+    if (!messages.length && !proposal && !pending && !brief && !alert) {
+      area.scrollTop = 0;
+      return;
+    }
     const latest = area.lastElementChild;
     if (latest) area.scrollTop = Math.min(area.scrollHeight, (latest as HTMLElement).offsetTop);
-  }, [messages, proposal, pending, brief]);
+  }, [messages, proposal, pending, brief, alert]);
   useEffect(() => {
     const area = text.current;
     if (!area) return;
@@ -549,12 +580,58 @@ export function Assist({
   return (
     <section className="survey-assistant" aria-label="Assistant">
       <div className="sa-header">
-        <span className="sa-mark">
-          <MessageCircle />
-        </span>
-        <div className="sa-title">
-          <b>Assistant</b>
-          <small title={context}>{context}</small>
+        <button
+          type="button"
+          className="sa-title"
+          aria-label="Assistant settings"
+          title={`Assistant settings · ${context}`}
+          popoverTarget={settingsId}
+        >
+          <span className="sa-mark" aria-hidden="true" />
+          Assistant
+          <ChevronDown aria-hidden="true" />
+        </button>
+        <div className="sa-settings" popover="auto" id={settingsId}>
+          <b>{context}</b>
+          {modelChoices && modelChoices.length > 1 && onModelChange && ready && (
+            <label>
+              Assistant model
+              <select
+                aria-label="Assistant model"
+                disabled={!!busy || listening || !!proposal}
+                value={selectedModel ?? ""}
+                onChange={(e) => onModelChange(e.target.value)}
+              >
+                {modelChoices.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {ready && (
+            <p>
+              {brief
+                ? "Messages and document text"
+                : mode === "draft"
+                  ? "Survey and messages"
+                  : "Messages and workspace data"}{" "}
+              go to {remote}
+            </p>
+          )}
+          {ready && canShare && (
+            <label className="sa-permission">
+              <input
+                type="checkbox"
+                checked={includeAnswers}
+                disabled={!!busy}
+                onChange={(e) => shareAnswers(e.target.checked)}
+              />
+              Share individual answers with this model
+            </label>
+          )}
+          {modelsLink("AI models", "sa-models-link")}
         </div>
         {ready && (
           <button
@@ -596,6 +673,17 @@ export function Assist({
               Use Sarvam Token Factory or a custom endpoint to work with your surveys, review
               responses and draft changes.
             </p>
+            {routes && Object.values(routes).some((item) => item.remote) && (
+              <select
+                aria-label="Assistant mode"
+                value={mode}
+                onChange={(e) => switchMode(e.target.value as Mode)}
+              >
+                <option value="auto">Auto</option>
+                <option value="chat">Chat</option>
+                <option value="draft">Draft</option>
+              </select>
+            )}
             {!!modelChoices?.length && onModelChange && (
               <select
                 aria-label="Assistant model"
@@ -605,11 +693,13 @@ export function Assist({
                 <option value="" disabled>
                   Select a saved model
                 </option>
-                {modelChoices.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
+                {modelChoices
+                  .filter((m) => m.id)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
               </select>
             )}
             {modelChoices?.length
@@ -623,7 +713,6 @@ export function Assist({
             {!messages.length && !proposal && !pending && !brief && (
               <div className="sa-empty">
                 <h3>{greeting.title}</h3>
-                <p>{greeting.detail}</p>
                 <div>
                   {greeting.prompts.map((s) => (
                     <button
@@ -653,8 +742,7 @@ export function Assist({
                     onClick={() => {
                       if (!last || last.length > limit)
                         return setError("Copy a shorter excerpt to use as draft instructions.");
-                      setPrompt(last);
-                      setMode("draft");
+                      switchMode("draft", last);
                       setError("");
                       text.current?.focus();
                     }}
@@ -718,6 +806,7 @@ export function Assist({
                 <p>{busy === "draft" ? "Preparing your draft…" : "Thinking…"}</p>
               </div>
             )}
+            {alert && <p role="alert">{alert}</p>}
           </div>
           <form
             className="sa-form"
@@ -734,11 +823,6 @@ export function Assist({
               void send();
             }}
           >
-            {(error || over) && (
-              <p role="alert">
-                {over ? `Shorten your message by ${outgoing.length - limit} characters.` : error}
-              </p>
-            )}
             {!proposal && (
               <div className="sa-box">
                 <input
@@ -753,6 +837,17 @@ export function Assist({
                   }}
                 />
                 {busy === "reading" && <small role="status">Reading document…</small>}
+                {canShare && includeAnswers && (
+                  <button
+                    type="button"
+                    className="sa-sharing"
+                    aria-label="Stop sharing individual answers"
+                    disabled={!!busy}
+                    onClick={() => shareAnswers(false)}
+                  >
+                    Sharing answers <X aria-hidden="true" />
+                  </button>
+                )}
                 {brief && (
                   <div className="sa-brief">
                     <FileText />
@@ -823,9 +918,10 @@ export function Assist({
                   <div className="sa-mode">
                     <select
                       aria-label="Assistant mode"
+                      title={greeting.detail}
                       value={mode}
                       disabled={!!busy}
-                      onChange={(e) => setMode(e.target.value as Mode)}
+                      onChange={(e) => switchMode(e.target.value as Mode)}
                     >
                       <option value="auto">Auto</option>
                       <option value="chat">Chat</option>
@@ -833,22 +929,6 @@ export function Assist({
                     </select>
                     <ChevronDown />
                   </div>
-                  {modelChoices && modelChoices.length > 1 && onModelChange ? (
-                    <select
-                      className="sa-model"
-                      aria-label="Assistant model"
-                      disabled={!!busy || listening}
-                      value={selectedModel ?? ""}
-                      title={remote}
-                      onChange={(e) => onModelChange(e.target.value)}
-                    >
-                      {modelChoices.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
-                        </option>
-                      ))}
-                    </select>
-                  ) : null}
                   <div className="sa-spacer" />
                   {Recognizer && (
                     <button
@@ -887,33 +967,6 @@ export function Assist({
                 </div>
               </div>
             )}
-            {!proposal && mode !== "draft" && !brief && (
-              <label className="sa-permission">
-                <input
-                  type="checkbox"
-                  checked={includeAnswers}
-                  disabled={!!busy}
-                  onChange={(e) => {
-                    if (!e.target.checked) setHistoryStart(messages.length);
-                    setIncludeAnswers(e.target.checked);
-                  }}
-                />
-                Share individual answers with this model
-              </label>
-            )}
-            <div className="sa-disclosure">
-              <span
-                title={`Messages, briefs and requested workspace data go to ${remote}. Leave out personal information.`}
-              >
-                {brief
-                  ? "Messages and document text"
-                  : mode === "draft"
-                    ? "Survey and messages"
-                    : "Messages and workspace data"}{" "}
-                go to {remote}
-              </span>
-              {modelsLink("AI models")}
-            </div>
           </form>
         </>
       )}

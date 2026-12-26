@@ -4,6 +4,8 @@ import { formSchema, privateField } from "../builder";
 import { hasVoice, languages } from "../shared";
 import { translationInput, turnInput } from "../voice-survey";
 import type { assistant } from "./assistant";
+import type { modelConfig } from "./model-config";
+import { ModelError } from "./model-endpoint";
 import { ProUnavailable, type sarvamModels } from "./sarvam-models";
 
 const prompt = z.object({
@@ -22,15 +24,30 @@ type Speech = ReturnType<typeof sarvamModels>;
 export function demoRoutes(
   ai: ReturnType<typeof assistant>,
   resolve?: (userId: string) => Promise<Speech | undefined>,
+  analysis?: ReturnType<typeof modelConfig>["analysis"],
 ) {
-  const demo = new Hono<{ Variables: { userId: string; speech: Speech } }>();
+  const demo = new Hono<{ Variables: { userId: string; speech: Partial<Speech> } }>();
   const requests = new Map<string, number[]>();
   const translations = new Map<string, { target: string; time: number }[]>();
   demo.use("*", async (c, next) => {
     const id = c.get("userId");
-    const speech = (await resolve?.(id)) ?? (ai?.enabled(id) ? ai.speech : undefined);
-    if (!speech) return c.json({ error: "Sarvam tools are disabled for this account." }, 403);
-    c.set("speech", speech);
+    const task = c.req.path.split("/").at(-1);
+    try {
+      const selected =
+        analysis && (task === "report" || task === "turn")
+          ? await analysis(
+              id,
+              task,
+              (await c.req.json<{ selection?: unknown }>().catch(() => null))?.selection,
+            )
+          : undefined;
+      const speech = selected ?? (await resolve?.(id)) ?? (ai?.enabled(id) ? ai.speech : undefined);
+      if (!speech) return c.json({ error: "This tool is disabled for this account." }, 403);
+      c.set("speech", speech);
+    } catch (error) {
+      if (error instanceof ModelError) return c.json({ error: error.message }, error.status);
+      return c.json({ error: "Could not load model settings." }, 502);
+    }
     const now = Date.now();
     const recent = (requests.get(id) ?? []).filter((t) => t > now - 60000);
     if (recent.length >= 30)
@@ -51,6 +68,7 @@ export function demoRoutes(
   });
   demo.post("/translate", async (c) => {
     const speech = c.get("speech");
+    if (!speech.translate) return c.notFound();
     const input = translationInput.safeParse(await c.req.json().catch(() => null));
     if (!input.success)
       return c.json({ error: "Choose a different language for a complete survey." }, 400);
@@ -74,6 +92,7 @@ export function demoRoutes(
   });
   demo.post("/turn", async (c) => {
     const speech = c.get("speech");
+    if (!speech.turn) return c.notFound();
     const input = turnInput.safeParse(await c.req.json().catch(() => null));
     if (!input.success) return c.json({ error: "Invalid question or transcript." }, 400);
     try {
@@ -84,6 +103,7 @@ export function demoRoutes(
   });
   demo.post("/report", async (c) => {
     const speech = c.get("speech");
+    if (!speech.report) return c.notFound();
     const input = z
       .object({
         form: formSchema,
@@ -112,6 +132,7 @@ export function demoRoutes(
   });
   demo.post("/speak", async (c) => {
     const speech = c.get("speech");
+    if (!speech.speak) return c.notFound();
     const input = prompt.safeParse(await c.req.json().catch(() => null));
     if (
       !input.success ||
@@ -147,6 +168,7 @@ export function demoRoutes(
   });
   demo.post("/transcribe/:language", async (c) => {
     const speech = c.get("speech");
+    if (!speech.transcribe) return c.notFound();
     const language = z.enum(languages).safeParse(c.req.param("language"));
     const mime = c.req.header("Content-Type")?.split(";")[0]?.trim().toLowerCase() ?? "";
     const extension = formats.get(mime);

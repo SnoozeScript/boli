@@ -62,6 +62,30 @@ test("survey assistant is an inline panel with composer and disclosed model", ()
   expect(html).toContain('href="#models"');
 });
 
+test("assistant keeps model and sharing controls in the header menu, outside the composer", () => {
+  const html = render({
+    remote: "Workspace model",
+    pageLabel: "Dashboard",
+    modelChoices: [
+      { id: "one", name: "Primary" },
+      { id: "two", name: "Secondary" },
+    ],
+    onModelChange: () => {},
+  });
+  const [header, conversation] = html.split('role="log"');
+  expect(header).toContain('aria-label="Assistant settings"');
+  expect(header).toContain('popover="auto"');
+  expect(header).toContain('aria-label="Assistant model"');
+  expect(header).toContain("Share individual answers");
+  expect(header).toContain("Messages and workspace data go to Workspace model");
+  expect(conversation).toContain("What’s on your mind?");
+  expect(conversation).toContain('aria-label="Message assistant"');
+  expect(conversation).toContain('aria-label="Assistant mode"');
+  expect(conversation).not.toContain("Workspace model");
+  expect(conversation).not.toContain("Share individual answers");
+  expect(conversation).not.toContain("Sharing answers");
+});
+
 test("a configured model is required and model selection is available even without a default", () => {
   const html = render({ pageLabel: "Responses", expanded: true });
   expect(html).toContain("On Responses");
@@ -157,7 +181,7 @@ test("suggestions respect the assistant mode and the open questionnaire", () => 
     form: { language: "English", title: "", fields: [blank()] },
   });
   expect(fresh).toContain("Untitled survey");
-  expect(fresh).toContain("Ask about access to drinking water");
+  expect(fresh).toContain("Plan a skills class with a women’s group");
 });
 
 test("documents are separate from the prompt with a hard limit in both assistant modes", () => {

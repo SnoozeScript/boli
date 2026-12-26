@@ -1,0 +1,1 @@
+ALTER TABLE "model_profiles" ADD COLUMN "tasks" jsonb DEFAULT '{}'::jsonb NOT NULL;
