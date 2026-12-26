@@ -4,11 +4,11 @@ export default defineConfig({
   publicDir: "src/web/public",
   plugins: [
     {
-      name: "demo-index",
+      name: "public-players",
       configureServer(server) {
         // Match the public player route before Vite falls back to the main app.
         server.middlewares.use((req, _res, next) => {
-          req.url = req.url?.replace(/^\/demo\/?(?=\?|$)/, "/demo/index.html");
+          req.url = req.url?.replace(/^\/(demo|checkpoint2)\/?(?=\?|$)/, "/$1/index.html");
           next();
         });
       },

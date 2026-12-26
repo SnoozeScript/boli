@@ -60,13 +60,21 @@ export function createApp(db: Database) {
     }
   });
   app.get("/", () => new Response(Bun.file("dist/index.html")));
-  app.get("/demo", (c) => c.redirect("/demo/", 308));
-  app.get("/demo/", () => new Response(Bun.file("dist/demo/index.html")));
-  app.get("/demo/boli-demo.mp4", async (c) => {
-    const video = Bun.file("dist/demo/boli-demo.mp4");
-    if (!(await video.exists())) return c.notFound();
-    return demoVideo(c.req.raw, video);
-  });
+  for (const page of ["demo", "checkpoint2"]) {
+    app.get(`/${page}`, (c) => c.redirect(`/${page}/`, 308));
+    app.get(`/${page}/`, () => new Response(Bun.file(`dist/${page}/index.html`)));
+  }
+  for (const file of [
+    "demo/boli-demo.mp4",
+    "checkpoint2/voice-test.mp4",
+    "checkpoint2/walkthrough.mp4",
+  ]) {
+    app.get(`/${file}`, async (c) => {
+      const video = Bun.file(`dist/${file}`);
+      if (!(await video.exists())) return c.notFound();
+      return demoVideo(c.req.raw, video);
+    });
+  }
   for (const file of [
     "favicon.ico",
     "favicon.svg",
@@ -75,6 +83,12 @@ export function createApp(db: Database) {
     "demo/en.vtt",
     "demo/player.css",
     "demo/poster.webp",
+    "checkpoint2/index.html",
+    "checkpoint2/player.css",
+    "checkpoint2/player.js",
+    "checkpoint2/poster.webp",
+    "checkpoint2/voice-test.vtt",
+    "checkpoint2/walkthrough.vtt",
   ]) {
     app.get(`/${file}`, () => new Response(Bun.file(`dist/${file}`)));
   }

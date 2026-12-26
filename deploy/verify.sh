@@ -19,6 +19,10 @@ asset=$(echo "$page" | grep -Eo '/assets/[^"]+\.js')
 curl -fsS "$base$asset" -o /dev/null
 curl -fsS "$base/demo/" | grep -q '<video'
 test "$(curl -fsS -r 0-1 -o /dev/null -w '%{http_code} %{content_type} %{size_download}' "$base/demo/boli-demo.mp4")" = "206 video/mp4 2"
+curl -fsSL "$base/checkpoint2" | grep -q '<video'
+for clip in voice-test walkthrough; do
+  test "$(curl -fsS -r 0-1 -o /dev/null -w '%{http_code} %{content_type} %{size_download}' "$base/checkpoint2/$clip.mp4")" = "206 video/mp4 2"
+done
 for icon in favicon.svg favicon.ico apple-touch-icon.png; do
   path=$(echo "$page" | grep -Eo 'href="[^"]+"' | grep -F "href=\"/$icon" | cut -d '"' -f 2)
   curl -fsS "$base$path" | cmp - "src/web/public/$icon"

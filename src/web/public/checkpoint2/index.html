@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Boli · A Hindi voice survey for village water access</title>
+    <meta name="description" content="Watch Boli ask about a village hand pump in Hindi, follow up on a spoken answer and save the result. A 15-second voice test and a 39-second walkthrough.">
+    <meta name="theme-color" content="#f9f9f4">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="stylesheet" href="/checkpoint2/player.css">
+    <script defer src="/checkpoint2/player.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/"><img src="/favicon.svg" alt="" width="34" height="34">Boli</a>
+      <span class="event">Sarvam Year-End Hackathon</span>
+      <a class="app" href="/">Open Boli <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 13 13 3M4 3h9v9" stroke="currentColor" stroke-width="1.7"/></svg></a>
+    </header>
+    <main>
+      <div class="intro">
+        <div class="kicker">Checkpoint 2 <span></span> Open Initiative</div>
+        <h1>Is the village hand pump <em>working?</em></h1>
+        <p>A water NGO can use Boli to ask residents in Hindi. If the pump is broken, Boli asks how long it’s been down and records the answer in days.</p>
+      </div>
+      <section class="showcase" aria-label="Recorded demo">
+        <div class="footage">
+          <div class="screen">
+            <video aria-label="Hindi voice test with English captions" width="1920" height="1080" src="/checkpoint2/voice-test.mp4" preload="metadata" poster="/checkpoint2/poster.webp" controls playsinline>
+              <track kind="captions" src="/checkpoint2/voice-test.vtt" srclang="hi" label="हिन्दी">
+              <a href="/checkpoint2/voice-test.mp4">Play the voice test</a>
+            </video>
+            <button class="play" hidden type="button">
+              <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 3q0-2 2-1L18 9q1.5 1 0 2L6 18q-2 1-2-1z" fill="currentColor"/></svg>
+              <span>Play voice test</span>
+            </button>
+            <div class="controls" hidden>
+              <button type="button" aria-label="Play" class="toggle">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M4 2 18 10 4 18Z"/></svg>
+              </button>
+              <span class="elapsed">0:00</span>
+              <input type="range" min="0" value="0" step="0.01" max="15" aria-label="Seek video">
+              <span class="length">0:15</span>
+              <button type="button" aria-label="Mute" class="volume">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 6 8H2v8h4l6 5z" fill="currentColor"/><path class="sound" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="silent" d="m16 9 6 6m0-6-6 6"/></svg>
+              </button>
+              <button type="button" class="cc" aria-pressed="false" aria-label="Hindi captions">CC</button>
+              <button type="button" aria-label="Full screen" class="expand">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="meta">
+            <span><svg width="18" height="18" aria-hidden="true" viewBox="0 0 18 18" fill="none"><path d="M2 7v4m3.5-7v10M9 1.5v15M12.5 5v8M16 7v4" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/></svg> Hindi audio · English captions</span>
+            <a class="direct" href="/checkpoint2/voice-test.mp4">Open MP4 ↗</a>
+          </div>
+        </div>
+        <div class="guide">
+          <section class="switch" aria-label="Choose recording">
+            <a href="/checkpoint2/voice-test.mp4" data-clip="voice-test" aria-current="true">Voice test <time>15s</time></a>
+            <a href="/checkpoint2/walkthrough.mp4" data-clip="walkthrough">Walkthrough <time>39s</time></a>
+          </section>
+          <nav aria-label="Voice test chapters" data-for="voice-test">
+            <a href="/checkpoint2/voice-test.mp4#t=0"><time>0:00</time><span><b>Ask in Hindi</b>Bulbul reads the first question aloud.</span></a>
+            <a href="/checkpoint2/voice-test.mp4#t=4.5"><time>0:04</time><span><b>Listen to the reply</b>Saaras transcribes “नहीं, बंद है।”</span></a>
+            <a href="/checkpoint2/voice-test.mp4#t=6.6"><time>0:06</time><span><b>Follow up on “No”</b>Boli asks how many days the pump has been broken.</span></a>
+            <a href="/checkpoint2/voice-test.mp4#t=11.8"><time>0:11</time><span><b>Review the result</b>Sarvam 105B turns “तीन दिन से” into the number 3.</span></a>
+          </nav>
+          <nav aria-label="Walkthrough chapters" data-for="walkthrough" hidden>
+            <a href="/checkpoint2/walkthrough.mp4#t=0"><time>0:00</time><span><b>Draft in Hindi</b>Give DeepSeek Flash a short brief.</span></a>
+            <a href="/checkpoint2/walkthrough.mp4#t=11.5"><time>0:11</time><span><b>Edit one question</b>Ask for days and keep the skip rule.</span></a>
+            <a href="/checkpoint2/walkthrough.mp4#t=19.1"><time>0:19</time><span><b>Name and save</b>Save Village Hand Pump Check.</span></a>
+            <a href="/checkpoint2/walkthrough.mp4#t=24"><time>0:24</time><span><b>Test by voice</b>Hear the Hindi exchange.</span></a>
+            <a href="/checkpoint2/walkthrough.mp4#t=35.8"><time>0:35</time><span><b>Review the answers</b>Open the saved test response.</span></a>
+          </nav>
+        </div>
+      </section>
+      <section class="report" aria-labelledby="result">
+        <div>
+          <h2 id="result">What the field team sees</h2>
+          <p>Village Hand Pump Check · Hindi · Test run</p>
+        </div>
+        <div class="results">
+          <div class="result">
+            <div><span lang="hi">क्या गाँव का हैंडपंप चल रहा है?</span><p>Is the village hand pump working?</p></div>
+            <div><span lang="hi">नहीं, बंद है।</span><p>No, it’s stopped working.</p></div>
+            <b>No</b>
+          </div>
+          <div class="result">
+            <div><span lang="hi">हैंडपंप कितने दिनों से खराब है?</span><p>How many days has it been broken?</p></div>
+            <div><span lang="hi">तीन दिन से।</span><p>For three days.</p></div>
+            <b>3 days</b>
+          </div>
+        </div>
+      </section>
+      <footer>
+        Recorded in Boli’s browser practice mode using Sarvam’s live APIs and synthetic replies. The recordings are edited for time. No phone call was placed.
+      </footer>
+    </main>
+  </body>
+</html>

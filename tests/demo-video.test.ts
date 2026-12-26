@@ -11,12 +11,14 @@ function play(range?: string, method = "GET") {
   );
 }
 
-test("the demo uses a public directory URL with only known assets", async () => {
+test("public recordings use directory URLs and only serve known assets", async () => {
   const app = createApp({} as Database);
-  const redirect = await app.request("/demo");
-  expect(redirect.status).toBe(308);
-  expect(redirect.headers.get("Location")).toBe("/demo/");
-  expect((await app.request("/demo/other.mp4")).status).toBe(404);
+  for (const page of ["demo", "checkpoint2"]) {
+    const redirect = await app.request(`/${page}`);
+    expect(redirect.status).toBe(308);
+    expect(redirect.headers.get("Location")).toBe(`/${page}/`);
+    expect((await app.request(`/${page}/other.mp4`)).status).toBe(404);
+  }
 });
 
 test("video plays inline and HEAD describes the full file", async () => {
