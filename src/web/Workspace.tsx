@@ -16,7 +16,12 @@ async function request<T>(path: string, body?: unknown, signal?: AbortSignal): P
   });
   if (!response.ok) {
     const result = await response.json().catch(() => null);
-    throw new Error(result?.error || "Could not load the workspace. Please try again.");
+    throw Object.assign(
+      new Error(result?.error || "Could not load the workspace. Please try again."),
+      {
+        status: response.status,
+      },
+    );
   }
   return response.json();
 }
@@ -85,7 +90,15 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
     <>
       {message && <p role="alert">{message}</p>}
       {!page.startsWith("#studio") ? (
-        <Dashboard page={page} key={page} workspace={workspace} refresh={refresh} busy={busy} />
+        <Dashboard
+          page={page}
+          key={page}
+          workspace={workspace}
+          refresh={refresh}
+          busy={busy}
+          request={request}
+          onUpdate={setWorkspace}
+        />
       ) : (
         <Suspense fallback={<main className="waiting">Loading builder…</main>}>
           <Studio

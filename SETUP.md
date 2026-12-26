@@ -232,7 +232,7 @@ Test the published agent separately. Its instructions control what callers hear,
 
 ### Verify a call
 
-Sign in as the operator, save a survey, open **Tools**, enter your consenting test number and confirm the paid call. Refresh the dashboard after the call. Check each response against the spoken answer. A connected call may have no answers.
+Sign in as the operator. In **Dashboard** or **Surveys**, choose **Call** beside a saved survey. Enter the consenting recipient’s number with the country code, confirm consent and choose **Place paid call**. The dialog checks the status every five seconds for about five minutes and shows the answers returned for that call. Closing the dialog does not end the call. You can refresh **Call history** later and review the saved answers in **Responses → Calls**. A connected call may have no answers.
 
 The [adapter](src/server/sarvam.ts) sets the callback to `/api/sarvam/result`. The [receiver](src/server/surveys.ts) validates the random per-call token echoed in webhook metadata and matches the attempt ID when available. Repeated results do not overwrite a completed attempt. If dispatch returns an uncertain outcome, check Sarvam before trying again.
 

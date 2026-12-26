@@ -230,13 +230,24 @@ fieldset [role="status"] {
   margin: 20px 0 -10px;
   padding: 0;
 }
+.surveys li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+}
 .surveys a {
+  flex: 1;
+  min-width: 0;
   display: grid;
-  grid-template-columns: auto 1fr auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 18px;
-  border-top: 1px solid var(--line);
   padding: 20px 0;
+}
+.surveys .survey-call {
+  color: var(--green);
+  flex: none;
 }
 .surveys :where(a:hover) b {
   text-decoration: underline;
@@ -314,7 +325,7 @@ fieldset [role="status"] {
     width: 100%;
   }
   .surveys a {
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 4px 10px;
   }
   .surveys small {
@@ -326,6 +337,17 @@ fieldset [role="status"] {
   }
   .surveys span {
     grid-column: 3;
+  }
+}
+@container workspace (max-width: 480px) {
+  .surveys li:has(.survey-call) span {
+    display: none;
+  }
+  .surveys li:has(.survey-call) a {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .surveys .survey-call {
+    min-height: 36px;
   }
 }
 @media (max-width: 480px) {
@@ -930,4 +952,108 @@ body:has(.drawer[open]) {
     grid-template-columns: 1fr;
     gap: 4px;
   }
+}
+
+.dashboard .builder-dialog {
+  width: min(94%, 440px);
+  max-height: 90dvh;
+  padding: 18px 20px 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: inherit;
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 18px 68px #17222626;
+}
+.dashboard .builder-dialog::backdrop {
+  background: #15192459;
+  backdrop-filter: blur(3px);
+}
+body:has(.dashboard dialog[open]) {
+  overflow: hidden;
+}
+.direct-call,
+.direct-call form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.direct-call {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.direct-call :is(form, p, dl) {
+  margin: 0;
+  font-size: inherit;
+}
+.direct-call small,
+.direct-call dt {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.call-survey {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.call-survey b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.direct-call label {
+  font-size: 13px;
+  font-weight: 570;
+}
+.direct-call input[type="tel"] {
+  margin-top: 6px;
+  border-radius: 6px;
+  padding: 8px 10px;
+  border-color: #dcdee3;
+  color: inherit;
+}
+.direct-call label + small {
+  margin-top: -10px;
+}
+.direct-call .call-consent {
+  display: flex;
+  gap: 8px;
+  font-weight: 470;
+}
+.direct-call .call-consent input {
+  margin: 2px 0 0;
+  width: 15px;
+  height: 15px;
+  flex: none;
+  accent-color: var(--green);
+}
+.direct-call .row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.direct-call form .row {
+  justify-content: end;
+}
+.direct-call .row button {
+  min-height: 34px;
+}
+.direct-call [role="status"] {
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: var(--paper);
+  color: inherit;
+}
+.direct-call [data-saved="true"] {
+  color: var(--green);
+  background: var(--tint);
+}
+.direct-call dd {
+  margin: 2px 0 0;
+  font-weight: 550;
+  white-space: pre-wrap;
+}
+.direct-call dl div + div {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
 }

@@ -1,0 +1,271 @@
+import { PhoneOutgoing, RefreshCw } from "lucide-react";
+import { useEffect, useState } from "react";
+import { phoneCompatible } from "../builder";
+import { internationalNumber } from "../campaign-plan";
+import { type Call, hasCalling, type Survey, type Workspace } from "../shared";
+import { Dialog } from "./builder/Dialog";
+
+export type CallRequest = <T>(path: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
+type Props = {
+  survey: Survey;
+  request: CallRequest;
+  onUpdate: (workspace: Workspace) => void;
+  close: () => void;
+};
+
+function recorded(survey: Survey | undefined, index: number, answer: string | null) {
+  const kind = survey?.fields?.[index]?.kind;
+  return answer?.trim() && kind !== "hidden" && kind !== "calculate" && kind !== "note";
+}
+
+export function hasResponse(call: Call, survey?: Survey) {
+  return call.status === "connected" && call.answers?.some((a, i) => recorded(survey, i, a));
+}
+
+// A dialog owns one request ID. Even if the POST times out, only GETs may follow it.
+export function prepareCall(survey: Survey, request: CallRequest) {
+  const blocked = !hasCalling(survey.language)
+    ? `${survey.language} is text only. Translate this survey to a calling language first.`
+    : !phoneCompatible(survey.fields)
+      ? "Replace device inputs with questions that can be answered by phone."
+      : undefined;
+  const id = crypto.randomUUID();
+  let submitted = false;
+  return {
+    blocked,
+    submit(phone: string, consent: boolean) {
+      if (blocked || submitted || !consent || !internationalNumber.test(phone)) return;
+      submitted = true;
+      return request<{ id: string }>(
+        `surveys/${survey.id}/calls`,
+        { id, mode: "phone", phone, consent },
+        AbortSignal.timeout(30_000),
+      )
+        .then((result) => (result.id === id ? "submitted" : "unknown"))
+        .catch((error) => {
+          if (error?.status === 401) return "signed_out";
+          if (error?.status === 503 && error.message === "Phone calls are disabled")
+            return "disabled";
+          if ([400, 403, 404].includes(error?.status)) return "rejected";
+          return "unknown";
+        });
+    },
+    async check(signal: AbortSignal) {
+      const data = await request<Workspace>("data", undefined, signal);
+      const call = data.calls.find(
+        (c) => c.id === id && c.surveyId === survey.id && c.mode === "phone" && !c.campaignId,
+      );
+      return { data, call };
+    },
+  };
+}
+
+const outcomes = new Map([
+  ["busy", "The line was busy."],
+  ["no_answer", "No one answered."],
+  ["failed", "The call failed."],
+  ["signed_out", "Sign in again to place a call."],
+  ["disabled", "Phone calls are disabled for this account."],
+  ["rejected", "Call request declined. Check the saved survey and phone number."],
+]);
+const finished = (status: string) => status === "connected" || outcomes.has(status);
+
+export function CallResult({
+  call,
+  survey,
+  status,
+}: {
+  call?: Call;
+  survey: Survey;
+  status: string;
+}) {
+  const saved = call && hasResponse(call, survey);
+  const message =
+    status === "connected"
+      ? saved
+        ? "Connected · Answers saved"
+        : "Connected · No answers recorded"
+      : status === "unknown"
+        ? "Call status is uncertain. Check Sarvam before dialing again."
+        : (outcomes.get(status) ?? "Call submitted. Waiting for the result…");
+  return (
+    <>
+      <p role="status" data-saved={!!saved}>
+        {message}
+      </p>
+      {saved && (
+        <dl>
+          {call.answers?.map((answer, i) =>
+            recorded(survey, i, answer) ? (
+              <div key={String(i + 1)}>
+                <dt>
+                  Q{i + 1} · {survey.questions[i]}
+                </dt>
+                <dd>{answer}</dd>
+              </div>
+            ) : null,
+          )}
+        </dl>
+      )}
+    </>
+  );
+}
+
+export function DirectCall({ survey, request, onUpdate, close }: Props) {
+  const [attempt] = useState(() => prepareCall(survey, request));
+  const [phone, setPhone] = useState("");
+  const validPhone = internationalNumber.test(phone);
+  const [consent, setConsent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [submitted, setSubmitted] = useState<string>();
+  const [call, setCall] = useState<Call>();
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState("");
+  const [poll, setPoll] = useState({ delay: 0, remaining: 60 });
+  const status = call?.status ?? submitted;
+  const complete = !!status && finished(status);
+
+  useEffect(() => {
+    if (!submitted || complete || !poll.remaining) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function check() {
+      setChecking(true);
+      try {
+        const result = await attempt.check(AbortSignal.any([signal, AbortSignal.timeout(15_000)]));
+        if (signal.aborted) return;
+        onUpdate(result.data);
+        if (result.call) setCall(result.call);
+        setError(result.call ? "" : "This call isn’t in the latest 100 calls.");
+        if (result.call && finished(result.call.status)) return;
+      } catch {
+        if (!signal.aborted) setError("Couldn’t refresh the call. Check your connection.");
+      } finally {
+        if (!signal.aborted) setChecking(false);
+      }
+      if (!signal.aborted) setPoll({ delay: 5000, remaining: poll.remaining - 1 });
+    }
+    const timer = window.setTimeout(check, poll.delay);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [attempt, submitted, complete, poll, onUpdate]);
+
+  async function submit() {
+    const result = attempt.submit(phone, consent);
+    if (!result) return;
+    setSending(true);
+    setSubmitted(await result);
+    setSending(false);
+  }
+
+  return (
+    <Dialog title={status ? "Call status" : "Direct call"} close={close} pending={sending}>
+      <div className="direct-call">
+        <div className="call-survey">
+          <b>{survey.title}</b>
+          <small>
+            {survey.language} · {survey.questions.length}{" "}
+            {survey.questions.length === 1 ? "question" : "questions"}
+            {status && ` · To •••• ${phone.slice(-4)}`}
+          </small>
+        </div>
+        {attempt.blocked ? (
+          <>
+            <p>{attempt.blocked}</p>
+            <a className="return-link" href={`#studio/${survey.id}`}>
+              Open survey
+            </a>
+          </>
+        ) : status ? (
+          <>
+            <CallResult survey={survey} status={status} call={call} />
+            {error && <p role="alert">{error}</p>}
+            {!complete && (
+              <small>
+                {!poll.remaining
+                  ? "Automatic updates paused. Refresh to check again."
+                  : "Checking every 5 seconds. Closing this window won’t end the call."}
+              </small>
+            )}
+            <div className="row">
+              {call && hasResponse(call, survey) ? (
+                <a className="return-link" href="#responses">
+                  View responses
+                </a>
+              ) : (
+                <a className="return-link" href="#calls">
+                  Call history
+                </a>
+              )}
+              {complete ? (
+                <button type="button" onClick={close}>
+                  Done
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={checking}
+                  onClick={() => setPoll({ delay: 0, remaining: 60 })}
+                >
+                  <RefreshCw aria-hidden="true" />
+                  {checking ? "Refreshing…" : "Refresh"}
+                </button>
+              )}
+            </div>
+          </>
+        ) : (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submit();
+            }}
+          >
+            <label>
+              Phone number
+              <input
+                name="phone"
+                type="tel"
+                autoComplete="off"
+                placeholder="+91 98765 43210"
+                required
+                aria-describedby="phone-format"
+                aria-invalid={phone.length > 0 && !validPhone}
+                value={phone}
+                disabled={sending}
+                onChange={(event) => {
+                  setPhone(event.target.value.replace(/[\s()-]/g, ""));
+                  setConsent(false);
+                }}
+              />
+            </label>
+            <small id="phone-format">
+              Include + and the country code, with 8–15 digits in total.
+            </small>
+            <label className="call-consent">
+              <input
+                type="checkbox"
+                required
+                checked={consent}
+                disabled={sending || !validPhone}
+                onChange={(event) => setConsent(event.target.checked)}
+              />
+              This person agreed to receive this survey call.
+            </label>
+            <p>Sarvam will call this number now. Call charges apply.</p>
+            <div className="row">
+              <button type="button" onClick={close} disabled={sending}>
+                Cancel
+              </button>
+              <button type="submit" className="cta" disabled={sending || !consent}>
+                <PhoneOutgoing aria-hidden="true" />
+                {sending ? "Submitting…" : "Place paid call"}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </Dialog>
+  );
+}

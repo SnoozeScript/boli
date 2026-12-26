@@ -4,12 +4,14 @@ import {
   Languages,
   MessageSquareText,
   PhoneCall,
+  PhoneOutgoing,
   Plus,
   RefreshCw,
   Search,
 } from "lucide-react";
 import { useState } from "react";
 import type { Workspace } from "../shared";
+import { type CallRequest, DirectCall, hasResponse } from "./DirectCall";
 import { Toolbar } from "./Sidebar";
 
 export function Dashboard({
@@ -17,20 +19,26 @@ export function Dashboard({
   page,
   busy,
   refresh,
+  request,
+  onUpdate,
 }: {
   workspace: Workspace;
   page: string;
   busy: boolean;
   refresh: () => void;
+  request: CallRequest;
+  onUpdate: (workspace: Workspace) => void;
 }) {
   const overview = page === "#dashboard";
   const { surveys, calls } = workspace;
   const [search, setSearch] = useState("");
+  const [calling, setCalling] = useState<string>();
   const query = search.trim().toLowerCase();
   const filtered = surveys.filter((s) =>
     [s.title, s.language].some((text) => text.toLowerCase().includes(query)),
   );
   const byId = new Map(surveys.map((s) => [s.id, s]));
+  const selected = workspace.live && calling && byId.get(calling);
   const create = (
     <a href="#studio" className="cta">
       <Plus />
@@ -63,19 +71,7 @@ export function Dashboard({
             <MessageSquareText aria-hidden="true" />
             <a href="#responses">
               Recent responses
-              <strong>
-                {
-                  calls.filter((c) =>
-                    c.answers?.some(
-                      (v, i) =>
-                        v &&
-                        !["calculate", "note", "hidden"].includes(
-                          byId.get(c.surveyId)?.fields?.[i]?.kind ?? "",
-                        ),
-                    ),
-                  ).length
-                }
-              </strong>
+              <strong>{calls.filter((c) => hasResponse(c, byId.get(c.surveyId))).length}</strong>
             </a>
           </div>
         </section>
@@ -112,6 +108,19 @@ export function Dashboard({
                     </small>
                     <span>Open</span>
                   </a>
+                  {workspace.live && (
+                    <button
+                      type="button"
+                      className="survey-call"
+                      aria-label={`Call with ${s.title} in ${s.language}`}
+                      aria-haspopup="dialog"
+                      disabled={busy}
+                      onClick={() => setCalling(s.id)}
+                    >
+                      <PhoneOutgoing aria-hidden="true" />
+                      Call
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -186,6 +195,15 @@ export function Dashboard({
             </a>
           )}
         </section>
+      )}
+      {selected && (
+        <DirectCall
+          key={selected.id}
+          survey={selected}
+          request={request}
+          onUpdate={onUpdate}
+          close={() => setCalling(undefined)}
+        />
       )}
     </main>
   );

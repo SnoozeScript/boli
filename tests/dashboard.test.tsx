@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { blank } from "../src/builder";
 import type { Workspace } from "../src/shared";
 import { Dashboard } from "../src/web/Dashboard";
+import { CallResult, DirectCall, prepareCall } from "../src/web/DirectCall";
 import { example } from "../src/web/example";
 import {
   EmptyResponses,
@@ -10,9 +12,17 @@ import {
   responseRoute,
 } from "../src/web/ResponsesPage";
 
+const passive = {
+  request: async (): Promise<never> => {
+    throw new Error("No requests during render");
+  },
+  onUpdate: () => {},
+  close: () => {},
+};
+
 function render(workspace: Workspace, page = "#dashboard") {
   return renderToStaticMarkup(
-    <Dashboard page={page} workspace={workspace} busy={false} refresh={() => {}} />,
+    <Dashboard page={page} workspace={workspace} busy={false} refresh={() => {}} {...passive} />,
   );
 }
 
@@ -24,6 +34,139 @@ test("an empty dashboard starts from a blank survey without templates", () => {
   expect(html).not.toContain("Recent calls");
   expect(render({ surveys: [], calls: [], live: false }, "#calls")).toContain("No calls yet");
   expect(html).not.toContain("Search surveys");
+});
+
+test("only the calling operator can open a paid call from dashboard or surveys", () => {
+  const survey = { ...example("Hindi"), id: "water" };
+  const data = { surveys: [survey], calls: [], live: true };
+  for (const page of ["#dashboard", "#surveys"]) {
+    const html = render(data, page);
+    expect(html).toContain('aria-label="Call with Drinking water access in Hindi"');
+    expect(html).toContain('aria-haspopup="dialog"');
+    expect(html).not.toContain("Place paid call");
+    expect(render({ ...data, live: false }, page)).not.toContain("Call with");
+  }
+  expect(render(data, "#calls")).not.toContain("Call with");
+  const form = renderToStaticMarkup(<DirectCall survey={survey} {...passive} />);
+  expect(form).toContain('aria-labelledby="dialog-heading"');
+  expect(form).toContain('type="tel"');
+  expect(form).toContain('type="checkbox" required=""');
+  expect(form).toContain("Call charges apply");
+  expect(form).toMatch(/type="submit"[^>]*disabled=""/);
+  expect(form).toContain("Place paid call");
+});
+
+test("incompatible language or device fields explain the issue and cannot dial", () => {
+  const survey = { ...example("English"), id: "water" };
+  const device = { ...blank(), kind: "image" as const };
+  for (const blocked of [
+    { ...survey, language: "Urdu" as const },
+    { ...survey, fields: [device] },
+  ]) {
+    const html = renderToStaticMarkup(<DirectCall survey={blocked} {...passive} />);
+    expect(html).toContain(blocked.fields ? "device inputs" : "text only");
+    expect(html).toContain('href="#studio/water"');
+    expect(html).not.toContain("Place paid call");
+    expect(prepareCall(blocked, passive.request).submit("+15550100123", true)).toBeUndefined();
+  }
+});
+
+test("a single confirmed call is submitted once and monitored with GET by exact id", async () => {
+  const survey = { ...example("English"), id: "water" };
+  const history = {
+    mode: "phone" as const,
+    surveyId: survey.id,
+    createdAt: new Date().toISOString(),
+    status: "connected",
+    answers: ["Other response"],
+  };
+  const requests: string[] = [];
+  let id = "";
+  const attempt = prepareCall(survey, async <T,>(path: string, body?: unknown) => {
+    requests.push(path);
+    if (body) {
+      id = (body as { id: string }).id;
+      expect(body).toEqual({ id, mode: "phone", phone: "+15550100123", consent: true });
+      return { id } as T;
+    }
+    return {
+      surveys: [survey],
+      live: true,
+      calls: [
+        { ...history, id: "older" },
+        { ...history, id, surveyId: "another" },
+        { ...history, id, campaignId: "campaign" },
+        { ...history, id, mode: "practice" },
+        { ...history, id, answers: ["Well", null, null] },
+      ],
+    } as T;
+  });
+  expect(attempt.submit("555", true)).toBeUndefined();
+  expect(attempt.submit("+15550100123", false)).toBeUndefined();
+  expect(requests).toHaveLength(0);
+  const once = attempt.submit("+15550100123", true);
+  expect(attempt.submit("+15550100123", true)).toBeUndefined();
+  expect(await once).toBe("submitted");
+  const { call } = await attempt.check(new AbortController().signal);
+  expect(requests).toEqual(["surveys/water/calls", "data"]);
+  expect(call?.id).toBe(id);
+  const html = renderToStaticMarkup(<CallResult survey={survey} call={call} status="connected" />);
+  expect(html).toContain("Answers saved");
+  expect(html).toContain("Where does your household");
+  expect(html).toContain("Well");
+  expect(html).not.toContain("Other response");
+});
+
+test("an ambiguous delivery never resubmits and cannot pick up another response", async () => {
+  const survey = { ...example("English"), id: "water" };
+  let posts = 0;
+  const attempt = prepareCall(survey, async <T,>(_path: string, body?: unknown) => {
+    if (body) {
+      posts++;
+      throw new Error("Connection closed");
+    }
+    return { calls: [{ id: "different", surveyId: survey.id, mode: "phone" }] } as T;
+  });
+  expect(await attempt.submit("+15550100123", true)).toBe("unknown");
+  expect(attempt.submit("+15550100123", true)).toBeUndefined();
+  const { call } = await attempt.check(new AbortController().signal);
+  expect(call).toBeUndefined();
+  expect(posts).toBe(1);
+  const html = renderToStaticMarkup(<CallResult survey={survey} status="unknown" />);
+  expect(html).toContain("Check Sarvam before dialing again");
+});
+
+test("a rejected call is distinct from an ambiguous delivery", async () => {
+  const survey = { ...example("English"), id: "water" };
+  const attempt = prepareCall(survey, async () => {
+    throw Object.assign(new Error("Phone calls are disabled"), { status: 503 });
+  });
+  expect(await attempt.submit("+15550100123", true)).toBe("disabled");
+  expect(attempt.submit("+15550100123", true)).toBeUndefined();
+});
+
+test("connected calls without a spoken answer do not claim that responses were saved", () => {
+  const survey = {
+    ...example("English"),
+    id: "water",
+    fields: [
+      { ...blank(), kind: "calculate" as const },
+      { ...blank(), kind: "hidden" as const },
+      blank(),
+    ],
+  };
+  const call = {
+    id: "unanswered",
+    surveyId: survey.id,
+    mode: "phone" as const,
+    status: "connected",
+    createdAt: new Date().toISOString(),
+    answers: ["7", "private", " "],
+  };
+  const html = renderToStaticMarkup(<CallResult survey={survey} call={call} status="connected" />);
+  expect(html).toContain("Connected · No answers recorded");
+  expect(html).not.toContain("private");
+  expect(html).not.toContain("Answers saved");
 });
 
 test("the dashboard links surveys and pairs each response with its original questions", () => {
