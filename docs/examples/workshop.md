@@ -1,9 +1,11 @@
-# Skills workshop
+# Digital skills
 
-A rural women’s self-help group is planning a class. Members will help choose what to teach and where to hold it. Draft this three-question survey in English for a phone interview. Use the exact questions below and ask them one at a time.
+A village is planning a digital skills program for the whole community. The trainers want to hear from people of all ages, occupations and levels of experience, including first-time learners and people who share a phone.
 
-1. **Can you attend a class in town?** Use a Yes / No field. For Yes, skip to question 3. For No, ask question 2.
-2. **What would help you attend?** Use a Long answer field. Continue to question 3.
-3. **What would you like to learn?** Use a Long answer field. Ask every participant, including those who cannot attend in town. End the survey here.
+Draft a phone survey in English with exactly these three questions. Ask one at a time.
 
-Ask for permission to participate before the survey, separately from these three fields. A No to question 1 describes availability. Keep open answers in the participant’s own words without suggesting examples. Leave question 2 empty when skipped. Do not request names, income or contact details.
+1. **Have you used a phone for work or study?** Use a Yes / No field. If Yes, ask question 2. If No, go straight to question 3.
+2. **What did you use it for?** Use a Long answer field. Ask only if question 1 was Yes. Continue to question 3.
+3. **What would you like to learn?** Use a Long answer field. Ask everyone. End the survey here.
+
+Ask permission to participate separately before question 1. A No to question 1 means the participant is new to using a phone for work or study. Leave skipped fields empty. Record each open answer in the participant’s own words. Avoid suggesting topics or asking for personal or account details.

@@ -8,39 +8,46 @@ const samples = [
   {
     language: "Hindi",
     lang: "hi",
-    answers: ["नहीं।", "गाँव में दोपहर को क्लास हो तो आ सकती हूँ।", "अपने अचार का सही दाम तय करना।"],
+    participant: "Farmer",
+    answers: [
+      ["हाँ।", "Yes."],
+      ["मौसम का हाल जानने के लिए।", "To check the weather."],
+      ["घर से ही मंडी के भाव पता करना।", "How to check crop prices from home."],
+    ],
   },
   {
     language: "Bengali",
     lang: "bn",
-    answers: ["না।", "গ্রামে দুপুরে ক্লাস হলে আসতে পারব।", "আমার বানানো আচারের দাম কীভাবে ঠিক করতে হয়।"],
+    participant: "Student",
+    answers: [
+      ["হ্যাঁ।", "Yes."],
+      ["ক্লাসের নোট পড়তে।", "To read my class notes."],
+      ["অনলাইনে কীভাবে বৃত্তির জন্য আবেদন করতে হয়।", "How to apply for a scholarship online."],
+    ],
   },
   {
     language: "Kannada",
     lang: "kn",
+    participant: "Worker",
     answers: [
-      "ಇಲ್ಲ.",
-      "ನಮ್ಮ ಹಳ್ಳಿಯಲ್ಲಿ ಮಧ್ಯಾಹ್ನ ತರಗತಿ ನಡೆದರೆ ಬರಬಹುದು.",
-      "ನಾನು ಮಾಡುವ ಉಪ್ಪಿನಕಾಯಿಗೆ ಸರಿಯಾದ ಬೆಲೆ ನಿಗದಿ ಮಾಡುವುದನ್ನು.",
+      ["ಹೌದು.", "Yes."],
+      ["ಕೆಲಸ ಹುಡುಕಲು.", "To look for work."],
+      ["ಫೋನಿನಲ್ಲಿ ವೈದ್ಯರ ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್ ಹೇಗೆ ಪಡೆಯುವುದು.", "How to book a doctor’s appointment by phone."],
     ],
   },
   {
     language: "Marathi",
     lang: "mr",
+    participant: "Shopkeeper",
     answers: [
-      "नाही.",
-      "गावात दुपारी वर्ग असेल तर मला येता येईल.",
-      "मी बनवलेल्या लोणच्याची योग्य किंमत कशी ठरवायची ते.",
+      ["हो.", "Yes."],
+      ["ग्राहकांच्या ऑर्डर घेण्यासाठी.", "To take orders from customers."],
+      ["ग्राहकांना डिजिटल पावती कशी पाठवायची ते.", "How to send customers a digital receipt."],
     ],
   },
 ] as const;
 
 const english = example("English");
-const meanings = [
-  "No.",
-  "I could come to an afternoon class in the village.",
-  "How to set the right price for my pickles.",
-];
 
 export function SurveyExample() {
   const [language, setLanguage] = useState("hi");
@@ -58,22 +65,22 @@ export function SurveyExample() {
         <img src={workshop} width="640" height="291" alt="" loading="lazy" />
       </div>
       <div className="exchange" aria-live="polite" aria-atomic="true">
-        {survey.questions.map((question, i) => (
-          <div key={question} className="dialogue" aria-hidden={i !== index}>
+        {sample.answers.map(([answer, meaning], i) => (
+          <div key={english.questions[i]} className="dialogue" aria-hidden={i !== index}>
             <div className="turn">
               <img src={mark} width="36" height="36" alt="" />
               <div>
                 <b>Boli</b>
-                <p lang={sample.lang}>{question}</p>
+                <p lang={sample.lang}>{survey.questions[i]}</p>
                 <p>{english.questions[i]}</p>
               </div>
             </div>
             <div className="turn">
               <UserRound aria-hidden="true" />
               <div>
-                <b>Participant</b>
-                <p lang={sample.lang}>{sample.answers[i]}</p>
-                <p>{meanings[i]}</p>
+                <b>{sample.participant}</b>
+                <p lang={sample.lang}>{answer}</p>
+                <p>{meaning}</p>
               </div>
             </div>
           </div>

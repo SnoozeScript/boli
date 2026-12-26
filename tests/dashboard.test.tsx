@@ -84,7 +84,7 @@ test("incompatible language or device fields explain the issue and cannot dial",
     { ...survey, fields: [device] },
   ]) {
     const html = renderToStaticMarkup(<DirectCall survey={blocked} {...passive} />);
-    expect(html).toContain(blocked.fields ? "device inputs" : "text only");
+    expect(html).toContain(blocked.language === "Urdu" ? "text only" : "device inputs");
     expect(html).toContain('href="#studio/water"');
     expect(html).not.toContain("Place paid call");
     expect(prepareCall(blocked, passive.request).submit("+15550100123", true)).toBeUndefined();

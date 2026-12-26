@@ -60,7 +60,7 @@ type Props = {
 const limit = 1600;
 const starters = [
   "Draft a short feedback survey",
-  "Plan a skills class with a women’s group",
+  "Plan a community digital skills program",
   "Create a follow-up survey after a visit",
 ];
 function welcome(mode: Mode, page: string | undefined, editing: boolean, suggestions: string[]) {

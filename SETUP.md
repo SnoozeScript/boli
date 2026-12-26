@@ -54,7 +54,7 @@ To keep a practice test, save the survey first. Run the practice conversation to
 
 Open **Assistant** in the toolbar. Connect a model in **AI models** or use a server default enabled for your account. You can type a question, attach a document, or dictate in a supported browser. The panel opens beside your work on desktop. Closing it keeps the chat in memory on that page. **New chat** clears the conversation and attachments.
 
-- **Auto** can look up workspace data and propose a new survey or changes to an existing one. Try “Find my Skills workshop survey and add a question about preferred class times for everyone.”
+- **Auto** can look up workspace data and propose a new survey or changes to an existing one. Try “Find my Digital skills survey and ask everyone how they prefer to learn a new skill.”
 - **Chat** can look up the same data and answer questions. Survey editing tools are disabled in this mode.
 - **Draft** sends your description and current survey directly to a model that supports JSON output. It works without tool calling.
 

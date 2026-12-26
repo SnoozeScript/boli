@@ -23,7 +23,7 @@ test("the hero has multilingual greetings and a single survey action", () => {
   expect(html).not.toMatch(/practice|#demo|#studio|\d+ languages/i);
 });
 
-test("the sample call opens on the workshop suggestion with its English translation", () => {
+test("the sample call opens on the farmer’s digital skills request with an English translation", () => {
   const html = renderToStaticMarkup(<Home signedIn={false} />);
   const hindi = example("Hindi");
   expect(html).toContain(hindi.title);
@@ -31,10 +31,11 @@ test("the sample call opens on the workshop suggestion with its English translat
     expect(html).toContain(question);
   }
   expect(html).toContain('aria-label="Question 3" aria-pressed="true"');
-  expect(html).toContain("गाँव में दोपहर को क्लास हो तो आ सकती हूँ।");
-  expect(html).toContain("I could come to an afternoon class in the village.");
-  expect(html).toContain("अपने अचार का सही दाम तय करना।");
-  expect(html).toContain("How to set the right price for my pickles.");
+  expect(html).toContain("Farmer");
+  expect(html).toContain("मौसम का हाल जानने के लिए।");
+  expect(html).toContain("To check the weather.");
+  expect(html).toContain("घर से ही मंडी के भाव पता करना।");
+  expect(html).toContain("How to check crop prices from home.");
   expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
   for (const language of ["Hindi", "Bengali", "Kannada", "Marathi"]) {
     expect(html).toContain(language);

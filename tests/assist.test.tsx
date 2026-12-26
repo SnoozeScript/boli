@@ -181,7 +181,7 @@ test("suggestions respect the assistant mode and the open questionnaire", () => 
     form: { language: "English", title: "", fields: [blank()] },
   });
   expect(fresh).toContain("Untitled survey");
-  expect(fresh).toContain("Plan a skills class with a women’s group");
+  expect(fresh).toContain("Plan a community digital skills program");
 });
 
 test("documents are separate from the prompt with a hard limit in both assistant modes", () => {

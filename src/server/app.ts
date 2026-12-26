@@ -8,6 +8,33 @@ const revision = (
     .catch(() => "local")
 ).trim();
 
+export function demoVideo(request: Request, video: Blob) {
+  const size = video.size;
+  const headers = new Headers({
+    "Content-Type": "video/mp4",
+    "Content-Disposition": "inline",
+    "Accept-Ranges": "bytes",
+    "Content-Length": String(size),
+  });
+  if (request.method === "HEAD") return new Response(null, { headers });
+
+  // Browsers probe the first few bytes and then seek with single ranges.
+  const range = /^bytes=(\d*)-(\d*)$/i.exec(request.headers.get("Range") ?? "");
+  if (!range || (!range[1] && !range[2]) || request.headers.has("If-Range")) {
+    return new Response(video, { headers });
+  }
+  const start = range[1] ? Number(range[1]) : Math.max(size - Number(range[2]), 0);
+  const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+  if (start > end) {
+    headers.set("Content-Range", `bytes */${size}`);
+    headers.set("Content-Length", "0");
+    return new Response(null, { status: 416, headers });
+  }
+  headers.set("Content-Range", `bytes ${start}-${end}/${size}`);
+  headers.set("Content-Length", String(end - start + 1));
+  return new Response(video.slice(start, end + 1), { status: 206, headers });
+}
+
 export function createApp(db: Database) {
   const app = new Hono();
   app.use("*", async (c, next) => {
@@ -33,7 +60,22 @@ export function createApp(db: Database) {
     }
   });
   app.get("/", () => new Response(Bun.file("dist/index.html")));
-  for (const file of ["favicon.ico", "favicon.svg", "apple-touch-icon.png"]) {
+  app.get("/demo", (c) => c.redirect("/demo/", 308));
+  app.get("/demo/", () => new Response(Bun.file("dist/demo/index.html")));
+  app.get("/demo/boli-demo.mp4", async (c) => {
+    const video = Bun.file("dist/demo/boli-demo.mp4");
+    if (!(await video.exists())) return c.notFound();
+    return demoVideo(c.req.raw, video);
+  });
+  for (const file of [
+    "favicon.ico",
+    "favicon.svg",
+    "apple-touch-icon.png",
+    "demo/index.html",
+    "demo/en.vtt",
+    "demo/player.css",
+    "demo/poster.webp",
+  ]) {
     app.get(`/${file}`, () => new Response(Bun.file(`dist/${file}`)));
   }
   app.get("/assets/:name", (c) => {

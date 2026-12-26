@@ -2,7 +2,7 @@
 
 [Project overview](README.md) · [Local setup](SETUP.md#local-development) · [Open issues](https://github.com/SnoozeScript/boli/issues)
 
-You can help by checking a translation, improving a spoken prompt, documenting a setup problem or changing the code. Try the [skills workshop survey](README.md#test-a-branch-without-dialing) with synthetic answers first. It exercises the builder, branching and response storage without provider credentials.
+You can help by checking a translation, improving a spoken prompt, documenting a setup problem or changing the code. Try the [digital skills survey](README.md#test-a-branch-without-dialing) with synthetic answers first. It exercises the builder, branching and response storage without provider credentials.
 
 ## Report a problem
 

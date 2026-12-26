@@ -17,6 +17,8 @@ curl -fsS "$base/api/health" | grep -q '"ready"'
 page=$(curl -fsS "$base/")
 asset=$(echo "$page" | grep -Eo '/assets/[^"]+\.js')
 curl -fsS "$base$asset" -o /dev/null
+curl -fsS "$base/demo/" | grep -q '<video'
+test "$(curl -fsS -r 0-1 -o /dev/null -w '%{http_code} %{content_type} %{size_download}' "$base/demo/boli-demo.mp4")" = "206 video/mp4 2"
 for icon in favicon.svg favicon.ico apple-touch-icon.png; do
   path=$(echo "$page" | grep -Eo 'href="[^"]+"' | grep -F "href=\"/$icon" | cut -d '"' -f 2)
   curl -fsS "$base$path" | cmp - "src/web/public/$icon"

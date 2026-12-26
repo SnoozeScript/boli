@@ -191,26 +191,17 @@ export function Home({ signedIn }: { signedIn: boolean }) {
             <li>
               <FileText aria-hidden="true" />
               <h3>Create a survey</h3>
-              <p>
-                A women’s self-help group writes three questions to ask members what they want to
-                learn and where they can meet.
-              </p>
+              <p>Choose a language and add follow-up questions based on what people say.</p>
             </li>
             <li>
               <PhoneCall aria-hidden="true" />
               <h3>Reach people by phone</h3>
-              <p>
-                Boli calls members who agreed to take part. If someone can’t get to town, Boli asks
-                what would help her attend.
-              </p>
+              <p>Boli calls people who agreed to take part and asks one question at a time.</p>
             </li>
             <li>
               <ListChecks aria-hidden="true" />
               <h3>Review responses</h3>
-              <p>
-                Members’ replies could help the group plan an afternoon class in the village on
-                pricing homemade goods.
-              </p>
+              <p>Read each response and compare answers across calls in your dashboard.</p>
             </li>
           </ol>
         </div>

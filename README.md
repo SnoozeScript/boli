@@ -19,51 +19,51 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-0B5B3B" alt="GNU AGPL v3"></a>
 </p>
 
-[![Watch Her voice. Her business. A rural women’s group uses Boli to plan a skills workshop.](docs/assets/boli-demo.webp)](docs/assets/boli-demo.mp4?raw=true)
+[![Watch Digital skills for everyone. A farmer, a shopkeeper and a student help plan a village training program.](docs/assets/boli-demo.webp)](https://boli.snoozescript.dev/demo/)
 
 <p align="center">
-  <a href="docs/assets/boli-demo.mp4?raw=true">Watch the animated demo</a> · 36 seconds · Hindi with English translations · Original music
+  <a href="https://boli.snoozescript.dev/demo/">Watch the animated demo</a> · 36 seconds · Hindi with English translations · Original music
 </p>
 
 ## Try a survey
 
-Meena sells homemade pickles. Her self-help group is planning a class in town, but she can’t get there. When she says no, Boli asks what would help her attend. Then it asks the question every member gets.
+A village is planning a digital skills program. Before deciding what to teach, the trainers use Boli to ask residents what they want to do with a phone.
 
-> **Boli** · आप क्या सीखना चाहेंगी?<br>
+> **Boli** · आपको क्या सीखना है?<br>
 > What would you like to learn?
 >
-> **Meena** · अपने अचार का सही दाम तय करना।<br>
-> How to set the right price for my pickles.
+> **Farmer** · घर से ही मंडी के भाव पता करना।<br>
+> How to check crop prices from home.
 
-Meena could attend an afternoon class in her village. Her group can now ask other members whether a local workshop on pricing homemade goods would help them, too. This example uses fictional responses.
+A shopkeeper wants to send digital receipts. A student wants to apply for scholarships online. A worker wants to book a doctor’s appointment by phone. Each answer gives the trainers a task they can teach.
 
-[Open Boli](https://boli.snoozescript.dev/) and scroll to **How Boli works**. Explore all three questions in Hindi, Bengali, Kannada or Marathi with English translations. The sample needs no account.
+[Open Boli](https://boli.snoozescript.dev/) and scroll to **How Boli works**. Switch between Hindi, Marathi, Bengali and Kannada to meet each fictional participant. English translations are included. No account is needed.
 
 <details>
-<summary>Why ask by phone, and who might still be left out?</summary>
+<summary>Why ask about digital skills by phone?</summary>
 
-In [India’s 2025 telecom survey](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2132330&lang=1&reg=3), 76.3% of rural women aged 15 and over had used a mobile phone in the preceding three months. Only 48.4% owned one. Boli works on a basic phone. Agree on a private time to call and offer a way to answer at the next group meeting, too.
+People can answer a call on a basic phone, including those who have never used an app. Arrange a time when someone who shares a phone can speak privately. Invite anyone who can’t take a call to share their ideas in person.
 
-The questions draw on [Jan Shikshan Sansthan guidelines, pp. 43–44](https://www.msde.gov.in/static/uploads/2024/04/JSS-Schemes-Guidelines-V2.pdf#page=43), which cover learning needs, class times and locations. [Maharashtra’s UMED Mart](https://msme.maharashtra.gov.in/scheme/umed-mart-maharashtra/) reviews pricing and packaging for products made by rural women’s groups. The open question lets each member choose her own topic.
+India’s [rural digital literacy program](https://www.pib.gov.in/Pressreleaseshare.aspx?PRID=1811370&lang=2&reg=48) covered practical skills such as finding information and using public services online. For the farmer’s suggestion, a trainer could demonstrate how to compare local market prices using [Agmarknet or e-NAM](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2204750&lang=1&reg=3).
 
 </details>
 
 ### Test a branch without dialing
 
-[Create a workspace](https://boli.snoozescript.dev/#signup) or [run Boli locally](#run-locally). Choose **New survey**, name it **Skills workshop** and add these questions from **Fields**. Text practice works without an API key.
+[Create a workspace](https://boli.snoozescript.dev/#signup) or [run Boli locally](#run-locally). Choose **New survey**, name it **Digital skills** and add these questions from **Fields**. Text practice works without an API key.
 
 | Field | Question |
 | --- | --- |
-| 1 · Yes / No | Can you attend a class in town? |
-| 2 · Long answer | What would help you attend? |
+| 1 · Yes / No | Have you used a phone for work or study? |
+| 2 · Long answer | What did you use it for? |
 | 3 · Long answer | What would you like to learn? |
 
-1. Leave **Participation** set to **Ask before the survey**. Q1 is about travel. A “No” here means the interview continues.
-2. In **Flow**, drag the **Yes** dot on Q1 to Q3. Leave **No** on the default path to Q2.
-3. Choose **Save survey**, then **Test → Test with text**. Answer “No”, then “I could come to an afternoon class in the village” and finally “How to set the right price for my pickles”.
-4. Choose **Save test response**, then **View saved test runs**. Expand **Skills workshop** to see all three answers.
+1. Leave **Participation** set to **Ask before the survey**. Q1 asks about experience, so a “No” should keep the conversation going.
+2. In **Flow**, drag the **No** dot on Q1 to Q3. Leave **Yes** on the default path to Q2.
+3. Choose **Save survey**, then **Test → Test with text**. Answer “Yes”, then “To check the weather” and finally “How to check crop prices from home”.
+4. Choose **Save test response**, then **View saved test runs**. Expand **Digital skills** to see all three answers.
 
-Try **Yes** on a second run. The agent should go straight to Q3. Answer “Keeping accounts” and save the test. Q2 should show **No answer recorded** and Q3 should show **Keeping accounts**.
+Try **No** on a second run. The agent should go straight to Q3. Answer “Apply for scholarships online” and save the test. Q2 should show **No answer recorded** and Q3 should show **Apply for scholarships online**.
 
 To draft the same survey with a connected model, attach [workshop.md](docs/examples/workshop.md) in **Assistant**. Review the proposed questions and both paths in **Flow**. See the [builder guide](SETUP.md#survey-builder) and [supported document formats](SETUP.md#create-a-survey-from-a-document).
 
