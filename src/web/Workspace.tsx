@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import type { Form } from "../builder";
-import type { Workspace } from "../shared";
+import type { Call, Workspace } from "../shared";
 import { authClient } from "./auth";
 import { Dashboard } from "./Dashboard";
 import { ResponsesPage, responseRoute } from "./ResponsesPage";
@@ -28,6 +28,20 @@ async function request<T>(path: string, body?: unknown, signal?: AbortSignal): P
 
 export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
   const [workspace, setWorkspace] = useState<Workspace>();
+  const updateCall = useCallback(
+    (call: Call) =>
+      setWorkspace((previous) =>
+        previous
+          ? {
+              ...previous,
+              calls: [call, ...previous.calls.filter((c) => c.id !== call.id)]
+                .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+                .slice(0, 100),
+            }
+          : previous,
+      ),
+    [],
+  );
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const { refetch } = authClient.useSession();
@@ -97,7 +111,7 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
           refresh={refresh}
           busy={busy}
           request={request}
-          onUpdate={setWorkspace}
+          onUpdate={updateCall}
         />
       ) : (
         <Suspense fallback={<main className="waiting">Loading builder…</main>}>

@@ -5,14 +5,16 @@ import {
   answerError,
   arrayAnswer,
   automatic,
-  choices,
   displayAnswer,
   type Field,
   numeric,
+  requiredNow,
   visible,
   walk,
 } from "../builder";
 import type { Survey } from "../shared";
+import { DispatchRejected, isDispatchRejection } from "./dispatch-policy";
+import { canonicalAnswer } from "./turns-values";
 
 export { agentQuestions };
 
@@ -32,6 +34,13 @@ const agentVariables = z.record(z.string(), z.unknown()).nullish();
 export const resultSchema = z
   .object({
     attempt_id: z.string().min(1).max(256),
+    app_id: z.string().max(256).optional(),
+    app_version: z.number().int().positive().optional(),
+    interaction_id: z.string().max(512).nullish(),
+    duration: z.number().min(0).max(86400).nullish(),
+    interaction_transcript: z
+      .array(z.object({ role: z.string(), en_text: z.string().nullish() }))
+      .nullish(),
     status: z.enum(["connected", "no_answer", "busy", "failed"]),
     webhook_config: z.object({ metadata: z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) }) }),
     final_agent_variables: agentVariables,
@@ -45,13 +54,13 @@ export const resultSchema = z
 // A present extraction is authoritative. Never fill its gaps from legacy
 // variables, which can be numbered by spoken turn instead of survey slot.
 const answerMap = z.record(z.string().regex(/^answer_([1-9]|10)$/), z.string().max(2000));
-function parseAnswerMap(value: unknown, count: number) {
+export function parseAnswerMap(value: unknown, count: number) {
   if (typeof value !== "string") return;
   try {
     const parsed = answerMap.safeParse(JSON.parse(value));
     if (!parsed.success || Object.keys(parsed.data).some((key) => Number(key.slice(7)) > count))
       return;
-    if (Object.values(parsed.data).some((text) => text.trim())) return parsed.data;
+    return parsed.data;
   } catch {
     return;
   }
@@ -63,14 +72,6 @@ function populated(value: unknown) {
   return typeof value === "boolean" || typeof value === "number";
 }
 
-function selectedAnswers(text: string) {
-  try {
-    return z.array(z.string()).parse(JSON.parse(text));
-  } catch {
-    return [text];
-  }
-}
-
 // Resolve conditions in question order. A hidden answer cannot unlock a later question.
 export function collectAnswers(
   survey: { questions: string[]; fields: Field[] | null },
@@ -79,7 +80,8 @@ export function collectAnswers(
   const fields = survey.fields;
   if (variables && Object.hasOwn(variables, "survey_answers")) {
     variables = parseAnswerMap(variables.survey_answers, survey.questions.length);
-    if (!variables) return survey.questions.map(() => null);
+    if (!variables || !Object.values(variables).some(populated))
+      return survey.questions.map(() => null);
   }
   const read = (i: number) => {
     const raw = variables?.[`answer_${i + 1}`];
@@ -103,13 +105,11 @@ export function collectAnswers(
     const { current: f, answers } = walk(fields, provided);
     if (!f) break;
     const raw = read(fields.indexOf(f));
-    const index = f.spokenOptions?.indexOf(raw) ?? -1;
-    const text = index >= 0 ? (choices(f)[index] ?? raw) : raw;
-    const candidate = arrayAnswer(f.kind) && text ? selectedAnswers(text) : text;
-    provided.set(
-      f.id,
-      f.kind === "note" || answerError(f, candidate, answers, fields) ? "" : candidate,
-    );
+    const candidate = canonicalAnswer(f, raw);
+    if (f.participation && candidate !== "Yes") return survey.questions.map(() => null);
+    const invalid = answerError(f, candidate, answers, fields);
+    if (invalid && requiredNow(f, answers, fields)) break;
+    provided.set(f.id, f.kind === "note" || invalid ? "" : candidate);
   }
   const { answers } = walk(fields, provided);
   // An explicit end followed by more extracted answers indicates a possible
@@ -132,16 +132,23 @@ export function collectAnswers(
   ) {
     answers.delete(terminal.id);
   }
-  return fields.map((f) => displayAnswer(f, answers.get(f.id) ?? "") || null);
+  return fields.map((f) =>
+    f.participation ? null : displayAnswer(f, answers.get(f.id) ?? "") || null,
+  );
 }
 
-export type Dial = (survey: Survey, recipient: string, token: string) => Promise<string>;
+export type Dial = (
+  survey: Survey,
+  recipient: string,
+  token: string,
+  runId?: string,
+) => Promise<string>;
 export function sarvam(env: NodeJS.ProcessEnv, request: typeof fetch = fetch): Dial | undefined {
   if (env.LIVE_CALLS !== "true") return;
   const config = settings.parse(env);
   const org = encodeURIComponent(config.SARVAM_ORG_ID);
   const workspace = encodeURIComponent(config.SARVAM_WORKSPACE_ID);
-  return async (survey, recipient, token) => {
+  return async (survey, recipient, token, runId) => {
     const response = await request(
       `https://apps.sarvam.ai/api/outbounds/v1/orgs/${org}/workspaces/${workspace}/outbounds`,
       {
@@ -159,6 +166,7 @@ export function sarvam(env: NodeJS.ProcessEnv, request: typeof fetch = fetch): D
             },
             app_overrides: { initial_language_name: survey.language },
             agent_variables: {
+              ...(runId && env.SARVAM_TURN_TOOLS === "true" ? { boli_run_id: runId } : {}),
               survey_title: survey.title,
               survey_questions: JSON.stringify(agentQuestions(survey)),
             },
@@ -168,6 +176,7 @@ export function sarvam(env: NodeJS.ProcessEnv, request: typeof fetch = fetch): D
         }),
       },
     );
+    if (isDispatchRejection(response.status)) throw new DispatchRejected();
     if (!response.ok) throw new Error("Sarvam request unsuccessful");
     return z.object({ attempt_id: z.string().min(1) }).parse(await response.json()).attempt_id;
   };

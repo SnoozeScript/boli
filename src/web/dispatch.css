@@ -1,0 +1,51 @@
+.dispatch-panel {
+  padding: 14px 18px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.dispatch-panel > div,
+.dispatch-panel form,
+label.participation-choice {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.dispatch-panel > div svg,
+.dispatch-panel summary {
+  color: var(--green);
+}
+.dispatch-panel span,
+.dispatch-panel p {
+  color: var(--muted);
+  line-height: 1.6;
+}
+.dispatch-panel p,
+.dispatch-panel details,
+.dispatch-panel form {
+  margin-top: 6px;
+}
+.dispatch-panel [role="alert"] {
+  color: #a3371e;
+}
+.dispatch-panel input,
+.dispatch-panel button {
+  border-radius: 6px;
+  padding: 7px 10px;
+  width: auto;
+  font-size: 13px;
+}
+label.participation-choice {
+  flex-wrap: nowrap;
+  font-size: 13px;
+  font-weight: 470;
+}
+label.participation-choice input[type="checkbox"] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--green);
+}

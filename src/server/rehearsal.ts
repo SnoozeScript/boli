@@ -1,0 +1,349 @@
+import { Hono } from "hono";
+import { z } from "zod";
+import { agentQuestions } from "../agent-script";
+import { canAskParticipation, formSchema, toDraft } from "../builder";
+import { rehearsalBase, rehearsalLimit } from "../rehearsal";
+import { type Draft, hasCalling } from "../shared";
+import type { Database } from "./db";
+import { createTurnSession } from "./turns";
+
+const id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
+const settings = z.object({
+  SARVAM_API_KEY: z.string().trim().min(1),
+  SARVAM_ORG_ID: id,
+  SARVAM_WORKSPACE_ID: id,
+  SARVAM_APP_ID: id,
+  SARVAM_APP_VERSION: z.coerce.number().int().positive(),
+});
+const start = z.strictObject({
+  form: formSchema,
+  version: z.number().int().positive(),
+  participationFieldId: z.string().min(1).max(128).optional(),
+});
+const grantTTL = 30_000;
+const connectTimeout = 15_000;
+const endpoint = "https://apps.sarvam.ai/api/app-runtime";
+type Grant = { id: string; expires: number; survey: Draft; participationFieldId?: string };
+type Ticket = { id: string; expires: number; target: URL; startFrame: string };
+type Connect = (target: URL) => WebSocket;
+type Stream = {
+  ticket: Ticket;
+  connect: Connect;
+  release: () => void;
+  upstream?: WebSocket;
+  timeout?: ReturnType<typeof setTimeout>;
+  started?: boolean;
+  connected?: boolean;
+  forwarded?: boolean;
+};
+
+// The provider's signed URL and the tool session ID stay on the server. Use the
+// same PCM format and handshake as @sarvam/voice-agents-sdk/browser 0.0.42.
+function targetURL(raw: string, user: string) {
+  const target = new URL(raw);
+  if (
+    target.protocol !== "wss:" ||
+    !target.hostname.endsWith(".sarvam.ai") ||
+    target.port ||
+    target.username ||
+    target.password ||
+    target.hash
+  )
+    throw new Error("Invalid agent connection");
+  const query = new URLSearchParams({
+    user_identifier: user,
+    user_identifier_type: "custom",
+    input_sample_rate: "16000",
+    output_sample_rate: "16000",
+    interaction_type: "call",
+  });
+  // Don't re-encode any of the signed query parameters.
+  return new URL(`${target.href}${target.search ? "&" : "?"}${query}`);
+}
+
+function openStream(socket: Bun.ServerWebSocket<Stream>) {
+  const session = socket.data;
+  if (!session.started || session.forwarded || session.upstream?.readyState !== WebSocket.OPEN)
+    return;
+  session.forwarded = true;
+  session.upstream.send(session.ticket.startFrame);
+}
+
+// Forward only media, transcript, and the control frames the SDK consumes.
+// Other events can contain tools, agent variables or provider diagnostics.
+function publicFrame(raw: string) {
+  const { type, timestamp, audio_base64, format, sample_rate, status, role, content, event_id } =
+    JSON.parse(raw);
+  const base = { type, timestamp, origin: "server" };
+  switch (type) {
+    case "server.media.audio_chunk":
+      return { ...base, audio_base64, format, sample_rate, status };
+    case "server.event.transcription":
+      if (typeof content === "string" && (role === "user" || role === "bot"))
+        return { ...base, role, content: content.slice(0, 4000) };
+      break;
+    case "server.system.ping":
+      return { ...base, event_id };
+    case "server.action.interaction_connected":
+    case "server.action.interaction_end":
+    case "server.event.user_interrupt":
+      return base;
+  }
+}
+
+export const rehearsalWebsocket: Bun.WebSocketHandler<Stream> = {
+  maxPayloadLength: 8192,
+  idleTimeout: 25,
+  backpressureLimit: 512 * 1024,
+  closeOnBackpressureLimit: true,
+  open(socket) {
+    const session = socket.data;
+    session.timeout = setTimeout(() => socket.close(1011), connectTimeout);
+    try {
+      const upstream = session.connect(session.ticket.target);
+      session.upstream = upstream;
+      upstream.onopen = () => openStream(socket);
+      upstream.onerror = () => socket.close(1011);
+      upstream.onclose = () => socket.close();
+      upstream.onmessage = ({ data }) => {
+        try {
+          if (typeof data !== "string" || data.length > 512 * 1024) return socket.close(1009);
+          const frame = publicFrame(data);
+          if (!frame) return;
+          if (frame.type === "server.action.interaction_connected" && !session.connected) {
+            session.connected = true;
+            clearTimeout(session.timeout);
+            session.timeout = setTimeout(() => socket.close(), rehearsalLimit * 1000);
+          }
+          socket.send(JSON.stringify(frame));
+        } catch {
+          socket.close(1011);
+        }
+      };
+    } catch {
+      socket.close(1011);
+    }
+  },
+  message(socket, raw) {
+    if (typeof raw !== "string") return socket.close(1003);
+    const session = socket.data;
+    try {
+      const { type, audio_base64, event_id } = JSON.parse(raw);
+      if (!session.started) {
+        if (type !== "client.action.interaction_start") return socket.close(1008);
+        session.started = true;
+        openStream(socket);
+        return;
+      }
+      const base = { type, origin: "client", timestamp: Date.now() / 1000 };
+      const upstream = session.upstream;
+      if (!upstream || upstream.bufferedAmount > 256 * 1024) return socket.close(1011);
+      if (type === "client.system.pong" && Number.isFinite(event_id)) {
+        upstream.send(JSON.stringify({ ...base, event_id }));
+      } else if (
+        type === "client.media.audio_chunk" &&
+        typeof audio_base64 === "string" &&
+        /^[A-Za-z0-9+/]{1,4096}={0,2}$/.test(audio_base64)
+      ) {
+        if (session.connected)
+          upstream.send(
+            JSON.stringify({ ...base, audio_base64, format: "audio/wav", sample_rate: 16000 }),
+          );
+      } else socket.close(1008);
+    } catch {
+      socket.close(1008);
+    }
+  },
+  close(socket) {
+    const { upstream, timeout, release } = socket.data;
+    clearTimeout(timeout);
+    release();
+    if (upstream) {
+      upstream.onmessage = upstream.onopen = upstream.onclose = upstream.onerror = null;
+      upstream.close();
+    }
+  },
+};
+
+export function rehearsalRoutes(
+  db: Database,
+  operator: string | undefined,
+  env: NodeJS.ProcessEnv,
+  origin: string,
+  services: {
+    request?: typeof fetch;
+    connect?: Connect;
+    prepare?: typeof createTurnSession;
+  } = {},
+) {
+  const routes = new Hono<{ Variables: { userId: string } }>();
+  const config = settings.safeParse(env).data;
+  const turnTools = env.SARVAM_TURN_TOOLS === "true";
+  const consoleTest = (env.SARVAM_TOOL_SECRET?.trim().length ?? 0) >= 32;
+  const enabled =
+    !!operator && !!config && env.SARVAM_REHEARSAL !== "false" && (!turnTools || consoleTest);
+  let grant: Grant | undefined;
+  let ticket: Ticket | undefined;
+  let active = false;
+  let starts: number[] = [];
+  routes.get("/", (c) =>
+    c.json(
+      enabled && operator === c.get("userId")
+        ? { version: config?.SARVAM_APP_VERSION, turnTools, consoleTest: consoleTest || undefined }
+        : {},
+    ),
+  );
+  routes.use("*", async (c, next) => {
+    if (!enabled || operator !== c.get("userId"))
+      return c.json({ error: "Agent rehearsals are unavailable." }, 403);
+    await next();
+  });
+  if (!config) return routes;
+  const {
+    SARVAM_ORG_ID: org_id,
+    SARVAM_WORKSPACE_ID: workspace_id,
+    SARVAM_APP_ID: app_id,
+    SARVAM_APP_VERSION: version,
+  } = config;
+  const path = `/orgs/${org_id}/workspaces/${workspace_id}/apps/${app_id}/url`;
+
+  routes.on("POST", ["/sessions", "/console"], async (c) => {
+    const consoleOnly = c.req.path.endsWith("/console");
+    if (consoleOnly && !consoleTest)
+      return c.json({ error: "Console tests are unavailable." }, 403);
+    const input = start.safeParse(await c.req.json().catch(() => null));
+    if (!input.success || !hasCalling(input.data.form.language))
+      return c.json({ error: "Check the survey and choose a supported calling language." }, 400);
+    if (input.data.version !== version)
+      return c.json({ error: "The agent changed. Reopen the test panel." }, 409);
+    const first = input.data.form.fields[0];
+    if (
+      input.data.participationFieldId &&
+      ((!turnTools && !consoleOnly) ||
+        first?.id !== input.data.participationFieldId ||
+        !canAskParticipation(first))
+    )
+      return c.json({ error: "Choose an eligible first question for consent." }, 400);
+    const now = Date.now();
+    starts = starts.filter((time) => time > now - 60_000);
+    if (active) return c.json({ error: "End your other rehearsal first." }, 409);
+    if (starts.length >= 5) return c.json({ error: "Try again in a minute." }, 429);
+    starts.push(now);
+    const survey = toDraft(input.data.form);
+    const { participationFieldId } = input.data;
+    if (consoleOnly) {
+      const runId = crypto.randomUUID();
+      await (services.prepare ?? createTurnSession)(db, {
+        runId,
+        survey,
+        mode: "practice",
+        participationFieldId,
+        expiresAt: new Date(now + 20 * 60_000),
+      });
+      return c.json({ runId });
+    }
+    grant = {
+      id: crypto.randomUUID(),
+      expires: now + grantTTL,
+      survey,
+      participationFieldId,
+    };
+    const grantId = grant.id;
+    setTimeout(() => {
+      if (grant?.id === grantId) grant = undefined;
+    }, grantTTL).unref();
+    return c.json({ grant: grantId, version, org_id, workspace_id, app_id });
+  });
+
+  routes.get(path, async (c) => {
+    const current = grant;
+    if (
+      !current ||
+      current.id !== c.req.header("X-Boli-Rehearsal") ||
+      current.expires <= Date.now() ||
+      active ||
+      c.req.query("version") !== String(version) ||
+      c.req.query("interaction_type") !== "call"
+    )
+      return c.json({ error: "Invalid session." }, 403);
+    grant = undefined;
+    const runId = crypto.randomUUID();
+    const { survey, participationFieldId } = current;
+    try {
+      const response = await (services.request ?? fetch)(
+        `${endpoint}${path}?interaction_type=call&version=${version}`,
+        {
+          redirect: "error",
+          headers: { "X-API-Key": config.SARVAM_API_KEY },
+          signal: AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(10_000)]),
+        },
+      );
+      if (!response.ok) throw new Error("Signing failed");
+      const signed = z
+        .object({ url: z.string(), reference_id: z.string().min(1) })
+        .parse(await response.json());
+      const target = targetURL(signed.url, crypto.randomUUID());
+      if (turnTools)
+        await (services.prepare ?? createTurnSession)(db, {
+          runId,
+          survey,
+          mode: "practice",
+          participationFieldId,
+          expiresAt: new Date(Date.now() + (rehearsalLimit + 120) * 1000),
+        });
+      ticket = {
+        id: crypto.randomUUID(),
+        expires: Date.now() + grantTTL,
+        target,
+        startFrame: JSON.stringify({
+          type: "client.action.interaction_start",
+          origin: "client",
+          timestamp: Date.now() / 1000,
+          initial_language_name: survey.language,
+          agent_variables: {
+            survey_title: survey.title,
+            survey_questions: JSON.stringify(agentQuestions(survey)),
+            ...(turnTools ? { boli_run_id: runId } : {}),
+          },
+        }),
+      };
+      const ticketId = ticket.id;
+      setTimeout(() => {
+        if (ticket?.id === ticketId) ticket = undefined;
+      }, grantTTL).unref();
+      const url = new URL(`${rehearsalBase}/stream/${ticketId}`, origin);
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      return c.json({ url: url.href, reference_id: ticket.id });
+    } catch {
+      return c.json({ error: "Could not start the configured agent." }, 502);
+    }
+  });
+
+  routes.get("/stream/:id", (c) => {
+    if (
+      !ticket ||
+      ticket.id !== c.req.param("id") ||
+      ticket.expires <= Date.now() ||
+      active ||
+      c.req.header("Origin") !== origin ||
+      c.req.header("Upgrade")?.toLowerCase() !== "websocket"
+    )
+      return c.json({ error: "Invalid session." }, 403);
+    const server = c.env as Bun.Server<Stream>;
+    const data: Stream = {
+      ticket,
+      connect: services.connect ?? ((target) => new WebSocket(target)),
+      release: () => {
+        active = false;
+      },
+    };
+    ticket = undefined;
+    active = true;
+    if (!server?.upgrade?.(c.req.raw, { data })) {
+      active = false;
+      return c.json({ error: "Could not connect." }, 400);
+    }
+    return c.body(null);
+  });
+  return routes;
+}

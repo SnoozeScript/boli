@@ -3,6 +3,8 @@ import { assistant } from "./assistant";
 import { authentication } from "./auth";
 import { campaignClient } from "./campaigns";
 import { database, migrate } from "./db";
+import { dispatchConfig } from "./dispatch";
+import { rehearsalWebsocket } from "./rehearsal";
 import { sarvam } from "./sarvam";
 import { surveys } from "./surveys";
 
@@ -21,6 +23,7 @@ app.route(
     process.env.BOLI_OPERATOR_ID,
     assistant(process.env),
     campaignClient(process.env),
+    dispatchConfig(process.env),
   ),
 );
 const server = Bun.serve({
@@ -29,6 +32,7 @@ const server = Bun.serve({
   idleTimeout: 120,
   maxRequestBodySize: 1024 * 1024,
   fetch: app.fetch,
+  websocket: rehearsalWebsocket,
 });
 console.info(`Boli listening on ${server.url}`);
 process.once("SIGTERM", async () => {

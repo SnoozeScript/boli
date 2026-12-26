@@ -1,0 +1,71 @@
+.rehearsal-practice {
+  display: contents;
+}
+.rehearsal-panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 14px;
+  height: 100%;
+}
+.rehearsal-modes {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  border-radius: 8px;
+  background: #f3f5f6;
+}
+.rehearsal-modes button {
+  min-height: 29px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 520;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  box-shadow: none;
+}
+.rehearsal-modes button:hover {
+  color: #20242c;
+}
+.rehearsal-modes button[aria-pressed="true"] {
+  color: #184f40;
+  background: white;
+  border-color: #e2e7e5;
+  box-shadow: 0 1px 2px #1526240a;
+}
+.rehearsal-panel .intro-demo {
+  padding-top: clamp(2px, 2dvh, 20px);
+}
+.rehearsal-panel .intro-demo .voice-mark {
+  width: 89px;
+  height: 89px;
+}
+.console-test {
+  text-align: left;
+  border-top: 1px solid var(--line);
+  margin-top: 15px;
+  padding-block: 10px;
+}
+.console-test summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 550;
+}
+.console-test > :not(summary) {
+  margin-top: 9px;
+}
+.console-test input[readonly] {
+  width: 100%;
+  font:
+    11px ui-monospace,
+    monospace;
+  padding: 7px;
+}
+.intro-demo .console-test button {
+  font-size: 12px;
+  padding: 5px 9px;
+}

@@ -2,6 +2,8 @@ import {
   AudioLines,
   Check,
   CircleAlert,
+  Copy,
+  Headphones,
   Keyboard,
   Languages,
   ListChecks,
@@ -24,13 +26,18 @@ import {
   displayAnswer,
   type Field,
   type Form,
+  toDraft,
 } from "../../builder";
-import { hasVoice, speechLocales } from "../../shared";
+import { type RehearsalSettings, rehearsalBase } from "../../rehearsal";
+import { hasCalling, hasVoice, speechLocales } from "../../shared";
 import { type TurnResult, turnOutput } from "../../voice-survey";
+import { Participation } from "../Participation";
 import { agentPrompt, type Exchange, interpret, progress, replyHint } from "./conversation";
+import { rehearse, type Session } from "./rehearsal-audio";
 import { Insights } from "./SurveyTools";
 import { canListen, demo, useMicrophone, usePlayback } from "./voice";
 import "./conversation.css";
+import "./rehearsal.css";
 
 export type Rehearsal = {
   startedAt: number;
@@ -568,7 +575,7 @@ function TestRun({ form, sarvam, reason, onStep, saveTest, run, setRun }: Props)
             {sarvam ? (
               <label>
                 <AudioLines />
-                Use Sarvam
+                Sarvam speech
                 <input
                   type="checkbox"
                   role="switch"
@@ -620,7 +627,7 @@ function TestRun({ form, sarvam, reason, onStep, saveTest, run, setRun }: Props)
       ) : (
         <>
           <div className="row agent-session">
-            <strong>{cloud ? "Sarvam" : "Boli"} agent</strong>
+            <strong>Practice</strong>
             {current && <Timer start={run.startedAt} />}
             <button type="button" className="plain" disabled={result === "saving"} onClick={reset}>
               {current ? (
@@ -738,6 +745,325 @@ function TestRun({ form, sarvam, reason, onStep, saveTest, run, setRun }: Props)
   );
 }
 
+type Line = { id: number; text: string; user: boolean };
+
+function ConsoleTest({
+  form,
+  settings,
+  disabled,
+  participation,
+}: {
+  form: Form;
+  settings: RehearsalSettings;
+  disabled: boolean;
+  participation?: string;
+}) {
+  const [choice, setChoice] = useState<string>();
+  const [runId, setRunId] = useState("");
+  const [pending, setPending] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState("");
+  async function create() {
+    setPending(true);
+    setError("");
+    setCopied(false);
+    setRunId("");
+    try {
+      const response = await fetch(`${rehearsalBase}/console`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          form,
+          version: settings.version,
+          participationFieldId: participation ?? choice,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.runId) setError(result.error || "Could not create a test.");
+      else setRunId(result.runId);
+    } catch {
+      setError("Could not create a test. Try again.");
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <details className="console-test">
+      <summary>Sarvam console test</summary>
+      <small>
+        Enter this draft’s run ID as <code>boli_run_id</code> in Sarvam Test chat. It expires in 20
+        minutes. No audio or phone call.
+      </small>
+      {!settings.turnTools && !pending && (
+        <Participation
+          survey={toDraft(form)}
+          value={choice}
+          onChange={(id) => {
+            setChoice(id);
+            setRunId("");
+          }}
+        />
+      )}
+      <button type="button" onClick={create} disabled={disabled || pending}>
+        {pending ? "Creating…" : runId ? "Create another run ID" : "Create run ID"}
+      </button>
+      {runId && (
+        <>
+          <input
+            type="text"
+            readOnly
+            value={runId}
+            aria-label="Sarvam test run ID"
+            onFocus={(e) => e.currentTarget.select()}
+          />
+          <button
+            type="button"
+            aria-label="Copy Sarvam test run ID"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(runId);
+                setCopied(true);
+                setError("");
+              } catch {
+                setError("Select the run ID and copy it manually.");
+              }
+            }}
+          >
+            <Copy />
+            {copied ? "Copied" : "Copy run ID"}
+          </button>
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </details>
+  );
+}
+
+export function SarvamTest({
+  form,
+  settings,
+  reason,
+  practice,
+}: Pick<Props, "form" | "reason"> & { settings: RehearsalSettings; practice: () => void }) {
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [startedAt, setStartedAt] = useState(0);
+  const [lines, setLines] = useState<Line[]>([]);
+  const [error, setError] = useState("");
+  const [muted, setMuted] = useState(false);
+  const [participation, setParticipation] = useState<string>();
+  const session = useRef<Session | undefined>(undefined);
+  const log = useRef<HTMLDivElement>(null);
+  const current = lines.at(-1)?.id;
+  useEffect(() => {
+    if (log.current && current) log.current.scrollTop = log.current.scrollHeight;
+  }, [current]);
+  useEffect(
+    () => () => {
+      const client = session.current;
+      session.current = undefined;
+      client?.stop();
+    },
+    [],
+  );
+
+  function start() {
+    if (session.current) return;
+    setLines([]);
+    setError("");
+    setMuted(false);
+    setPhase("ready");
+    setStartedAt(Date.now());
+    let id = 0;
+    session.current = rehearse(
+      { form, version: settings.version, participationFieldId: participation },
+      (event) => {
+        if (event.type === "state" && (event.state === "listening" || event.state === "speaking"))
+          setPhase(event.state);
+        if (event.type === "line" && event.text.trim()) {
+          const item = { id: ++id, text: event.text, user: event.user };
+          setLines((previous) => [...previous.slice(-149), item]);
+        }
+      },
+      (message) => {
+        if (!session.current) return;
+        session.current = undefined;
+        setPhase("complete");
+        setError(message ?? "");
+      },
+    );
+  }
+  const blocked = reason || (!hasCalling(form.language) && "Choose a supported calling language.");
+  const done = phase === "complete";
+  if (phase === "idle")
+    return (
+      <div className="conversation" data-state="idle">
+        <div className="intro-demo">
+          <VoiceMark phase="idle" />
+          <h2>Rehearse with Sarvam</h2>
+          <p>Talk to the published agent in this tab. No phone number is dialed.</p>
+          <div className="test-settings">
+            <div>
+              <Headphones />
+              Agent version <b>v{settings.version}</b>
+            </div>
+            <div>
+              <Languages />
+              Starts in <b>{form.language}</b>
+            </div>
+            <div>
+              <ListChecks />
+              Question order <b>{settings.turnTools ? "Boli rules" : "Agent prompt"}</b>
+            </div>
+          </div>
+          {settings.turnTools && (
+            <Participation
+              survey={toDraft(form)}
+              value={participation}
+              onChange={setParticipation}
+            />
+          )}
+          {blocked && (
+            <p className="test-issue">
+              <CircleAlert />
+              {blocked}
+            </p>
+          )}
+          <button type="button" className="cta" disabled={!!blocked} onClick={start}>
+            <Mic /> Start rehearsal
+          </button>
+          <small>
+            Sarvam receives this draft and microphone audio. Charges may apply. Use sample answers.
+            The session ends after five minutes or when you leave this panel.
+          </small>
+          {settings.consoleTest && (
+            <ConsoleTest
+              key={participation}
+              form={form}
+              settings={settings}
+              disabled={!!blocked}
+              participation={participation}
+            />
+          )}
+        </div>
+      </div>
+    );
+  const connecting = phase === "ready";
+  const speaking = phase === "speaking";
+  return (
+    <div className="conversation" data-state={done ? "complete" : "active"}>
+      <div className="row agent-session">
+        <strong>Sarvam v{settings.version}</strong>
+        {!done && <Timer start={startedAt} />}
+        {!done && (
+          <button type="button" className="plain" onClick={() => session.current?.stop()}>
+            <Square /> End rehearsal
+          </button>
+        )}
+      </div>
+      <div className="agent-presence">
+        <VoiceMark phase={error || (!done && !speaking && muted) ? "muted" : phase} />
+        <div>
+          <strong role="status">
+            {done
+              ? "Rehearsal ended"
+              : connecting
+                ? "Connecting…"
+                : speaking
+                  ? "Speaking"
+                  : muted
+                    ? "Muted"
+                    : "Listening"}
+          </strong>
+          <small>
+            {done
+              ? "No phone call placed"
+              : connecting
+                ? "Allow microphone access"
+                : muted
+                  ? "Microphone off"
+                  : "Speak freely or interrupt"}
+          </small>
+        </div>
+        {!done && !connecting && (
+          <div className="agent-switches">
+            <button
+              type="button"
+              className="plain mute-control"
+              data-muted={muted}
+              aria-label={muted ? "Unmute microphone" : "Mute microphone"}
+              onClick={() => {
+                session.current?.mute(!muted);
+                setMuted(!muted);
+              }}
+            >
+              {muted ? <MicOff /> : <Mic />}
+            </button>
+          </div>
+        )}
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <div className="agent-log" role="log" aria-label="Rehearsal transcript" ref={log}>
+        {lines.map((line) => (
+          <div key={line.id} className={line.user ? "caller-message" : "agent-message"}>
+            <small>{line.user ? "You" : "Boli"}</small>
+            <p dir="auto">{line.text}</p>
+          </div>
+        ))}
+      </div>
+      {done ? (
+        <div className="demo-result">
+          <button type="button" className="cta" onClick={() => setPhase("idle")}>
+            <RotateCcw /> New rehearsal
+          </button>
+          <button type="button" onClick={practice}>
+            Back to practice
+          </button>
+        </div>
+      ) : (
+        <small>Keep this panel open. Editing the survey ends the rehearsal.</small>
+      )}
+    </div>
+  );
+}
+
 export function Agent(props: Props) {
-  return <TestRun key={JSON.stringify(props.form)} {...props} />;
+  const [settings, setSettings] = useState<RehearsalSettings>();
+  const [managed, setManaged] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(rehearsalBase, { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (data?.version) setSettings(data);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+  const key = JSON.stringify(props.form);
+  const choose = settings && !props.run;
+  return (
+    <div className={choose ? "rehearsal-panel" : "rehearsal-practice"}>
+      {choose && (
+        <fieldset className="rehearsal-modes" aria-label="Test mode">
+          <button type="button" aria-pressed={!managed} onClick={() => setManaged(false)}>
+            Practice
+          </button>
+          <button type="button" aria-pressed={managed} onClick={() => setManaged(true)}>
+            Sarvam agent
+          </button>
+        </fieldset>
+      )}
+      {choose && managed ? (
+        <SarvamTest
+          key={key}
+          form={props.form}
+          reason={props.reason}
+          settings={settings}
+          practice={() => setManaged(false)}
+        />
+      ) : (
+        <TestRun key={key} {...props} />
+      )}
+    </div>
+  );
 }

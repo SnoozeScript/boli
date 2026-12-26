@@ -89,17 +89,7 @@ test("a single confirmed call is submitted once and monitored with GET by exact 
       expect(body).toEqual({ id, mode: "phone", phone: "+15550100123", consent: true });
       return { id } as T;
     }
-    return {
-      surveys: [survey],
-      live: true,
-      calls: [
-        { ...history, id: "older" },
-        { ...history, id, surveyId: "another" },
-        { ...history, id, campaignId: "campaign" },
-        { ...history, id, mode: "practice" },
-        { ...history, id, answers: ["Well", null, null] },
-      ],
-    } as T;
+    return { ...history, id, answers: ["Well", null, null] } as T;
   });
   expect(attempt.submit("555", true)).toBeUndefined();
   expect(attempt.submit("+15550100123", false)).toBeUndefined();
@@ -108,7 +98,7 @@ test("a single confirmed call is submitted once and monitored with GET by exact 
   expect(attempt.submit("+15550100123", true)).toBeUndefined();
   expect(await once).toBe("submitted");
   const { call } = await attempt.check(new AbortController().signal);
-  expect(requests).toEqual(["surveys/water/calls", "data"]);
+  expect(requests).toEqual(["surveys/water/calls", `calls/${id}`]);
   expect(call?.id).toBe(id);
   const html = renderToStaticMarkup(<CallResult survey={survey} call={call} status="connected" />);
   expect(html).toContain("Answers saved");
@@ -125,7 +115,7 @@ test("an ambiguous delivery never resubmits and cannot pick up another response"
       posts++;
       throw new Error("Connection closed");
     }
-    return { calls: [{ id: "different", surveyId: survey.id, mode: "phone" }] } as T;
+    return { id: "different", surveyId: survey.id, mode: "phone" } as T;
   });
   expect(await attempt.submit("+15550100123", true)).toBe("unknown");
   expect(attempt.submit("+15550100123", true)).toBeUndefined();

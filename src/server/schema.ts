@@ -15,6 +15,9 @@ import {
 import type { Field } from "../builder";
 import { languages } from "../shared";
 
+export * from "./dispatch-schema";
+export * from "./turn-schema";
+
 export const language = pgEnum("survey_language", languages);
 export const mode = pgEnum("call_mode", ["practice", "phone"]);
 export const status = pgEnum("call_status", [
@@ -100,6 +103,8 @@ export const surveysTable = pgTable(
 
 export const campaigns = pgTable("campaigns", {
   id: uuid("id").primaryKey(),
+  agentVersion: integer("agent_version"),
+  signed: boolean("signed").notNull().default(false),
   surveyId: uuid("survey_id")
     .notNull()
     .references(() => surveysTable.id),
@@ -125,13 +130,56 @@ export const calls = pgTable(
     mode: mode("mode").notNull(),
     status: status("status").notNull(),
     attemptId: text("attempt_id").unique(),
+    runId: uuid("run_id"),
+    agentVersion: integer("agent_version"),
+    interactionId: text("interaction_id"),
+    completion: text("completion"),
+    quality: text("quality"),
+    participation: text("participation"),
+    spokenLanguage: text("spoken_language"),
+    durationSeconds: integer("duration_seconds"),
+    userSpeech: boolean("user_speech"),
+    reconciledAt: timestamp("reconciled_at", { withTimezone: true }),
     callbackHash: text("callback_hash").unique(),
     answers: text("answers").array().$type<(string | null)[]>(),
     createdAt: created(),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
   },
-  (table) => [index("calls_by_survey").on(table.surveyId, table.createdAt.desc())],
+  (table) => [
+    index("calls_by_survey").on(table.surveyId, table.createdAt.desc()),
+    index("calls_by_campaign").on(table.campaignId),
+    index("calls_by_invitation").on(table.runId),
+    uniqueIndex("one_response_per_run")
+      .on(table.runId)
+      .where(sql`${table.quality} in ('partial','complete')`),
+  ],
 );
+
+// A receipt and its effect on a call commit together. Raw provider payloads can contain
+// phone numbers, recordings, transcripts and secrets. Never persist them in the inbox.
+export const resultsInbox = pgTable(
+  "results_inbox",
+  {
+    fingerprint: text("fingerprint").primaryKey(),
+    source: text("source").notNull(),
+    attemptId: text("attempt_id").notNull(),
+    campaignId: uuid("campaign_id"),
+    cohortId: text("cohort_id"),
+    disposition: text("disposition").notNull(),
+    receivedAt: created(),
+  },
+  (t) => [index("result_by_attempt").on(t.attemptId), index("result_by_receipt").on(t.receivedAt)],
+);
+
+export const syncState = pgTable("sync_state", {
+  scope: text("scope").primaryKey(),
+  cursor: timestamp("cursor", { withTimezone: true }),
+  rescan: timestamp("rescan", { withTimezone: true }),
+  lease: uuid("lease"),
+  nextAt: timestamp("next_at", { withTimezone: true }).notNull().defaultNow(),
+  lastError: text("last_error"),
+  updatedAt: updated(),
+});
 
 export const modelProfiles = pgTable(
   "model_profiles",

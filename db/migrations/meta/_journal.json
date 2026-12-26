@@ -36,6 +36,13 @@
       "when": 1798226639002,
       "tag": "0004_model_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798279285730,
+      "tag": "0005_reliable_outbound",
+      "breakpoints": true
     }
   ]
 }

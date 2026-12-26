@@ -1,6 +1,6 @@
 # Set up Boli
 
-[Project overview](README.md) · [Local development](#local-development) · [Testing](#testing) · [Deployment](#deployment) · [Voice calls](#connect-sarvam-voice-agents)
+[Project overview](README.md) · [Local development](#local-development) · [Testing](#testing) · [Deployment](#deployment) · [Voice calls](#connect-sarvam-voice-agents) · [Outbound runbook](docs/outbound-architecture.md)
 
 You can build, save and reopen surveys locally without a Sarvam account. Keep `LIVE_CALLS=false` while developing.
 
@@ -17,7 +17,7 @@ docker compose -f compose.yml -f compose.local.yml up -d --wait db
 bun run dev
 ```
 
-Open [localhost:5173](http://localhost:5173). Vite forwards `/api` to Bun on port 3309. PostgreSQL 17 listens on the loopback interface on port 55439. Bun applies pending migrations before accepting requests.
+Open [localhost:5173](http://localhost:5173). Vite forwards `/api` to Bun on port 3309. PostgreSQL 17 listens on the loopback interface on port 55439. Bun applies pending migrations before accepting requests. `bun run dev` starts the API and Vite. For the background worker, use a second terminal with `bun src/server/worker.ts` or run the [full local stack](#run-the-production-image-locally).
 
 1. Sign up using a test email address and a password of at least ten characters.
 2. Choose **New survey** for a blank questionnaire. Add up to ten questions.
@@ -25,7 +25,7 @@ Open [localhost:5173](http://localhost:5173). Vite forwards `/api` to Bun on por
 
 Better Auth stores accounts and sessions in PostgreSQL. Open **Account** to edit your name or change your password. Changing the password signs out other sessions. Email verification and password recovery emails are not configured.
 
-The dashboard shows the five most recent surveys and calls. Use the sidebar or mobile menu to search **Surveys** by title or language, open **Call history** for the latest 100 calls or manage your **Account**. Expand a call to review answers and reopen its survey. Recent responses counts calls with at least one answer in that history. **Save as copy** keeps the original questions and responses together.
+The dashboard shows the five most recent surveys and calls. Use the sidebar or mobile menu to search **Surveys** by title or language, open **Call history** for the latest 100 phone calls or manage your **Account**. Expand a call to review its outcome, available answers and original survey. **Recent responses** counts eligible responses within that history. **Save as copy** keeps the original questions and responses together.
 
 ### Survey builder
 
@@ -36,16 +36,19 @@ Open **New survey** or select a saved survey. The builder has its own page. Name
 - In **Flow**, drag an answer dot to a later question or **End survey**. For example, link No on “Do you take the bus?” directly to Q3 to skip Q2 about wait time. Drag the bottom dot to change the default path. **Logic** offers the same controls by keyboard. The first matching link wins, followed by **Otherwise** or the next question in order.
 - Select **Logic** on a question to control when it appears, when it is required and what counts as a valid answer. Compare a value with a constant or another eligible answer. Use **All** or **Any** with up to eight rules per group. Visibility and links can include up to four subgroups, one level deep. A jump still respects the destination’s conditions. Dependencies must stay before their follow-ups.
 - **Group questions** applies a section name and optional condition to a range. Repetitions create editable copies. Set a fixed count or use an earlier integer or counter and a maximum. Copies, notes, hidden values and calculations all count toward the ten available slots. A calculation reads earlier fields. Missing inputs and division by zero yield a blank result. The count operation uses nonempty answers.
-- Use **Test** on the right to rehearse the draft. On a small screen open **Try the agent**. Choose **Start voice test** to hear the agent and allow microphone access after each question, or **Test with text** to type replies. The transcript advances as answers pass validation. Use **Previous question** to try a different branch. Switching panels pauses voice and retains the transcript until you edit the draft, leave the builder or end the test. The demo never dials a number or writes to survey results.
+- Use **Test** on the right, or **Try the agent** on a small screen. In practice mode choose **Start voice test** or **Test with text**. The transcript advances as answers pass validation. Use **Previous question** to try a different branch. Save a completed test explicitly to keep it. A configured operator can also [rehearse with the published Sarvam agent](docs/outbound-architecture.md#check-without-dialing). Both tests run without dialing.
+- In **Tools → Participation**, choose **Ask before the survey** for a separate permission step in turn mode. If Q1 already asks permission, choose **Use Q1 for permission**. Q1 must be an unconditional Yes / No question with no default or validation checks. A clear Yes continues the survey. No ends it. Permission never counts as a substantive answer.
 - **Tools** opens drafting, translation, audio, insights and calling options as available for your account. On desktop, drag either panel edge to resize it. On narrow screens the panels open over the editor.
 
 The picker omits GPS and bearing capture, scans, photos, recordings, videos, attachments, signatures and drawings. Older surveys that include these fields still open. Replace those questions with spoken alternatives before saving a copy.
 
 ### Responses
 
-**Responses** shows saved answers grouped by call. Open **View campaign responses** on a campaign answer or follow its response count from **Call campaigns → History** to see just that campaign. The response count excludes connected calls with no respondent answers. **Clear campaign filter** returns to all calls. Filter by survey, then expand a row to review the questions and answers. **Calls** includes connected direct calls and campaigns with at least one respondent answer. The list is paginated independently of the latest 100 attempts in **Call history**. A blank slot may reflect skip logic, an omitted answer or a failed answer check.
+**Responses → Calls** shows connected direct and campaign calls with at least one valid respondent answer. New responses are classified as complete or partial. Permission, notes, hidden values and calculations do not count. Open **Call history** to investigate empty, declined, withdrawn or disputed results. A connection by itself does not establish that speech was recognized. See [result interpretation](docs/outbound-architecture.md#interpret-the-result).
 
-To keep a rehearsal, save the survey first. Run the agent demo to completion, choose **Save test response**, then open **Responses → Test runs**. These samples stay separate from real calls and their insights. Use synthetic answers. Only the survey owner can access its results.
+Filter by survey and expand a row to review the questions and answers. Follow the response count in **Call campaigns → History** or choose **View campaign responses** on a response to see just that list. **Clear campaign filter** returns to all calls. Responses are paginated independently of the latest 100 attempts in **Call history**.
+
+To keep a practice test, save the survey first. Run the practice conversation to completion, choose **Save test response**, then open **Responses → Test runs**. These samples stay separate from phone calls and their insights. Published-agent rehearsals do not create response rows. Use synthetic answers. Only the survey owner can access its results.
 
 ### AI drafting
 
@@ -96,8 +99,8 @@ To supply shared server defaults for selected accounts, follow these steps. User
    LIVE_CALLS=false
    ```
 
-3. Restart the API or redeploy and reload the page. **Draft with AI** should name Sarvam. **Try the agent** should offer **Use Sarvam**. Clear it to use browser speech for that demo.
-4. Test a short synthetic survey. Press **Speak**, allow microphone access, then **Stop**. A clip stops automatically after 25 seconds. Review the transcript or selected option before continuing. Replay reuses the audio for the current question. Use HTTPS or localhost for microphone access.
+3. Restart the API or redeploy and reload the page. Check the active model in **Assistant**. **Test** should offer **Sarvam speech** in practice mode. Turn it off to use browser speech for that demo.
+4. Test a short synthetic survey. Choose **Start voice test** and allow microphone access over HTTPS or localhost. The agent listens after speaking. A recording stops automatically after 25 seconds. Check the transcript and use **Previous question** to correct an answer. **Replay** reuses the audio for the current question.
 
 The [AI SDK provider](https://ai-sdk.dev/providers/openai-compatible-providers) sends the prompt and current form to [Sarvam V2 chat completions](https://docs.sarvam.ai/api/token-factory/chat-completions) using `deepseekv4.1-flash-1214` by default. Boli validates the returned JSON, language and branching rules before displaying a proposal. The request excludes account details and call history.
 
@@ -117,10 +120,11 @@ Existing OpenAI drafting deployments can keep `BOLI_AI_API_KEY` and optional `BO
 
 ### Run the production image locally
 
-Stop the development server first to free port 3309. Leave `PUBLIC_URL` blank in the local environment. Compose sets it to the web origin.
+Stop the development server and any standalone worker first. Leave `PUBLIC_URL` blank and `LIVE_CALLS=false` in the local environment. Compose sets the web origin and starts PostgreSQL, web and worker together.
 
 ```sh
 docker compose -f compose.yml -f compose.local.yml up --build -d --wait
+docker compose -f compose.yml -f compose.local.yml ps
 curl -fsS http://localhost:3309/api/health
 ```
 
@@ -139,11 +143,12 @@ Use [.env.example](.env.example) for local defaults. Store production values in 
 | `POSTGRES_PASSWORD` | PostgreSQL password. Use an independent random 32-byte hex string in production. |
 | `DATABASE_URL` | Bun's connection string. The local file points to port 55439. Compose builds its own URL with the private host `db:5432`. |
 | `BETTER_AUTH_SECRET` | Independent session secret of at least 32 characters. Generate a fresh 32-byte hex string for production. |
-| `PUBLIC_URL` | Exact browser origin without a trailing slash. Leave blank for local defaults. Use `https://boli.snoozescript.dev` on the hosted instance. |
+| `PUBLIC_URL` | Exact browser origin without a trailing slash. Leave blank for local defaults. Voice Agents requires the public HTTPS origin. |
 | `DB_PORT`, `WEB_PORT` | Optional host ports for local Compose. Update the host connection string or web origin if you override them. |
 | `SARVAM_MODELS_API_KEY` | Server-only subscription key for [drafts and spoken demos](#enable-sarvam-drafting-and-speech). |
 | `BOLI_AI_USER_IDS` | Comma-separated list of trusted account IDs. An empty list disables shared server keys. Users may still connect personal models. |
-| `LIVE_CALLS` | Defaults to `false`. See [voice configuration](#connect-sarvam-voice-agents) before enabling paid calls. |
+| `LIVE_CALLS` | Defaults to `false`. Keep it off through [Voice Agents setup](#connect-sarvam-voice-agents) and rehearsal. Configure the same value on web and worker. |
+| `BOLI_OPERATOR_ID` and Voice Agents settings | Follow the [configuration table](docs/outbound-architecture.md#configuration) for the operator, route, secrets, verification methods and switches. |
 
 Generate each production secret separately with `openssl rand -hex 32`. Changing the password variable alone does not update credentials inside an initialized PostgreSQL volume.
 
@@ -157,52 +162,46 @@ bun run db:migrate
 bun run db:studio
 ```
 
-The API also runs migrations under a PostgreSQL advisory lock on startup. Use Studio only with your local database. Back up production before schema changes and keep releases compatible with the previous schema during rollout.
+The API and worker run migrations under a PostgreSQL advisory lock on startup. Use Studio only with your local database. Back up production before schema changes and keep releases compatible with the previous schema during rollout.
 
 ## Testing
 
 | Command | Coverage |
 | --- | --- |
 | `bun run check` | Biome, TypeScript, Bun tests and a Vite production build. Database tests skip unless `TEST_DATABASE_URL` points to a disposable database. |
-| `bash deploy/verify.sh` | Full CI suite on a fresh PostgreSQL instance, migrations, authentication, survey ownership, simulated calls and callbacks, Docker build, HTTP checks and browser icons. |
+| `bash deploy/verify.sh` | Full CI suite on fresh PostgreSQL, migrations, authentication, ownership, simulated dispatch, survey turns, results, recovery, Docker services and HTTP checks. |
 
-The [verification script](deploy/verify.sh) uses loopback ports 55438 and 3308. It removes its temporary containers and volume on exit. Calls to Sarvam are simulated. Never set `TEST_DATABASE_URL` to a shared or production database.
+Run the [verification script](deploy/verify.sh) in an isolated environment without provider credentials. It uses loopback ports 55438 and 3308 and removes its temporary containers and volume on exit. Integration tests simulate Sarvam. Never set `TEST_DATABASE_URL` to a shared or production database. A passing suite still leaves the [operator's paid call check](#verify-a-call) outstanding.
 
 ## Deployment
 
 1. Connect the GitHub repository to Dokploy as a Compose service. Select the `production` branch and [compose.yml](compose.yml). Enable automatic deployment on pushes to that branch.
-2. Set `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, `PUBLIC_URL` and `LIVE_CALLS=false`. Keep the `pgdata` volume persistent. Only the local Compose override publishes host ports.
-3. Route the hostname to service `web` on port `3000`. The hosted instance uses a Cloudflare Tunnel to the Dokploy proxy. Keep PostgreSQL private.
+2. Set `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, `PUBLIC_URL` and `LIVE_CALLS=false`. Deploy all three services, `db`, `web` and `worker`. Keep the `pgdata` volume persistent. Use matching releases and calling settings for web and worker.
+3. Route the public HTTPS hostname to `web` on port `3000`. Keep PostgreSQL and the worker private. Allow WebSocket upgrades for rehearsal and preserve the raw request body and signature headers for provider callbacks.
 4. Enable GitHub Actions and the `production` environment. For a fork, update the environment URL and health probe in the [workflow](.github/workflows/ci.yml) to match your own hostname.
 
-Pull requests run verification. A successful push to `main` fast-forwards `production` if the tested commit is still current. Dokploy builds the image and starts the service. GitHub Actions checks the public health endpoint for a working database query and the expected [build fingerprint](deploy/revision.ts). The workflow uses the repository token and needs no Dokploy API key.
+Pull requests run verification. A successful push to `main` fast-forwards `production` if the tested commit is still current. Dokploy builds the image and starts the services. GitHub Actions checks the public health endpoint for a working database query and the expected [build fingerprint](deploy/revision.ts). The workflow uses the repository token and needs no Dokploy API key.
 
 ```sh
 bun deploy/revision.ts
-curl -fsS https://boli.snoozescript.dev/api/health
+curl -fsS "${PUBLIC_URL}/api/health"
 ```
 
-Compare the fingerprint with the returned `revision` and check for `"status":"ready"`. To roll back application code, revert the change on `main` and let verification run again. A code rollback does not undo a database migration.
+Run the probe with `PUBLIC_URL` set to the deployed origin. Compare the fingerprint with the returned `revision` and check for `"status":"ready"`. In Dokploy, check the worker health and logs separately. Its heartbeat must be less than 90 seconds old for new calls. If a rollback is needed, [freeze dispatch and reconcile accepted work](docs/outbound-architecture.md#retention-and-rollback) before reverting to a schema-compatible release. A code rollback does not undo a database migration.
 
 ## Connect Sarvam Voice Agents
 
-Configure live calling only when a test recipient has agreed to participate. The builder’s **Tools → Agent setup** works with calling disabled. It includes the interviewer instructions, one extraction prompt and the exact inputs for a complete survey. Use a synthetic survey for rehearsal.
+Keep `LIVE_CALLS=false`. Start with a synthetic survey. In [Voice Agents](https://docs.sarvam.ai/voice-agents/overview), create a multilingual agent and enable English, Hindi, Tamil, Telugu, Bengali, Marathi, Gujarati, Kannada, Malayalam, Punjabi, Odia and Assamese. [Connect an outbound number](https://docs.sarvam.ai/voice-agents/deploy/telephony) and leave inbound answering disabled. Copy the [greeting](#greeting-and-pace) into the greeting field. Define string inputs `survey_title` and `survey_questions` for the survey title and ordered JSON questionnaire.
 
-1. In [Voice Agents](https://docs.sarvam.ai/voice-agents/overview), create a multilingual agent. Under Settings, enable the 12 calling languages used by Boli. These are English, Hindi, Tamil, Telugu, Bengali, Marathi, Gujarati, Kannada, Malayalam, Punjabi, Odia and Assamese. [Connect a phone number](https://docs.sarvam.ai/voice-agents/deploy/telephony) with outbound access. An existing active Vobiz connection can be selected in the outbound request. Leave inbound routing as it is.
-2. Copy **Greeting** from Boli into the greeting field. Define string inputs `survey_title` and `survey_questions`. The second contains an ordered JSON array. Use the [Variables tab](https://docs.sarvam.ai/voice-agents/build/variables-personalization) to include both inputs in the model context. Copy **Agent instructions** into the instruction editor and insert the two input variables with the @ menu.
-3. Create one string output named `survey_answers`. Paste **survey_answers extraction** from Boli. The agent tracks answers during the conversation for branching. After the call, the extractor uses the question numbers spoken aloud to build the [answer map](#check-the-answer-map).
-4. Keep `LIVE_CALLS=false` while testing. In Sarvam’s test panel, try a long pause, a refusal, a skipped branch, a correction and a complete survey in each calling language. Switch languages after answering one question and again while another question is pending. Confirm that the agent keeps the answers and resumes at the right number. Check the spoken numbers and extracted answers against the original questions before enabling calls. Commit the verified agent version and note its integer number.
-5. Open **Deploy with code → Batch outbound calling** in the same workspace. Select the agent version and your active phone connection. Check the identifiers against the generated request. Use the connection ID from Phone numbers → View details and the complete caller number with country code. Set the following values in the Dokploy Compose environment. Keep credentials out of Git, the browser and screenshots.
+Choose one mode for the published version.
 
-| Variable | Value |
-| --- | --- |
-| `PUBLIC_URL` | `https://boli.snoozescript.dev` |
-| `BOLI_OPERATOR_ID` | The designated operator’s exact Account ID from Boli → Account. Public registration alone never enables paid calls. |
-| `SARVAM_API_KEY` | Voice Agents workspace key |
-| `SARVAM_ORG_ID`, `SARVAM_WORKSPACE_ID` | Organization and workspace IDs |
-| `SARVAM_APP_ID`, `SARVAM_APP_VERSION` | Agent ID and published integer version |
-| `SARVAM_CONNECTION_ID`, `SARVAM_AGENT_PHONE` | Telephony connection and caller number in E.164 format |
-| `LIVE_CALLS` | Leave false until ready to dial, then set to true and redeploy |
+- **Turn mode** with `SARVAM_TURN_TOOLS=true` delegates permission, validation and branching to Boli. Follow the [turn tool mapping and agent instructions](docs/outbound-architecture.md#configure-the-turn-tool). Add `boli_run_id` outside the model context, bind the interaction ID and configure the protected HTTP tool. Use the tool's returned prompt for each turn. Omit independent branching instructions and post-call extraction.
+- **Extraction mode** with `SARVAM_TURN_TOOLS=false` uses the builder’s **Tools → Agent setup** snippets. Add the two inputs to the [model context](https://docs.sarvam.ai/voice-agents/build/variables-personalization), copy **Agent instructions** and insert each variable using the @ menu. Create one string output named `survey_answers` and paste **survey_answers extraction**. The agent chooses the path and Boli checks the returned [answer map](#check-the-answer-map). Save an explicit Q1 permission field if permission must be verifiable in the map.
+
+1. Commit the agent version. Under **Deploy with code → Batch outbound calling**, select it and your active connection. Compare the generated request against your organization, workspace, agent, version, connection ID and E.164 caller number.
+2. Set the [Voice Agents deployment variables](docs/outbound-architecture.md#configuration) in Dokploy. Copy the trusted operator's **Account ID** from **Account** into `BOLI_OPERATOR_ID`. Generate and preserve a separate random `SARVAM_DISPATCH_KEY` of at least 32 characters. Set the tool secret for turn mode and the webhook ID and signing secret for signed campaigns.
+3. Configure [calling hours and limits](docs/outbound-architecture.md#limits-and-scheduling). Set `SARVAM_DND_SYNC=true` to import provider blocks into Boli. The import only adds local blocks and runs when live dispatch is enabled. Review [how opt-outs work](docs/outbound-architecture.md#manage-opt-outs) before enabling calls.
+4. Redeploy with sending still disabled. Sign in as the operator and choose **Test → Sarvam agent → Start rehearsal**. This uses the committed agent and Boli survey inputs without dialing a number. Sarvam may charge for the session. Use [synthetic rehearsal checks](docs/outbound-architecture.md#check-without-dialing) to verify language changes, permission, corrections, refusals and skips. Set `SARVAM_REHEARSAL=false` to disable this mode.
 
 ### Greeting and pace
 
@@ -215,6 +214,8 @@ For a calmer conversation, use **0.9× speech speed**, **Relaxed** turn-taking a
 Sarvam Voice Agents [routes the live conversation to a language model automatically](https://docs.sarvam.ai/voice-agents/build/models). Choosing a different assistant model in **AI models** changes Boli’s dashboard chat and survey drafting. Configure the live greeting, language support, pacing and listening behavior in the Sarvam agent version you deploy.
 
 ### Suggested agent instructions
+
+Use these instructions for extraction mode only. Turn mode has [separate instructions](docs/outbound-architecture.md#configure-the-turn-tool).
 
 > The greeting has already played. If the person says “Hello” or “Can you hear me?”, acknowledge them briefly and go straight to the topic and permission question in the same turn. Never count a sound check as an answer. Use everyday words in their preferred language, including for the topic and question numbers. Match their preference for mixed speech.
 

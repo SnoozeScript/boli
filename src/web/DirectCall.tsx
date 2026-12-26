@@ -4,26 +4,38 @@ import { phoneCompatible } from "../builder";
 import { internationalNumber } from "../campaign-plan";
 import { type Call, hasCalling, type Survey, type Workspace } from "../shared";
 import { Dialog } from "./builder/Dialog";
+import { Participation } from "./Participation";
 
 export type CallRequest = <T>(path: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
 type Props = {
   survey: Survey;
   request: CallRequest;
-  onUpdate: (workspace: Workspace) => void;
+  agent?: Workspace["liveAgent"];
+  onUpdate: (call: Call) => void;
   close: () => void;
 };
 
 function recorded(survey: Survey | undefined, index: number, answer: string | null) {
   const kind = survey?.fields?.[index]?.kind;
-  return answer?.trim() && kind !== "hidden" && kind !== "calculate" && kind !== "note";
+  return (
+    !survey?.fields?.[index]?.participation &&
+    answer?.trim() &&
+    kind !== "hidden" &&
+    kind !== "calculate" &&
+    kind !== "note"
+  );
 }
 
 export function hasResponse(call: Call, survey?: Survey) {
-  return call.status === "connected" && call.answers?.some((a, i) => recorded(survey, i, a));
+  return (
+    (!call.quality || ["partial", "complete"].includes(call.quality)) &&
+    call.status === "connected" &&
+    call.answers?.some((a, i) => recorded(survey, i, a))
+  );
 }
 
 // A dialog owns one request ID. Even if the POST times out, only GETs may follow it.
-export function prepareCall(survey: Survey, request: CallRequest) {
+export function prepareCall(survey: Survey, request: CallRequest, agent?: Workspace["liveAgent"]) {
   const blocked = !hasCalling(survey.language)
     ? `${survey.language} is text only. Translate this survey to a calling language first.`
     : !phoneCompatible(survey.fields)
@@ -31,14 +43,25 @@ export function prepareCall(survey: Survey, request: CallRequest) {
       : undefined;
   const id = crypto.randomUUID();
   let submitted = false;
+  let reason = "";
   return {
     blocked,
-    submit(phone: string, consent: boolean) {
+    get reason() {
+      return reason;
+    },
+    submit(phone: string, consent: boolean, participationFieldId?: string) {
       if (blocked || submitted || !consent || !internationalNumber.test(phone)) return;
       submitted = true;
       return request<{ id: string }>(
         `surveys/${survey.id}/calls`,
-        { id, mode: "phone", phone, consent },
+        {
+          id,
+          mode: "phone",
+          phone,
+          consent,
+          ...(agent ? { agentBinding: agent.binding } : {}),
+          ...(participationFieldId ? { participationFieldId } : {}),
+        },
         AbortSignal.timeout(30_000),
       )
         .then((result) => (result.id === id ? "submitted" : "unknown"))
@@ -46,16 +69,20 @@ export function prepareCall(survey: Survey, request: CallRequest) {
           if (error?.status === 401) return "signed_out";
           if (error?.status === 503 && error.message === "Phone calls are disabled")
             return "disabled";
-          if ([400, 403, 404].includes(error?.status)) return "rejected";
+          if ([400, 403, 404, 409, 429, 503].includes(error?.status)) {
+            reason = error.message;
+            return "rejected";
+          }
           return "unknown";
         });
     },
     async check(signal: AbortSignal) {
-      const data = await request<Workspace>("data", undefined, signal);
-      const call = data.calls.find(
-        (c) => c.id === id && c.surveyId === survey.id && c.mode === "phone" && !c.campaignId,
-      );
-      return { data, call };
+      const c = await request<Call>(`calls/${id}`, undefined, signal);
+      const call =
+        c.id === id && c.surveyId === survey.id && c.mode === "phone" && !c.campaignId
+          ? c
+          : undefined;
+      return { call };
     },
   };
 }
@@ -69,6 +96,28 @@ const outcomes = new Map([
   ["rejected", "Call request declined. Check the saved survey and phone number."],
 ]);
 const finished = (status: string) => status === "connected" || outcomes.has(status);
+
+export function evidence(call: Call) {
+  const labels: Record<string, string> = {
+    review: "Needs review",
+    empty: "No answers",
+    declined: "Declined",
+    withdrawn: "Withdrawn",
+    consent_only: "Consent only",
+    partial: "Partial response",
+    complete: "Complete response",
+  };
+  return [
+    call.quality && labels[call.quality],
+    call.userSpeech === false ? "No speech recognized" : null,
+    call.agentVersion && `Agent v${call.agentVersion}`,
+    call.durationSeconds != null ? `${call.durationSeconds}s` : null,
+    call.reconciledAt ? "Checked against Sarvam" : null,
+    call.reason,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 export function CallResult({
   call,
@@ -93,6 +142,7 @@ export function CallResult({
       <p role="status" data-saved={!!saved}>
         {message}
       </p>
+      {call && evidence(call) && <small>{evidence(call)}</small>}
       {saved && (
         <dl>
           {call.answers?.map((answer, i) =>
@@ -111,10 +161,11 @@ export function CallResult({
   );
 }
 
-export function DirectCall({ survey, request, onUpdate, close }: Props) {
-  const [attempt] = useState(() => prepareCall(survey, request));
+export function DirectCall({ survey, request, onUpdate, close, agent }: Props) {
+  const [attempt] = useState(() => prepareCall(survey, request, agent));
   const [phone, setPhone] = useState("");
   const validPhone = internationalNumber.test(phone);
+  const [field, setField] = useState<string>();
   const [consent, setConsent] = useState(false);
   const [sending, setSending] = useState(false);
   const [submitted, setSubmitted] = useState<string>();
@@ -134,9 +185,11 @@ export function DirectCall({ survey, request, onUpdate, close }: Props) {
       try {
         const result = await attempt.check(AbortSignal.any([signal, AbortSignal.timeout(15_000)]));
         if (signal.aborted) return;
-        onUpdate(result.data);
-        if (result.call) setCall(result.call);
-        setError(result.call ? "" : "This call isn’t in the latest 100 calls.");
+        if (result.call) {
+          setCall(result.call);
+          onUpdate(result.call);
+        }
+        setError(result.call ? "" : "This call could not be verified.");
         if (result.call && finished(result.call.status)) return;
       } catch {
         if (!signal.aborted) setError("Couldn’t refresh the call. Check your connection.");
@@ -153,7 +206,7 @@ export function DirectCall({ survey, request, onUpdate, close }: Props) {
   }, [attempt, submitted, complete, poll, onUpdate]);
 
   async function submit() {
-    const result = attempt.submit(phone, consent);
+    const result = attempt.submit(phone, consent, field);
     if (!result) return;
     setSending(true);
     setSubmitted(await result);
@@ -181,6 +234,7 @@ export function DirectCall({ survey, request, onUpdate, close }: Props) {
         ) : status ? (
           <>
             <CallResult survey={survey} status={status} call={call} />
+            {attempt.reason && <p role="alert">{attempt.reason}</p>}
             {error && <p role="alert">{error}</p>}
             {!complete && (
               <small>
@@ -243,6 +297,21 @@ export function DirectCall({ survey, request, onUpdate, close }: Props) {
             <small id="phone-format">
               Include + and the country code, with 8–15 digits in total.
             </small>
+            {agent && (
+              <small>
+                Agent v{agent.version} · From •••• {agent.phone.slice(-4)}
+              </small>
+            )}
+            {agent?.turnTools && (
+              <Participation
+                survey={survey}
+                value={field}
+                onChange={(id) => {
+                  setField(id);
+                  setConsent(false);
+                }}
+              />
+            )}
             <label className="call-consent">
               <input
                 type="checkbox"

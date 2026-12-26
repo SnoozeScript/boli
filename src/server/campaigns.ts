@@ -6,10 +6,12 @@ import { phoneCompatible } from "../builder";
 import { attemptsPerSecond, callingWindow, recipientLimit, windowError } from "../campaign-plan";
 import { hasCalling, type Survey } from "../shared";
 import type { Database } from "./db";
+import { type DispatchConfig, queueCampaign } from "./dispatch";
+import { DispatchRejected, isDispatchRejection, routeBinding } from "./dispatch-policy";
 import { hasResponse } from "./responses";
-import { agentQuestions, collectAnswers, phone, settings } from "./sarvam";
+import { agentQuestions, phone, settings } from "./sarvam";
 import type { Send } from "./sarvam-models";
-import { calls, surveysTable, campaigns as table } from "./schema";
+import { calls, dispatchJobs, surveysTable, campaigns as table } from "./schema";
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const schedule = z
@@ -26,6 +28,8 @@ const schedule = z
       .max(recipientLimit)
       .refine((list) => new Set(list).size === list.length),
     consent: z.literal(true),
+    agentBinding: z.string().optional(),
+    participationFieldId: z.string().min(1).max(128).optional(),
   })
   .transform((input) => ({ ...input, ...callingWindow(input) }));
 const identifier = z.string().min(1).max(256);
@@ -38,19 +42,8 @@ const campaign = z.object({
   campaign_id: identifier,
   status: z.enum(["scheduled", "active", "paused", "cancelled", "ended"]),
 });
-const variables = z.record(z.string(), z.unknown()).nullish();
-const webhook = z.object({
-  campaign_id: identifier,
-  cohort_id: identifier,
-  attempt_id: identifier,
-  metadata: z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) }),
-  completion_status: z.enum(["completed", "partial", "failed"]),
-  connectivity_status: z.enum(["connected", "no_answer", "busy", "failed"]).nullable(),
-  output_agent_variables: variables,
-  final_agent_variables: variables,
-});
 const digest = (token: string) => createHash("sha256").update(token).digest("hex");
-function describe(state: string, group: z.infer<typeof cohort>) {
+export function describe(state: string, group: z.infer<typeof cohort>) {
   return (
     state +
     " · Import " +
@@ -73,22 +66,39 @@ export function campaignClient(env: NodeJS.ProcessEnv, send: Send = fetch) {
       headers: { "X-API-Key": config.SARVAM_API_KEY, "Content-Type": "application/json" },
       body: body ? JSON.stringify(body) : undefined,
     });
+    if (body && isDispatchRejection(response.status)) throw new DispatchRejected();
     if (!response.ok) throw new Error("Campaign request failed");
     return response.json();
   }
   // Tie review to the actual outbound route even across deployments.
-  const binding = digest(
-    JSON.stringify([
-      config.SARVAM_ORG_ID,
-      config.SARVAM_WORKSPACE_ID,
-      config.SARVAM_APP_ID,
-      config.SARVAM_APP_VERSION,
-      config.SARVAM_CONNECTION_ID,
-      config.SARVAM_AGENT_PHONE,
-    ]),
-  );
+  const binding = routeBinding(config, env);
+  const webhookId = env.SARVAM_CAMPAIGN_WEBHOOK_ID?.trim();
+  async function inspect(providerId: string, cohortId: string) {
+    const path = `/${encodeURIComponent(providerId)}`;
+    const [state, group] = await Promise.all([
+      request(path),
+      request(`${path}/cohorts/${encodeURIComponent(cohortId)}`),
+    ]);
+    const current = campaign.parse(state);
+    const imported = cohort.parse(group);
+    if (current.campaign_id !== providerId || imported.cohort_id !== cohortId)
+      throw new Error("Mismatched campaign details");
+    return {
+      status: current.status,
+      group: imported,
+      description: describe(current.status, imported),
+    };
+  }
   return {
-    agent: { phone: config.SARVAM_AGENT_PHONE, version: config.SARVAM_APP_VERSION, binding },
+    signed: !!webhookId,
+    injected: send !== fetch,
+    inspect,
+    agent: {
+      phone: config.SARVAM_AGENT_PHONE,
+      version: config.SARVAM_APP_VERSION,
+      binding,
+      ...(env.SARVAM_TURN_TOOLS === "true" ? { turnTools: true } : {}),
+    },
     async create(
       { name, start, end, from, to, timezone }: z.infer<typeof schedule>,
       token: string,
@@ -115,7 +125,9 @@ export function campaignClient(env: NodeJS.ProcessEnv, send: Send = fetch) {
               retry_on: { provider_error: disabled, internal_error: disabled },
             },
             webhook_config: {
-              url: `${config.PUBLIC_URL}/api/sarvam/campaign`,
+              ...(webhookId
+                ? { webhook_id: webhookId }
+                : { url: `${config.PUBLIC_URL}/api/sarvam/campaign` }),
               metadata: { token },
             },
           },
@@ -132,34 +144,35 @@ export function campaignClient(env: NodeJS.ProcessEnv, send: Send = fetch) {
         }),
       );
     },
-    async upload(providerId: string, survey: Survey, phones: string[]) {
+    async upload(
+      providerId: string,
+      survey: Survey,
+      phones: string[],
+      runs?: string[],
+      jobId?: string,
+    ) {
+      if (runs && runs.length !== phones.length) throw new Error("Recipient mismatch");
       const app_variables = {
         survey_title: survey.title,
         survey_questions: JSON.stringify(agentQuestions(survey)),
       };
       return cohort.parse(
         await request(`/${encodeURIComponent(providerId)}/cohorts/stream`, {
-          name: `boli-${crypto.randomUUID()}`,
-          users: phones.map((user_phone_number) => ({
+          name: `boli-${jobId ?? crypto.randomUUID()}`,
+          users: phones.map((user_phone_number, i) => ({
             user_phone_number,
-            user_identifier: crypto.randomUUID(),
-            app_variables,
+            user_identifier: runs?.[i] ?? crypto.randomUUID(),
+            app_variables:
+              env.SARVAM_TURN_TOOLS === "true" && runs?.[i]
+                ? { ...app_variables, boli_run_id: runs[i] }
+                : app_variables,
             app_overrides: { initial_language_name: survey.language },
           })),
         }),
       );
     },
     async status(providerId: string, cohortId: string) {
-      const path = `/${encodeURIComponent(providerId)}`;
-      const [state, group] = await Promise.all([
-        request(path),
-        request(`${path}/cohorts/${encodeURIComponent(cohortId)}`),
-      ]);
-      const current = campaign.parse(state);
-      const imported = cohort.parse(group);
-      if (current.campaign_id !== providerId || imported.cohort_id !== cohortId)
-        throw new Error("Mismatched campaign details");
-      return describe(current.status, imported);
+      return (await inspect(providerId, cohortId)).description;
     },
   };
 }
@@ -168,6 +181,7 @@ export function campaignRoutes(
   db: Database,
   operator?: string,
   client?: ReturnType<typeof campaignClient>,
+  dispatch?: DispatchConfig,
 ) {
   const api = new Hono<{ Variables: { userId: string; survey: Survey } }>();
   const path = "/workspace/surveys/:id/campaigns";
@@ -194,6 +208,12 @@ export function campaignRoutes(
         start: table.start,
         end: table.end,
         recipients: table.recipients,
+        state: dispatchJobs.state,
+        phase: dispatchJobs.phase,
+        reason: dispatchJobs.reason,
+        importStatus: dispatchJobs.importStatus,
+        rejectedRecords: dispatchJobs.rejectedRecords,
+        agentVersion: table.agentVersion,
         attempts: sql<number>`count(${calls.id})::int`.as("attempts"),
         connected:
           sql<number>`count(${calls.id}) filter (where ${calls.status} = 'connected')::int`.as(
@@ -202,9 +222,25 @@ export function campaignRoutes(
         responses: sql<number>`count(${calls.id}) filter (where ${hasResponse})::int`.as(
           "responses",
         ),
+        completed:
+          sql<number>`count(${calls.id}) filter (where ${hasResponse} and ${calls.quality}='complete')::int`.as(
+            "completed",
+          ),
+        partial:
+          sql<number>`count(${calls.id}) filter (where ${hasResponse} and ${calls.quality}='partial')::int`.as(
+            "partial",
+          ),
       })
       .from(table)
       .innerJoin(surveysTable, eq(table.surveyId, surveysTable.id))
+      .leftJoin(
+        dispatchJobs,
+        and(
+          eq(dispatchJobs.id, table.id),
+          eq(dispatchJobs.kind, "campaign"),
+          eq(dispatchJobs.surveyId, table.surveyId),
+        ),
+      )
       .leftJoin(
         calls,
         and(
@@ -214,7 +250,7 @@ export function campaignRoutes(
         ),
       )
       .where(and(eq(table.surveyId, c.get("survey").id), eq(surveysTable.ownerId, c.get("userId"))))
-      .groupBy(table.id)
+      .groupBy(table.id, dispatchJobs.id)
       .orderBy(desc(table.createdAt));
     if (c.req.query("details") === "true") return c.json({ agent: client?.agent, campaigns: list });
     return c.json(list);
@@ -227,6 +263,25 @@ export function campaignRoutes(
     if (check.success) {
       const where = and(eq(table.id, check.data.check), eq(table.surveyId, survey.id));
       const [row] = await db.select().from(table).where(where);
+      if (row && dispatch) {
+        const [job] = await db
+          .select({ id: dispatchJobs.id })
+          .from(dispatchJobs)
+          .where(eq(dispatchJobs.id, row.id));
+        if (job) {
+          await db
+            .update(dispatchJobs)
+            .set({ dueAt: new Date() })
+            .where(
+              and(
+                eq(dispatchJobs.id, row.id),
+                eq(dispatchJobs.phase, "poll"),
+                eq(dispatchJobs.state, "queued"),
+              ),
+            );
+          return c.json({ status: row.status });
+        }
+      }
       if (!row?.providerId || !row.cohortId)
         return c.json({ error: "Check the campaign directly in Sarvam." }, 409);
       try {
@@ -259,6 +314,8 @@ export function campaignRoutes(
         },
         409,
       );
+    if (dispatch) return queueCampaign(c, db, dispatch, survey, parsed.data);
+    if (!client.injected) return c.json({ error: "The dispatch worker is not configured." }, 503);
     const { id, name, start, end, phones } = parsed.data;
     const timingError = windowError(start, end, phones.length);
     if (timingError) return c.json({ error: timingError }, 400);
@@ -272,6 +329,8 @@ export function campaignRoutes(
         end,
         surveyId: survey.id,
         recipients: phones.length,
+        agentVersion: client.agent.version,
+        signed: client.signed,
         status: "pending",
         callbackHash: digest(token),
       })
@@ -293,51 +352,6 @@ export function campaignRoutes(
         502,
       );
     }
-  });
-  api.post("/sarvam/campaign", async (c) => {
-    const input = webhook.safeParse(await c.req.json().catch(() => null));
-    if (!input.success) return c.json({ error: "Invalid result." }, 400);
-    const result = input.data;
-    const [match] = await db
-      .select({
-        id: table.id,
-        surveyId: table.surveyId,
-        questions: surveysTable.questions,
-        fields: surveysTable.fields,
-        cohortId: table.cohortId,
-      })
-      .from(table)
-      .innerJoin(surveysTable, eq(table.surveyId, surveysTable.id))
-      .where(
-        and(
-          eq(table.providerId, result.campaign_id),
-          eq(table.callbackHash, digest(result.metadata.token)),
-        ),
-      );
-    if (!match || (match.cohortId && match.cohortId !== result.cohort_id))
-      return c.json({ error: "Unknown campaign." }, 403);
-    const status = result.connectivity_status ?? "failed";
-    const answers =
-      status === "connected"
-        ? collectAnswers(match, {
-            ...result.final_agent_variables,
-            ...result.output_agent_variables,
-          })
-        : null;
-    await db
-      .insert(calls)
-      .values({
-        id: crypto.randomUUID(),
-        campaignId: match.id,
-        surveyId: match.surveyId,
-        mode: "phone",
-        status,
-        attemptId: result.attempt_id,
-        finishedAt: new Date(),
-        answers,
-      })
-      .onConflictDoNothing();
-    return c.json({ ok: true });
   });
   return api;
 }

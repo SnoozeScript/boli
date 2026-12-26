@@ -1,10 +1,12 @@
 FROM oven/bun:1.5.0 AS deps
 WORKDIR /app
 COPY package.json bun.lock ./
-RUN bun install --frozen-lockfile --production
+# The browser SDK pulls in the npm node package. Its installer requires npm,
+# but neither the browser bundle nor the Bun server uses those native binaries.
+RUN bun install --frozen-lockfile --ignore-scripts --production
 
 FROM deps AS build
-RUN bun install --frozen-lockfile
+RUN bun install --frozen-lockfile --ignore-scripts
 COPY tsconfig.json vite.config.ts index.html ./
 COPY src ./src
 COPY db ./db

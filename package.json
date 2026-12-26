@@ -23,6 +23,7 @@
     "@fontsource/noto-sans-bengali": "^6.0.0",
     "@fontsource/noto-sans-devanagari": "^6.0.0",
     "@fontsource/noto-sans-kannada": "^6.0.0",
+    "@sarvam/voice-agents-sdk": "0.0.42",
     "@xyflow/react": "^13.1.0",
     "ai": "^7.1.20",
     "better-auth": "1.7.3",

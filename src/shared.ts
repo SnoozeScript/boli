@@ -72,6 +72,15 @@ export type Call = {
   campaignId?: string | null;
   mode: "practice" | "phone";
   status: string;
+  quality?: string | null;
+  participation?: string | null;
+  spokenLanguage?: string | null;
+  agentVersion?: number | null;
+  completion?: string | null;
+  userSpeech?: boolean | null;
+  durationSeconds?: number | null;
+  reconciledAt?: string | null;
+  reason?: string | null;
   answers: (string | null)[] | null;
   createdAt: string;
 };
@@ -79,6 +88,7 @@ export type Workspace = {
   surveys: Survey[];
   calls: Call[];
   live: boolean;
+  liveAgent?: { phone: string; version: number; binding: string; turnTools?: boolean };
   assistant?: "Sarvam" | "OpenAI";
   draftDefault?: string;
   draftModel?: {

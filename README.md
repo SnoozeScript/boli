@@ -40,7 +40,11 @@ A field team writes the questions. [Sarvam Voice Agents](https://docs.sarvam.ai/
 
 The [survey builder](SETUP.md#survey-builder) has 26 phone-compatible field types, a searchable palette and an interactive flow diagram. Link answers to later questions, apply conditions and test a branch with the agent in the same window. Open [Responses](SETUP.md#responses) to review answered calls or explicitly saved test runs. [AI drafting](SETUP.md#ai-drafting) uses a configured model to review your workspace and propose new surveys or edits for your approval. Attach a [PDF or Word questionnaire](SETUP.md#create-a-survey-from-a-document) to draft a phone survey from its text. Connect [personal models](SETUP.md#personal-models) to chat with DeepSeek through Sarvam Token Factory or switch between custom endpoints. [Enable Sarvam](SETUP.md#enable-sarvam-drafting-and-speech) to draft and translate questions, generate MP3 prompts, rehearse with spoken answers and review findings linked to individual responses.
 
-**Live calls are off by default.** The integration tests simulate Sarvam. Individual calls and [scheduled campaigns](SETUP.md#call-campaigns) require a [configured agent and an authorized operator](SETUP.md#connect-sarvam-voice-agents).
+## Deploy outbound calling
+
+**Live calls are off by default.** Deploy the [Compose stack](compose.yml) with PostgreSQL, the web app and a separate worker. Keep `LIVE_CALLS=false` while you [configure a published Sarvam agent and one authorized operator](SETUP.md#connect-sarvam-voice-agents). The worker handles dispatch, result recovery and retention. A healthy web endpoint alone does not verify the worker.
+
+Follow the [outbound runbook](docs/outbound-architecture.md) to set calling limits, import do-not-call entries, connect the survey tool and rehearse in the browser. Integration tests simulate Sarvam. The operator must verify one consented paid call and its saved answers before [scheduling a campaign](SETUP.md#call-campaigns). Keep inbound answering disabled.
 
 ## Built with
 

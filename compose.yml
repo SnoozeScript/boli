@@ -37,7 +37,55 @@ services:
       SARVAM_APP_VERSION: ${SARVAM_APP_VERSION:-}
       SARVAM_CONNECTION_ID: ${SARVAM_CONNECTION_ID:-}
       SARVAM_AGENT_PHONE: ${SARVAM_AGENT_PHONE:-}
+      SARVAM_DISPATCH_KEY: ${SARVAM_DISPATCH_KEY:-}
+      SARVAM_CAMPAIGN_WEBHOOK_ID: ${SARVAM_CAMPAIGN_WEBHOOK_ID:-}
+      SARVAM_CAMPAIGN_WEBHOOK_SECRET: ${SARVAM_CAMPAIGN_WEBHOOK_SECRET:-}
+      SARVAM_TOOL_SECRET: ${SARVAM_TOOL_SECRET:-}
+      SARVAM_DAILY_LIMIT: ${SARVAM_DAILY_LIMIT:-}
+      SARVAM_COHORT_LIMIT: ${SARVAM_COHORT_LIMIT:-}
+      SARVAM_CALL_FROM: ${SARVAM_CALL_FROM:-}
+      SARVAM_CALL_TO: ${SARVAM_CALL_TO:-}
+      SARVAM_DND_SYNC: ${SARVAM_DND_SYNC:-}
+      SARVAM_TURN_TOOLS: ${SARVAM_TURN_TOOLS:-}
+      SARVAM_REHEARSAL: ${SARVAM_REHEARSAL:-}
     networks: [private, default]
+  worker:
+    build: .
+    command: ["bun", "src/server/worker.ts"]
+    restart: unless-stopped
+    stop_grace_period: 45s
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://boli:${POSTGRES_PASSWORD:?}@db:5432/boli
+      BOLI_OPERATOR_ID: ${BOLI_OPERATOR_ID:-}
+      LIVE_CALLS: ${LIVE_CALLS:-false}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3309}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SARVAM_ORG_ID: ${SARVAM_ORG_ID:-}
+      SARVAM_WORKSPACE_ID: ${SARVAM_WORKSPACE_ID:-}
+      SARVAM_APP_ID: ${SARVAM_APP_ID:-}
+      SARVAM_APP_VERSION: ${SARVAM_APP_VERSION:-}
+      SARVAM_CONNECTION_ID: ${SARVAM_CONNECTION_ID:-}
+      SARVAM_AGENT_PHONE: ${SARVAM_AGENT_PHONE:-}
+      SARVAM_DISPATCH_KEY: ${SARVAM_DISPATCH_KEY:-}
+      SARVAM_CAMPAIGN_WEBHOOK_ID: ${SARVAM_CAMPAIGN_WEBHOOK_ID:-}
+      SARVAM_CAMPAIGN_WEBHOOK_SECRET: ${SARVAM_CAMPAIGN_WEBHOOK_SECRET:-}
+      SARVAM_TOOL_SECRET: ${SARVAM_TOOL_SECRET:-}
+      SARVAM_DAILY_LIMIT: ${SARVAM_DAILY_LIMIT:-}
+      SARVAM_COHORT_LIMIT: ${SARVAM_COHORT_LIMIT:-}
+      SARVAM_CALL_FROM: ${SARVAM_CALL_FROM:-}
+      SARVAM_CALL_TO: ${SARVAM_CALL_TO:-}
+      SARVAM_DND_SYNC: ${SARVAM_DND_SYNC:-}
+      SARVAM_TURN_TOOLS: ${SARVAM_TURN_TOOLS:-}
+    networks: [private, default]
+    healthcheck:
+      test: ["CMD", "bun", "-e", "process.exit(Date.now()-Date.parse(await Bun.file('/tmp/boli-worker').text())<90000?0:1)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 4
 networks:
   private:
     internal: true

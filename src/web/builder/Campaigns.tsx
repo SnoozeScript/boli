@@ -9,7 +9,8 @@ import {
   type Zone,
   zones,
 } from "../../campaign-plan";
-import type { Language } from "../../shared";
+import type { Draft, Language } from "../../shared";
+import { Participation } from "../Participation";
 import { campaignResponsesHref } from "../ResponsesPage";
 import { Dialog } from "./Dialog";
 import "./campaigns.css";
@@ -24,9 +25,17 @@ type Campaign = {
   attempts: number;
   connected: number;
   responses: number;
+  completed?: number;
+  partial?: number;
+  state?: string | null;
+  phase?: string | null;
+  reason?: string | null;
+  agentVersion?: number | null;
+  importStatus?: string | null;
+  rejectedRecords?: number | null;
 };
 type Details = {
-  agent: { phone: string; version: number; binding: string };
+  agent: { phone: string; version: number; binding: string; turnTools?: boolean };
   campaigns: Campaign[];
 };
 type Source = { text: string; file?: string };
@@ -56,20 +65,56 @@ export function CampaignStats({ campaign }: { campaign: Campaign }) {
       >
         {count}
       </a>
+      {campaign.completed !== undefined && ` · ${campaign.completed} complete`}
+      {campaign.partial !== undefined && ` · ${campaign.partial} partial`}
     </p>
   );
+}
+
+export function campaignStatus({ state, phase, status }: Campaign) {
+  if (state === "uncertain" || status === "unknown") return "Delivery uncertain";
+  if (state === "blocked") return "Blocked";
+  if (state === "rejected") return "Rejected";
+  if (state === "review") return "Needs review";
+  if (phase === "upload") return "Importing recipients";
+  if (phase === "create" && state === "sending") return "Creating campaign";
+  if (status === "queued" || status === "pending") return "Queued";
+  return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+// Active jobs are refreshed by the worker. Read stored results without
+// scheduling an extra provider request on each automatic update.
+export function campaignPollDelay(c: Campaign) {
+  if (
+    ["finished", "blocked", "rejected", "uncertain", "review"].includes(c.state ?? "") ||
+    /^(unknown|cancelled|ended)/i.test(c.status)
+  )
+    return;
+  const now = Date.now();
+  if (new Date(c.end).getTime() < now) return;
+  if (
+    c.phase === "create" ||
+    c.phase === "upload" ||
+    c.importStatus === "processing" ||
+    /^(pending|queued)$|Import processing/i.test(c.status)
+  )
+    return 5000;
+  if (c.phase === "poll" || /^active/i.test(c.status))
+    return new Date(c.start).getTime() > now ? 60_000 : 15_000;
 }
 
 export function Campaigns({
   id,
   title,
   language,
+  survey,
   close,
   request,
 }: {
   id: string;
   title: string;
   language: Language;
+  survey?: Draft;
   close: () => void;
   request: <T>(path: string, body?: unknown) => Promise<T>;
 }) {
@@ -80,6 +125,7 @@ export function Campaigns({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [consented, setConsented] = useState(false);
+  const [participation, setParticipation] = useState<string>();
   const [submitted, setSubmitted] = useState(false);
   const [view, setView] = useState<"edit" | "review" | "history">("edit");
   const [source, setSource] = useState<Source>({ text: "" });
@@ -136,11 +182,11 @@ export function Campaigns({
   }
 
   const refresh = useCallback(
-    async (check: string) => {
+    async (check?: string) => {
       setBusy(true);
       setError("");
       try {
-        await request(path, { check });
+        if (check) await request(path, { check });
         setData(await request<Details>(details));
       } catch (e) {
         setError(message(e));
@@ -152,12 +198,10 @@ export function Campaigns({
   );
 
   useEffect(() => {
-    if (view !== "history" || busy || error) return;
-    const importing = data?.campaigns.find(
-      (c) => c.status.includes("Import processing") && new Date(c.end).getTime() > Date.now(),
-    );
-    if (!importing) return;
-    const timer = setTimeout(() => refresh(importing.id), 5000);
+    if (!data || view !== "history" || busy || error) return;
+    const delay = Math.min(...data.campaigns.map((c) => campaignPollDelay(c) ?? Infinity));
+    if (!Number.isFinite(delay)) return;
+    const timer = setTimeout(() => refresh(), delay);
     return () => clearTimeout(timer);
   }, [data, busy, error, view, refresh]);
 
@@ -172,6 +216,7 @@ export function Campaigns({
         id: key,
         consent: true,
         agentBinding: data.agent.binding,
+        participationFieldId: data.agent.turnTools ? participation : undefined,
       });
       setSubmitted(true);
       setView("history");
@@ -212,8 +257,13 @@ export function Campaigns({
         {error && <p role="alert">{error}</p>}
         {view === "history" ? (
           <div className="campaign-history">
-            {submitted && (
-              <p role="status">Campaign submitted. Check the import before the first call.</p>
+            {submitted && !error && (
+              <p role="status">Campaign request saved. Check the import before the first call.</p>
+            )}
+            {error && (
+              <button type="button" disabled={busy} onClick={() => refresh()}>
+                Reload history
+              </button>
             )}
             {data && !data.campaigns.length && !submitted && (
               <p>No campaigns for this survey yet.</p>
@@ -231,17 +281,25 @@ export function Campaigns({
                     <RefreshCw /> Check status
                   </button>
                 </div>
-                <p>{scheduleLabel(new Date(c.start), new Date(c.end), fields.timezone)}</p>
+                <p>
+                  {scheduleLabel(new Date(c.start), new Date(c.end), fields.timezone)}
+                  {c.agentVersion && ` · Agent v${c.agentVersion}`}
+                </p>
                 <CampaignStats campaign={c} />
-                <strong>{c.status}</strong>
-                {(c.status.includes("rejected") ||
+                <strong>{campaignStatus(c)}</strong>
+                {c.reason ? (
+                  <p role="alert">{c.reason}</p>
+                ) : c.rejectedRecords ||
+                  c.status.includes("rejected") ||
                   c.status.includes("failed") ||
-                  c.status === "unknown") && (
+                  c.status === "unknown" ||
+                  c.state === "review" ||
+                  c.state === "uncertain" ? (
                   <p role="alert">
                     Review this import in Sarvam before resubmitting. Accepted numbers may still
                     receive a call.
                   </p>
-                )}
+                ) : null}
               </div>
             ))}
           </div>
@@ -279,11 +337,21 @@ export function Campaigns({
               </details>
             </div>
             <p>
-              Sarvam will dial during this window, up to one number per second with no retries. If
-              Sarvam rejects some numbers, it can still call the rest. Manage scheduled calls in
-              Sarvam.
+              Boli queues your request for Sarvam to dial during this window, up to one number per
+              second with no retries. If Sarvam rejects some numbers, it can still call the rest.
+              Manage scheduled calls in Sarvam.
             </p>
             {timing && <p role="alert">{timing}</p>}
+            {data.agent.turnTools && survey && (
+              <Participation
+                survey={survey}
+                value={participation}
+                onChange={(id) => {
+                  setParticipation(id);
+                  setConsented(false);
+                }}
+              />
+            )}
             <label className="campaign-consent">
               <input
                 type="checkbox"

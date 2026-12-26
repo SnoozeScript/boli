@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, desc, eq, isNull, or } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { stream } from "hono/streaming";
 import { z } from "zod";
@@ -14,10 +14,14 @@ import type { Auth } from "./auth";
 import { type campaignClient, campaignRoutes } from "./campaigns";
 import type { Database } from "./db";
 import { demoRoutes } from "./demo";
+import { type DispatchConfig, dispatchRoutes, queueDirect, suppressRun } from "./dispatch";
 import { modelConfig } from "./model-config";
+import { rehearsalRoutes } from "./rehearsal";
 import { responseRoutes } from "./responses";
-import { collectAnswers, type Dial, phone, resultSchema } from "./sarvam";
-import { calls, surveysTable as table } from "./schema";
+import { resultRoutes } from "./results";
+import { type Dial, phone } from "./sarvam";
+import { calls, dispatchJobs, surveysTable as table } from "./schema";
+import { turnRoutes } from "./turns";
 
 const legacy = z.object({
   fields: z.null().optional(),
@@ -26,7 +30,14 @@ const legacy = z.object({
   questions: z.array(z.string().trim().min(1).max(400)).min(1).max(10),
 });
 const draft = z.union([legacy, formSchema.transform(toDraft)]);
-const start = z.object({ mode: z.literal("phone"), id: z.uuid(), phone, consent: z.literal(true) });
+const start = z.object({
+  mode: z.literal("phone"),
+  id: z.uuid(),
+  phone,
+  agentBinding: z.string().optional(),
+  participationFieldId: z.string().optional(),
+  consent: z.literal(true),
+});
 function digest(text: string) {
   return createHash("sha256").update(text).digest();
 }
@@ -65,6 +76,7 @@ export function surveys(
   operator?: string,
   ai?: ReturnType<typeof assistant>,
   client?: ReturnType<typeof campaignClient>,
+  dispatch?: DispatchConfig,
 ) {
   const api = new Hono<{ Variables: { userId: string } }>();
   api.on(["POST", "GET"], "/auth/*", (c) => auth.handler(c.req.raw));
@@ -76,28 +88,66 @@ export function surveys(
     c.set("userId", session.user.id);
     await next();
   });
-  api.route("/", campaignRoutes(db, operator, client));
+  api.route("/", campaignRoutes(db, operator, client, dispatch));
+  api.route("/", dispatchRoutes(db, dispatch));
+  api.route("/", resultRoutes(db, process.env));
+  api.route("/workspace/rehearsal", rehearsalRoutes(db, operator, process.env, origin));
+  api.route(
+    "/",
+    turnRoutes(db, process.env.SARVAM_TOOL_SECRET, async (tx, runId, optOut, participation) => {
+      if (optOut) await suppressRun(tx, runId);
+      await tx
+        .update(calls)
+        .set({ quality: participation, participation, answers: null })
+        .where(eq(calls.runId, runId));
+    }),
+  );
   api.route("/workspace", responseRoutes(db));
   const models = modelConfig(db, process.env.BETTER_AUTH_SECRET ?? "", ai);
   api.route("/workspace/models", models.routes);
   api.route("/workspace/demo", demoRoutes(ai, models.speech));
+  const summary = {
+    reason: dispatchJobs.reason,
+    id: calls.id,
+    surveyId: calls.surveyId,
+    mode: calls.mode,
+    campaignId: calls.campaignId,
+    status: calls.status,
+    answers: calls.answers,
+    createdAt: calls.createdAt,
+    quality: calls.quality,
+    participation: calls.participation,
+    spokenLanguage: calls.spokenLanguage,
+    agentVersion: calls.agentVersion,
+    completion: calls.completion,
+    durationSeconds: calls.durationSeconds,
+    userSpeech: calls.userSpeech,
+    reconciledAt: calls.reconciledAt,
+  };
+  api.get("/workspace/calls/:id", async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const id = z.uuid().safeParse(c.req.param("id"));
+    if (!id.success) return c.json({ error: "Invalid call." }, 400);
+    const [row] = await db
+      .select(summary)
+      .from(calls)
+      .innerJoin(table, eq(table.id, calls.surveyId))
+      .leftJoin(dispatchJobs, eq(dispatchJobs.id, calls.id))
+      .where(
+        and(eq(table.ownerId, c.get("userId")), eq(calls.mode, "phone"), eq(calls.id, id.data)),
+      );
+    return row ? c.json(row) : c.json({ error: "Call not found." }, 404);
+  });
   api.get("/workspace/data", async (c) => {
     const id = c.get("userId");
     const owner = eq(table.ownerId, id);
     const draftModel = await models.active(id);
     const surveys = await db.select().from(table).where(owner).orderBy(desc(table.createdAt));
     const history = await db
-      .select({
-        id: calls.id,
-        surveyId: calls.surveyId,
-        mode: calls.mode,
-        campaignId: calls.campaignId,
-        status: calls.status,
-        answers: calls.answers,
-        createdAt: calls.createdAt,
-      })
+      .select(summary)
       .from(calls)
       .innerJoin(table, eq(table.id, calls.surveyId))
+      .leftJoin(dispatchJobs, eq(dispatchJobs.id, calls.id))
       .where(and(owner, eq(calls.mode, "phone")))
       .orderBy(desc(calls.createdAt))
       .limit(100);
@@ -112,6 +162,7 @@ export function surveys(
       draftModel,
       draftDefault:
         !draftModel && ai?.enabled(id) ? `${ai.defaultName} · ${ai.provider}` : undefined,
+      liveAgent: dispatch && operator === id ? client?.agent : undefined,
       live: !!dial && operator === c.get("userId"),
     });
   });
@@ -225,6 +276,7 @@ export function surveys(
       return c.json({ error: "Device inputs cannot be collected over the phone." }, 400);
     if (!dial || operator !== c.get("userId"))
       return c.json({ error: "Phone calls are disabled" }, 503);
+    if (dispatch) return queueDirect(c, db, dispatch, survey, input);
     // Reserve the client-generated request ID before dialing. Never retry an ambiguous delivery.
     const token = randomBytes(32).toString("hex");
     const reserved = await db
@@ -250,34 +302,5 @@ export function surveys(
     }
   });
 
-  api.post("/sarvam/result", async (c) => {
-    const parsed = resultSchema.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: "Invalid result" }, 400);
-    const { attempt_id, status, webhook_config, final_agent_variables } = parsed.data;
-    const hash = digest(webhook_config.metadata.token).toString("hex");
-    const matches = and(
-      eq(calls.callbackHash, hash),
-      or(isNull(calls.attemptId), eq(calls.attemptId, attempt_id)),
-    );
-    const [call] = await db
-      .select({ finishedAt: calls.finishedAt, questions: table.questions, fields: table.fields })
-      .from(calls)
-      .innerJoin(table, eq(calls.surveyId, table.id))
-      .where(matches);
-    if (!call) return c.json({ error: "Unknown attempt" }, 403);
-    if (!call.finishedAt) {
-      const answers = collectAnswers(call, final_agent_variables);
-      await db
-        .update(calls)
-        .set({
-          status,
-          attemptId: attempt_id,
-          finishedAt: new Date(),
-          answers: status === "connected" ? answers : null,
-        })
-        .where(and(matches, isNull(calls.finishedAt)));
-    }
-    return c.json({ ok: true });
-  });
   return api;
 }

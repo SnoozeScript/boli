@@ -10,7 +10,10 @@ import { useEffect, useState } from "react";
 import type { Call, Survey } from "../shared";
 import { Toolbar } from "./Sidebar";
 
-type RecordRow = Pick<Call, "id" | "surveyId" | "mode" | "campaignId" | "createdAt"> & {
+type RecordRow = Pick<
+  Call,
+  "id" | "surveyId" | "mode" | "campaignId" | "createdAt" | "quality" | "spokenLanguage"
+> & {
   answers: (string | null)[];
   finishedAt: string | null;
   campaignName: string | null;
@@ -69,7 +72,7 @@ export function ResponseRow({
   const date = item.finishedAt ?? item.createdAt;
   const questions = survey.questions.flatMap((text, i) => {
     const kind = survey.fields?.[i]?.kind;
-    if (kind === "hidden" || kind === "note") return [];
+    if (survey.fields?.[i]?.participation || kind === "hidden" || kind === "note") return [];
     return [{ text, number: i + 1, value: item.answers[i], derived: kind === "calculate" }];
   });
   const count = questions.filter((q) => !q.derived && q.value).length;
@@ -80,12 +83,13 @@ export function ResponseRow({
         <div>
           <b>{survey.title}</b>
           <small>
-            {survey.language} ·{" "}
+            {item.spokenLanguage ?? survey.language} ·{" "}
             {item.mode === "practice" ? "Test run" : item.campaignId ? "Campaign" : "Direct call"}
             {item.campaignId && item.campaignName && ` · ${item.campaignName}`}
           </small>
         </div>
         <span>
+          {item.quality === "partial" ? "Partial · " : ""}
           {count} {count === 1 ? "answer" : "answers"}
         </span>
         <time dateTime={date}>

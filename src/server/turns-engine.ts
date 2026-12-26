@@ -1,0 +1,289 @@
+import { z } from "zod";
+import {
+  type Answer,
+  answerError,
+  canAskParticipation,
+  choices,
+  type Field,
+  type Form,
+  formSchema,
+  references,
+  requiredNow,
+  toForm,
+  visible,
+  walk,
+} from "../builder";
+import { type Draft, hasCalling, type Language } from "../shared";
+import { binary, callingLanguage, canonicalAnswer } from "./turns-values";
+
+const optional = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((s) => s || undefined);
+export const toolInput = z.strictObject({
+  boli_run_id: z.uuid(),
+  interaction_id: z.string().trim().min(1).max(256),
+  action: z.enum([
+    "start",
+    "language",
+    "answer",
+    "skip",
+    "correct",
+    "repeat",
+    "decline",
+    "withdraw",
+    "stop",
+    "opt_out",
+  ]),
+  revision: z
+    .union([
+      z.number().int().nonnegative(),
+      z
+        .string()
+        .trim()
+        .regex(/^\d{0,9}$/),
+    ])
+    .nullish()
+    .transform((value) => (value == null || value === "" ? undefined : Number(value))),
+  slot: optional(64),
+  value: optional(2000),
+  language: optional(40),
+});
+export type TurnInput = z.input<typeof toolInput>;
+export type TurnState = {
+  revision: number;
+  language: Language;
+  selected: boolean;
+  participation: "pending" | "agreed" | "declined" | "withdrawn";
+  optOut: boolean;
+  entries: [string, Answer][];
+};
+export type TurnDecision = {
+  revision: number;
+  slot: string;
+  language: Language;
+  source_language: Language;
+  prompt: string;
+  done: boolean;
+  kind: Field["kind"] | "language" | "permission" | "end";
+  options: string[];
+  required: boolean;
+  outcome: "ask" | "repeat" | "stale" | "clarify" | "complete" | "declined" | "withdrawn";
+};
+export function pinForm(survey: Draft, participationFieldId?: string | null) {
+  const form = toForm(survey);
+  if (!hasCalling(form.language)) throw new Error("Unsupported calling language");
+  if (participationFieldId) {
+    const first = form.fields[0];
+    if (!first || first.id !== participationFieldId || !canAskParticipation(first))
+      throw new Error("Check the permission question");
+    form.fields = form.fields.with(0, { ...first, participation: true });
+  }
+  return formSchema.parse(form);
+}
+
+export function initialTurn(form: Form): TurnState {
+  return {
+    revision: 0,
+    language: form.language,
+    selected: false,
+    participation: "pending",
+    optOut: false,
+    entries: [],
+  };
+}
+
+const slotOf = (form: Form, field: Field) => `answer_${form.fields.indexOf(field) + 1}`;
+const stopped = (state: TurnState) =>
+  state.participation === "declined" || state.participation === "withdrawn";
+
+// Rebuild the eligible prefix from stable field IDs after every edit. If a correction
+// opens a new question, an independent later answer can survive until we reach it.
+function replay(form: Form, entries: Map<string, Answer>) {
+  const fields = form.fields;
+  const kept = new Map<string, Answer>();
+  const notes: string[] = [];
+  for (;;) {
+    const { current, answers } = walk(fields, kept);
+    if (!current) return { kept, notes };
+    if (current.kind === "note") {
+      if (!entries.has(current.id)) notes.push(current.text);
+      kept.set(current.id, "");
+      continue;
+    }
+    const value = entries.get(current.id);
+    if (value !== undefined && !answerError(current, value, answers, fields)) {
+      kept.set(current.id, value);
+      continue;
+    }
+    if (!current.routes?.length) {
+      for (const after of fields.slice(fields.indexOf(current) + 1)) {
+        const cached = entries.get(after.id);
+        if (
+          cached !== undefined &&
+          [...references(after)].every((id) => answers.has(id)) &&
+          visible(after, answers, fields) &&
+          !answerError(after, cached, answers, fields)
+        ) {
+          kept.set(after.id, cached);
+        }
+        if (after.routes?.length) break;
+      }
+    }
+    return { kept, notes };
+  }
+}
+
+function question(form: Form, state: TurnState, notes: string[] = []): TurnDecision {
+  const base = {
+    revision: state.revision,
+    language: state.language,
+    source_language: form.language,
+    options: [] as string[],
+    required: false,
+    done: false,
+    outcome: "ask" as const,
+  };
+  if (state.participation === "declined" || state.participation === "withdrawn")
+    return {
+      ...base,
+      done: true,
+      kind: "end",
+      slot: "",
+      outcome: state.participation,
+      prompt: "Thank you. We’ll end the call now.",
+    };
+  if (!state.selected)
+    return {
+      ...base,
+      kind: "language",
+      slot: "language",
+      required: true,
+      prompt: "Which language would you prefer?",
+    };
+  const consent = state.participation === "pending";
+  const intro = `This survey is about ${form.title}. Taking part is optional. Your answers will be saved.`;
+  if (consent && !form.fields[0]?.participation)
+    return {
+      ...base,
+      kind: "permission",
+      slot: "permission",
+      required: true,
+      options: ["Yes", "No"],
+      prompt: `${intro} May we continue?`,
+    };
+  const { current, answers } = walk(form.fields, new Map(state.entries));
+  if (!current)
+    return {
+      ...base,
+      done: true,
+      kind: "end",
+      slot: "",
+      outcome: "complete",
+      prompt: [...notes, "Thank you."].join(" "),
+    };
+  const number = form.fields.indexOf(current) + 1;
+  const options = choices(current);
+  const prompt = [
+    ...notes,
+    consent ? intro : "",
+    `Question ${number}. ${current.text}`,
+    current.hint,
+    current.rows?.join(", "),
+    (current.spokenOptions ?? options).join(", "),
+    current.kind === "range"
+      ? `From ${current.min} to ${current.max} in steps of ${current.step}.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return {
+    ...base,
+    kind: current.kind,
+    slot: slotOf(form, current),
+    options,
+    required: consent || requiredNow(current, answers, form.fields),
+    prompt,
+  };
+}
+
+export function stopping(action: TurnInput["action"]) {
+  return action === "withdraw" || action === "stop" || action === "decline" || action === "opt_out";
+}
+
+export function advance(form: Form, state: TurnState, input: TurnInput) {
+  const { action, revision, slot, value, language } = toolInput.parse(input);
+  const active = question(form, state);
+  function hold(outcome: "repeat" | "clarify" | "stale", reason?: string) {
+    const decision: TurnDecision = {
+      ...active,
+      outcome: active.done ? active.outcome : outcome,
+      prompt: reason && !active.done ? `${reason} ${active.prompt}` : active.prompt,
+    };
+    return { state, decision };
+  }
+  function commit(patch: Partial<TurnState>, notes?: string[]) {
+    const next = { ...state, ...patch, revision: state.revision + 1 };
+    return { state: next, decision: question(form, next, notes) };
+  }
+  function stop() {
+    const optOut = state.optOut || action === "opt_out";
+    if (stopped(state) && optOut === state.optOut) return hold("repeat");
+    return commit({
+      participation:
+        state.participation === "agreed" ||
+        state.participation === "withdrawn" ||
+        action === "withdraw"
+          ? "withdrawn"
+          : "declined",
+      entries: [],
+      optOut,
+    });
+  }
+  // Withdrawal wins even if a preceding answer or callback arrived out of order.
+  if (stopping(action)) return stop();
+  if (stopped(state) || action === "start" || action === "repeat") return hold("repeat");
+  const choosing =
+    !state.selected && (action === "language" || (action === "answer" && slot === "language"));
+  if (revision !== state.revision && !(choosing && revision === undefined)) return hold("stale");
+  if (action === "language" || choosing) {
+    if (slot && slot !== active.slot) return hold("stale");
+    const selected = callingLanguage(language || value || "");
+    if (!selected) return hold("clarify", "Please choose a supported language.");
+    if (state.selected && selected === state.language) return hold("repeat");
+    return commit({ selected: true, language: selected });
+  }
+  if (!state.selected || !slot || (action !== "correct" && slot !== active.slot))
+    return hold("stale");
+  const fields = form.fields;
+  const entries = new Map(state.entries);
+  const field = fields.find((f) => slotOf(form, f) === slot);
+  const permission = slot === "permission" || field?.participation;
+  if (permission) {
+    const response = value && binary(value, field);
+    if (response === "No") return stop();
+    if (action === "correct" || state.participation !== "pending") return hold("stale");
+    if (action !== "answer" || response !== "Yes")
+      return hold("clarify", "Please answer yes or no.");
+    if (field) entries.set(field.id, "Yes");
+    const { kept, notes } = replay(form, entries);
+    return commit({ participation: "agreed", entries: [...kept] }, notes);
+  }
+  if (!field || state.participation !== "agreed") return hold("stale");
+  if (action === "correct" && (!entries.has(field.id) || field.kind === "note"))
+    return hold("stale");
+  const prefix = new Map(entries);
+  prefix.delete(field.id);
+  const { current, answers } = walk(fields, prefix);
+  if (current !== field) return hold("stale");
+  const candidate = action === "skip" ? "" : canonicalAnswer(field, value ?? "");
+  if (action !== "skip" && !candidate.length) return hold("clarify", "Could you repeat that?");
+  const error = answerError(field, candidate, answers, fields);
+  if (error) return hold("clarify", error);
+  entries.set(field.id, candidate);
+  const { kept, notes } = replay(form, entries);
+  return commit({ entries: [...kept] }, notes);
+}

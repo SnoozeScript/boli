@@ -10,8 +10,9 @@ import {
   Search,
 } from "lucide-react";
 import { useState } from "react";
-import type { Workspace } from "../shared";
-import { type CallRequest, DirectCall, hasResponse } from "./DirectCall";
+import type { Call, Workspace } from "../shared";
+import { type CallRequest, DirectCall, evidence, hasResponse } from "./DirectCall";
+import { DispatchPanel } from "./DispatchPanel";
 import { Toolbar } from "./Sidebar";
 
 export function Dashboard({
@@ -27,7 +28,7 @@ export function Dashboard({
   busy: boolean;
   refresh: () => void;
   request: CallRequest;
-  onUpdate: (workspace: Workspace) => void;
+  onUpdate: (call: Call) => void;
 }) {
   const overview = page === "#dashboard";
   const { surveys, calls } = workspace;
@@ -132,6 +133,9 @@ export function Dashboard({
           )}
         </section>
       )}
+      {page === "#calls" && workspace.liveAgent && (
+        <DispatchPanel agent={workspace.liveAgent} request={request} />
+      )}
       {page !== "#surveys" && (
         <section className="sheet history">
           <div className="row">
@@ -156,7 +160,7 @@ export function Dashboard({
                     <div>
                       <b>{survey?.title}</b>
                       <small>
-                        {survey?.language} ·{" "}
+                        {call.spokenLanguage ?? survey?.language} ·{" "}
                         {call.campaignId
                           ? "Campaign"
                           : call.mode === "phone"
@@ -174,12 +178,15 @@ export function Dashboard({
                       {call.status.replaceAll("_", " ")}
                     </span>
                   </summary>
-                  {call.answers?.map((answer, i) => (
-                    <p key={String(i + 1)}>
-                      {survey?.questions[i]}
-                      <strong>{answer || "No answer"}</strong>
-                    </p>
-                  )) ?? <p>No answers recorded.</p>}
+                  {evidence(call) && <p>{evidence(call)}</p>}
+                  {hasResponse(call, survey)
+                    ? call.answers?.map((answer, i) => (
+                        <p key={String(i + 1)}>
+                          {survey?.questions[i]}
+                          <strong>{answer || "No answer"}</strong>
+                        </p>
+                      ))
+                    : !call.quality && <p>No answers recorded.</p>}
                   {survey && (
                     <a className="view-all" href={`#studio/${survey.id}`}>
                       Open survey
@@ -200,6 +207,7 @@ export function Dashboard({
         <DirectCall
           key={selected.id}
           survey={selected}
+          agent={workspace.liveAgent}
           request={request}
           onUpdate={onUpdate}
           close={() => setCalling(undefined)}

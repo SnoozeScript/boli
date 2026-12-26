@@ -107,6 +107,7 @@ export const field = z.object({
   kind: z.enum(Object.keys(fieldNames) as Kind[]),
   options: z.array(label).max(10).default([]),
   spokenOptions: z.array(label).max(2).optional(),
+  participation: z.literal(true).optional(),
   required: z.boolean().default(false),
   min: z.number().finite().optional(),
   max: z.number().finite().optional(),
@@ -162,6 +163,17 @@ export const device = (kind: Kind) => Object.hasOwn(retired, kind);
 export const privateField = (f: Field) =>
   device(f.kind) || automatic(f.kind) || ["email", "phone", "barcode", "note"].includes(f.kind);
 export const phoneCompatible = (fields?: Field[] | null) => !fields?.some((f) => device(f.kind));
+export function canAskParticipation(f?: Field) {
+  return (
+    f?.kind === "yesno" &&
+    !f.defaultValue &&
+    !f.checks?.length &&
+    !f.rules.length &&
+    !f.groups?.length &&
+    !f.sectionIf &&
+    !f.requiredIf
+  );
+}
 export const timeInput = (kind: Kind) => (kind === "datetime" ? "datetime-local" : kind);
 export const hasValue = (op: Rule["op"]) => op !== "answered" && op !== "empty";
 export const multiValue = (op: Rule["op"]) => ["allOf", "anyOf", "noneOf"].includes(op);
@@ -232,6 +244,7 @@ export function cloneBlock(fields: Field[], suffix: string) {
     }));
     return {
       ...next,
+      participation: undefined,
       id: replace(f.id),
       section: suffix || f.section,
       calculation: next.calculation && {
@@ -308,6 +321,10 @@ export const formSchema = z
         });
       }
       if (device(f.kind)) issue("Choose a field that can be answered by phone.");
+      if (f.participation && (i !== 0 || !canAskParticipation(f)))
+        issue(
+          "Use an unconditional Yes / No question at Q1 for permission, or change Participation in Tools.",
+        );
       if (
         f.spokenOptions &&
         (!["yesno", "acknowledge"].includes(f.kind) ||
@@ -487,7 +504,9 @@ export function visible(c: Condition, answers: Map<string, Answer>, fields: Fiel
   return !results.length || (c.match === "any" ? results.some(Boolean) : results.every(Boolean));
 }
 export function requiredNow(f: Field, answers: Map<string, Answer>, fields: Field[]) {
-  return f.required || !!(f.requiredIf && visible(f.requiredIf, answers, fields));
+  return (
+    !!f.participation || f.required || !!(f.requiredIf && visible(f.requiredIf, answers, fields))
+  );
 }
 export function answerError(
   f: Field,
@@ -578,6 +597,7 @@ export function walk(fields: Field[], provided: Map<string, Answer>) {
     const answer = automatic(f.kind) ? compute(f, answers) : provided.get(f.id);
     if (answer === undefined) return { answers, current: f };
     answers.set(f.id, answer);
+    if (f.participation && answer !== "Yes") break;
     target = f.routes?.find((route) => visible(route, answers, fields))?.to;
   }
   return { answers, current: undefined };

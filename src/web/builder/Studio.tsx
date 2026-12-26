@@ -29,6 +29,7 @@ import { type CSSProperties, lazy, Suspense, useEffect, useMemo, useRef, useStat
 import {
   automatic,
   blank,
+  canAskParticipation,
   choices,
   cloneBlock,
   type Field,
@@ -745,6 +746,35 @@ export default function Studio({
                       )}
                     </section>
                   )}
+                  <section className="model-tools">
+                    <label>
+                      Participation
+                      <select
+                        className="logic-source"
+                        value={fields.some((f) => f.participation) ? "first" : "separate"}
+                        disabled={busy}
+                        onChange={(event) =>
+                          change({
+                            fields: fields.map((f, i) => ({
+                              ...f,
+                              participation:
+                                i === 0 && event.target.value === "first" ? true : undefined,
+                            })),
+                          })
+                        }
+                      >
+                        <option value="separate">Ask before the survey</option>
+                        <option value="first" disabled={!canAskParticipation(fields[0])}>
+                          Use Q1 for permission
+                        </option>
+                      </select>
+                    </label>
+                    <small>
+                      {fields[0]?.participation
+                        ? "A clear Yes starts the survey. No ends the call. Permission is excluded from response counts."
+                        : "The agent asks permission separately. If Q1 already asks for consent, use an unconditional Yes / No question and select it here."}
+                    </small>
+                  </section>
                   <button type="button" onClick={() => setDialog("setup")}>
                     <Cable />
                     Agent setup
@@ -824,6 +854,7 @@ export default function Studio({
             id={saved}
             title={form.title}
             language={form.language}
+            survey={toDraft(form)}
             request={request}
             close={() => setDialog(undefined)}
           />

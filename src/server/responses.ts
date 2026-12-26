@@ -48,14 +48,14 @@ export function testAnswers(survey: Survey, values: (Answer | null)[]) {
       if (answer !== "") return;
     } else {
       if (answerError(f, answer, answers, fields)) return;
-      if (answer.length) hasAnswer = true;
+      if (!f.participation && answer.length) hasAnswer = true;
     }
     provided.set(f.id, answer);
   }
   const { current, answers } = walk(fields, provided);
   if (current || !hasAnswer) return;
   return fields.map((f) =>
-    automatic(f.kind) ? null : displayAnswer(f, answers.get(f.id) ?? "") || null,
+    f.participation || automatic(f.kind) ? null : displayAnswer(f, answers.get(f.id) ?? "") || null,
   );
 }
 
@@ -67,8 +67,9 @@ const fields = sql`(case when jsonb_typeof(${surveys.fields}) = 'string'
 // A connected call with only a note, constant or calculation is not a response.
 export const hasResponse = and(
   eq(calls.status, "connected"),
+  sql`(${calls.quality} is null or ${calls.quality} in ('complete','partial'))`,
   sql`exists(select 1 from unnest(${calls.answers}) with ordinality as a(value,n)
-    where btrim(a.value) <> '' and coalesce(${fields}->(a.n::int-1)->>'kind','text') not in ('hidden','calculate','note'))`,
+    where btrim(a.value) <> '' and coalesce(${fields}->(a.n::int-1)->>'participation','false') <> 'true' and coalesce(${fields}->(a.n::int-1)->>'kind','text') not in ('hidden','calculate','note'))`,
 );
 
 export function responseRoutes(db: Database) {
@@ -100,6 +101,8 @@ export function responseRoutes(db: Database) {
         answers: calls.answers,
         createdAt: calls.createdAt,
         finishedAt: calls.finishedAt,
+        quality: calls.quality,
+        spokenLanguage: calls.spokenLanguage,
         total: sql<number>`count(*) over()::int`,
       })
       .from(calls)
