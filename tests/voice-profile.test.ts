@@ -237,6 +237,10 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       await heartbeat(syncScope("dnd", configA));
       expect((await a(path, req)).status).toBe(202);
       expect((await a("voice", { revision: settings.revision, profile: null })).status).toBe(409);
+      expect(
+        (await a("voice/calling", { revision: settings.revision, live: false, dailyLimit: 1 }))
+          .status,
+      ).toBe(409);
       const batchB = campaignClient(envB, send),
         batchA = campaignClient(envA, send);
       if (!batchA || !batchB) throw Error();
@@ -270,6 +274,139 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(await (await a("data")).json()).toMatchObject({ live: false });
       expect(await (await a("data")).json()).not.toHaveProperty("callPause");
       expect(await (await b("data")).json()).toMatchObject({ live: true });
+    } finally {
+      await db.$client.close();
+    }
+  },
+);
+
+test.skipIf(!process.env.TEST_DATABASE_URL)(
+  "calling settings reuse only the owner's verified agent and let them turn calls off offline",
+  async () => {
+    const db = database(process.env.TEST_DATABASE_URL);
+    const owner = crypto.randomUUID();
+    const other = crypto.randomUUID();
+    const origin = "https://boli.example";
+    const env = {
+      PUBLIC_URL: origin,
+      SARVAM_DISPATCH_KEY: "s".repeat(40),
+      LIVE_CALLS: "true",
+      SARVAM_DAILY_LIMIT: "5",
+    };
+    const profile = {
+      org: "org",
+      workspace: "workspace",
+      agent: "demo",
+      version: 2,
+      key: "saved-workspace-credential",
+      connection: "original-line",
+      caller: "+12025550123",
+      dailyLimit: 1,
+      live: false,
+    };
+    let online = true;
+    const checks: string[] = [];
+    const send = (async (url, init) => {
+      checks.push(String(url));
+      expect(init?.method ?? "GET").toBe("GET");
+      expect(new Headers(init?.headers).get("X-API-Key")).toBe(profile.key);
+      if (!online) throw Error("Sarvam offline");
+      return Response.json({ reference_id: "test", url: "wss://apps.sarvam.ai/test" });
+    }) as typeof fetch;
+    const service = () => voiceProfilesFor(db, env, undefined, send);
+    // Each request has fresh rate-limit state. All share the same encrypted database row.
+    const request = (
+      body?: object,
+      uid: string = owner,
+      path = body ? "voice/calling" : "voice",
+    ) => {
+      const auth = {
+        api: { getSession: async () => (uid ? { user: { id: uid } } : null) },
+      } as unknown as Auth;
+      const api = surveys(
+        db,
+        auth,
+        origin,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        service(),
+      );
+      return api.request(`/workspace/${path}`, {
+        method: body ? "POST" : "GET",
+        headers: { Origin: origin, "Content-Type": "application/json" },
+        body: body && JSON.stringify(body),
+      });
+    };
+    const read = async () => {
+      const current = (await (await request()).json()) as { revision: string };
+      expect(current).toMatchObject({ dailyLimitMax: 5, profile: { agent: profile.agent } });
+      expect(JSON.stringify(current)).not.toContain(profile.key);
+      return current;
+    };
+    try {
+      await migrate(db);
+      await db.insert(user).values(
+        [owner, other].map((id) => ({
+          id,
+          name: "QA",
+          email: `${id}@example.test`,
+        })),
+      );
+      expect((await request({ profile }, owner, "voice")).status).toBe(200);
+      const enable = { revision: (await read()).revision, live: true, dailyLimit: 1 };
+      expect((await request(enable, "")).status).toBe(401);
+      expect((await request(enable, other)).status).toBe(409);
+      expect((await request({ ...enable, revision: undefined })).status).toBe(400);
+      for (const extra of [
+        { key: "new" },
+        { agent: "new" },
+        { caller: "+12025550155" },
+        { profile },
+      ])
+        expect((await request({ ...enable, ...extra })).status).toBe(400);
+      for (const dailyLimit of [0, 1.5, "2", 6, 1001])
+        expect((await request({ ...enable, dailyLimit })).status).toBe(400);
+      env.LIVE_CALLS = "false";
+      expect((await request(enable)).status).toBe(403);
+      env.LIVE_CALLS = "true";
+      expect(checks).toHaveLength(1);
+      const response = await request(enable);
+      expect(response.status).toBe(200);
+      expect(await response.text()).not.toContain(profile.key);
+      const enabled = await read();
+      expect(enabled.revision).not.toBe(enable.revision);
+      expect(enabled).toMatchObject({ profile: { live: true, dailyLimit: 1 } });
+      expect((await request(enable)).status).toBe(409);
+      expect(checks).toHaveLength(2);
+
+      const increase = { ...enable, revision: enabled.revision, dailyLimit: 5 };
+      online = false;
+      expect((await request(increase)).status).toBe(400);
+      expect(await read()).toEqual(enabled);
+      online = true;
+      expect((await request(increase)).status).toBe(200);
+      const increased = await read();
+      expect(increased.revision).not.toBe(enabled.revision);
+      expect(increased).toMatchObject({ profile: { live: true, dailyLimit: 5 } });
+      expect(await service().environment(owner)).toMatchObject({
+        SARVAM_API_KEY: profile.key,
+        SARVAM_AGENT_PHONE: profile.caller,
+        SARVAM_CONNECTION_ID: profile.connection,
+        SARVAM_DAILY_LIMIT: "5",
+        LIVE_CALLS: "true",
+      });
+      online = false;
+      expect(
+        (await request({ ...increase, revision: increased.revision, live: false })).status,
+      ).toBe(200);
+      expect(await read()).toMatchObject({ profile: { live: false, dailyLimit: 5 } });
+      expect(await service().environment(other)).toBeUndefined();
+      expect(checks).toHaveLength(4);
+      for (const url of checks)
+        expect(url).toEndWith("/apps/demo/url?interaction_type=call&version=2");
     } finally {
       await db.$client.close();
     }

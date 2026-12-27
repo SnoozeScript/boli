@@ -166,7 +166,7 @@
   <ol>
     <li>In Sarvam, open <a href="https://indus.sarvam.ai/samvaad/deploy/with-code/recipes/campaigns" target="_blank" rel="noreferrer">Deploy with code → Batch outbound calling ↗</a>. Under <b>Quickstart</b>, select <b>Agent</b>, committed <b>Version</b>, <b>Connection</b> and <b>Phone number</b>.</li>
     <li>Keep the <b>create-campaign</b> code example open. Select all four fields so the example replaces placeholders such as <code>{org_id}</code>. Read the values only. Running the request can create a campaign.</li>
-    <li>Open <a href="/#voice" target="_blank" rel="noreferrer">Boli → Voice Agents ↗</a>. For a new connection, select <b>Connect</b> or choose <b>I already have an agent</b> on the first step. If you see <b>Connected</b>, choose <b>Edit connection</b> to make changes. Fill the agent and phone fields below. Leave <b>Enable paid calls on my Sarvam line</b> unchecked.</li>
+    <li>Open <a href="/#voice" target="_blank" rel="noreferrer">Boli → Voice Agents ↗</a>. If you see <b>Connected</b>, skip to <a href="#calling-settings">calling settings</a>. For a new connection, select <b>Connect</b> or choose <b>I already have an agent</b> on the first step. Fill the agent and phone fields below. Leave <b>Enable paid calls on my Sarvam line</b> unchecked.</li>
     <li>In the same Sarvam workspace, open <a href="https://indus.sarvam.ai/samvaad/settings/api-key" target="_blank" rel="noreferrer">Settings → API keys ↗</a>. Choose <b>Create API key</b>, give the key a recognizable name and confirm. Copy the full key while visible, store it securely for later edits, and paste it directly into Boli. The key list shows only a prefix.</li>
   </ol>
   <h3>Match the fields</h3>
@@ -183,6 +183,14 @@
   <h3>Verify without dialing</h3>
   <p>Choose <b>Verify and save</b>. Boli checks access to that agent version without opening the microphone or dialing. Check your outbound number separately against the <a href="https://docs.sarvam.ai/api-reference/deployments/get">Sarvam deployment</a>.</p>
   <p>Look for <b>Connected</b> and check the agent version, last digits of the outbound number, daily limit and paid call status. This summary opens whenever you return to <b>Voice Agents</b>. Choose <b>Open surveys</b> to continue.</p>
+  <h3 id="calling-settings">Change calling settings</h3>
+  <ol>
+    <li>Open <a href="/#voice">Voice Agents</a>. On the <b>Connected</b> summary, choose <b>Calling settings</b>.</li>
+    <li>Adjust <b>Daily recipient limit (IST)</b> or turn <b>Enable paid calls on my Sarvam line</b> on or off. Keep paid calls off for previews.</li>
+    <li>Choose <b>Save settings</b>. Check the updated limit and paid call status on the summary.</li>
+  </ol>
+  <p>These changes apply only to your Boli account. You can save them without re-entering your workspace key.</p>
+  <p>To change your agent, version or phone line, choose <b>Edit connection</b>. Re-enter your workspace key and choose <b>Verify and save</b>.</p>
   <aside><b>Managed by this deployment?</b>The host manages this account’s agent. See the <a href="https://github.com/SnoozeScript/boli/blob/main/SETUP.md#connect-sarvam-voice-agents">operator setup guide</a> for server settings, Boli rules and signed webhooks.</aside>
 </section>
 <section id="chat-inputs">
@@ -213,7 +221,7 @@
   <details>
     <summary>Optional · Place a real, paid call</summary>
     <ol>
-      <li>First confirm each recipient agreed to receive the call and that you accept the charges. Open <a href="/#voice">Voice Agents</a> → <b>Edit connection</b>, re-enter your workspace key, check your daily limit, enable paid calls and choose <b>Verify and save</b>.</li>
+      <li>First confirm each recipient agreed to receive the call and that you accept the charges. Open <a href="/#voice">Voice Agents</a> → <b>Calling settings</b>. Check <b>Daily recipient limit (IST)</b>, select <b>Enable paid calls on my Sarvam line</b> and choose <b>Save settings</b>.</li>
       <li>Allow time to sync the do-not-call list. Check <a href="/#calls">Call history</a> for the active line and any pause reason. Reopen the saved survey and <b>Tools → Call campaigns</b>.</li>
       <li>Replace the preview number with the consenting recipient’s number, including <code>+</code> and country code. For a list, use one number per line or <b>Upload Excel or CSV</b>. For scheduling, start at least two minutes ahead and allow the indicated minimum duration on the same day.</li>
       <li>Choose <b>Review calls</b>. Check the caller suffix, agent version, language, recipients and any schedule. Confirm permission and charges, then choose <b>Place paid call</b> or <b>Schedule paid calls</b> once.</li>
@@ -247,7 +255,7 @@ bun run dev</code></pre>
   <details><summary>“Demo unavailable” or translation fails</summary><p>Check <b>AI models → Voice and translation key</b>, provider credits and language support. Test a single short question. For browser practice, turn off Sarvam speech or choose text.</p></details>
   <details><summary>The agent has no survey or asks the wrong questions</summary><p>In Sarvam Chat, copy both values again from <a href="#chat-inputs">your survey’s Agent setup</a>. Confirm <b>Include in context</b> is enabled on both variables. Insert each one using the <a href="#prompts">@ picker</a> in Instructions. Check the committed version selected in Boli.</p></details>
   <details><summary>A numeric answer contains words or units</summary><p>Replace the <code>survey_answers</code> extraction prompt with the <a href="#prompts">latest copy</a>. Commit the draft, <a href="#chat-inputs">repeat the chat</a> and verify the same version in Boli. Check that the agent records the number in the requested unit and leaves the unit name out of the answer.</p></details>
-  <details><summary>Phone calls are disabled or paid calls are off</summary><p>Open <a href="/#voice">Voice Agents</a>. If you see <b>Connected</b>, you can <a href="#calls">review a call</a> with paid calls off. If you see the four setup steps, <a href="#connect">link your workspace</a> first. Reopen the survey after changing settings. Only the host can lift a deployment-wide pause.</p></details>
+  <details><summary>Phone calls are disabled or paid calls are off</summary><p>Open <a href="/#voice">Voice Agents</a>. If you see <b>Connected</b>, you can <a href="#calls">review a call</a> with paid calls off. For a consented paid call, check <a href="#calling-settings">Calling settings</a>. If you see the four setup steps, <a href="#connect">link your workspace</a> first. Reopen the survey after changing settings. Only the host can lift a deployment-wide pause.</p></details>
   <details><summary>Verification fails</summary><p>Use a Voice Agents workspace key with the organization, workspace and committed agent from the same generated request. Check the <a href="#connect">field map</a>, version number and caller format. If the console shows only a key prefix, retrieve the full value from your secure storage or create a new dedicated key.</p></details>
   <details><summary>The worker or do-not-call sync is paused</summary><p>Wait for the initial sync. If it persists, check the workspace key’s DND access and have the host check the worker. Keep opt-outs in place.</p></details>
   <details><summary>How do I change or remove a connection?</summary><p>Resolve outstanding calls and campaigns first. Open <a href="/#voice">Voice Agents</a> → <b>Edit connection</b>. The form shows your saved settings with a blank key field. Re-enter your workspace key and choose <b>Verify and save</b>, or choose <b>Cancel</b> to discard changes.</p>

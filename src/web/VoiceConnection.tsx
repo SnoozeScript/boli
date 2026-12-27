@@ -28,10 +28,11 @@ import {
   KeyRound,
   Pencil,
   PhoneOutgoing,
+  SlidersHorizontal,
   UsersRound,
   Wallet,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { CallRequest } from "./DirectCall";
 import { useTranslation } from "./Language";
 import { connectStep, VoiceSetup } from "./VoiceSetup";
@@ -55,6 +56,7 @@ type Settings = {
   managed?: boolean;
   live?: boolean;
   canDial?: boolean;
+  dailyLimitMax?: number;
   revision?: string;
   profile?: typeof blank;
 };
@@ -76,7 +78,7 @@ function fieldError(input: HTMLInputElement) {
     case "version":
       return "Enter a whole number starting at 1.";
     case "dailyLimit":
-      return "Use a whole number from 1 to 1,000.";
+      return `Use a whole number from 1 to ${Number(input.max).toLocaleString("en-IN")}.`;
     case "key":
       return "Paste the full workspace key without spaces.";
     default:
@@ -90,12 +92,16 @@ export function ConnectionSummary({
   local,
   edit,
   saved,
+  manage,
+  children,
 }: {
   profile: typeof blank;
   canDial?: boolean;
   local?: boolean;
   edit: () => void;
-  saved?: boolean;
+  saved?: string;
+  manage?: () => void;
+  children?: ReactNode;
 }) {
   // Sarvam app IDs commonly end with two groups of random hex digits.
   // Don't use opaque IDs or workspace details as a display name.
@@ -120,11 +126,7 @@ export function ConnectionSummary({
           <h2>
             {name || "Voice agent"} <span>v{profile.version}</span>
           </h2>
-          <p aria-live="polite">
-            {saved
-              ? "Agent verified and saved. No call was placed."
-              : "Sarvam verified access to this agent."}
-          </p>
+          <p aria-live="polite">{saved || "Sarvam verified access to this agent."}</p>
         </div>
         <span className="voice-connected">
           <CircleCheck aria-hidden="true" /> Connected
@@ -154,15 +156,113 @@ export function ConnectionSummary({
           </dd>
         </div>
       </dl>
-      <div className="voice-summary-actions">
-        <button type="button" onClick={edit}>
-          <Pencil aria-hidden="true" /> Edit connection
-        </button>
-        <a className="cta" href="#surveys">
-          Open surveys <ArrowRight aria-hidden="true" />
-        </a>
-      </div>
+      {children || (
+        <div className="voice-summary-actions">
+          <button type="button" onClick={edit}>
+            <Pencil aria-hidden="true" /> Edit connection
+          </button>
+          {manage && (
+            <button type="button" onClick={manage}>
+              <SlidersHorizontal aria-hidden="true" /> Calling settings
+            </button>
+          )}
+          <a className="cta" href="#surveys">
+            Open surveys <ArrowRight aria-hidden="true" />
+          </a>
+        </div>
+      )}
     </section>
+  );
+}
+
+export function CallingSettings({
+  profile,
+  canDial,
+  max = 1000,
+  busy,
+  locked,
+  save,
+  cancel,
+  onEdit,
+}: {
+  profile: Pick<typeof blank, "live" | "dailyLimit">;
+  canDial?: boolean;
+  max?: number;
+  busy: boolean;
+  locked: boolean;
+  save: (value: { live: boolean; dailyLimit: number }) => void;
+  cancel: () => void;
+  onEdit: () => void;
+}) {
+  const [live, setLive] = useState(profile.live);
+  const [limit, setLimit] = useState(String(profile.dailyLimit));
+  const dailyLimit = Number(limit);
+  const valid = Number.isInteger(dailyLimit) && dailyLimit >= 1 && dailyLimit <= max;
+  const changed = live !== profile.live || dailyLimit !== profile.dailyLimit;
+  const enabled = changed && valid && !busy && !locked && (!live || canDial);
+  return (
+    <form
+      className="voice-form voice-calling"
+      aria-label="Calling settings"
+      onChange={onEdit}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (enabled) save({ live, dailyLimit });
+      }}
+    >
+      <fieldset disabled={busy || locked}>
+        <h2>
+          <SlidersHorizontal aria-hidden="true" /> Calling settings
+        </h2>
+        <div className="calling-controls">
+          <div>
+            <label className="voice-paid">
+              <input
+                type="checkbox"
+                name="live"
+                checked={live}
+                disabled={!canDial && !profile.live}
+                onChange={(e) => setLive(e.target.checked)}
+              />
+              Enable paid calls on my Sarvam line
+            </label>
+            <p>
+              {canDial
+                ? "Sarvam bills your workspace for calls. Saving won’t dial anyone."
+                : "Live calls are off for this deployment."}
+            </p>
+          </div>
+          <div>
+            <label className="voice-limit">
+              Daily recipient limit (IST)
+              <input
+                type="number"
+                name="dailyLimit"
+                required
+                min={1}
+                max={max}
+                value={limit}
+                aria-invalid={!valid}
+                onChange={(e) => setLimit(e.target.value)}
+              />
+            </label>
+            <p aria-live="polite">
+              {!valid
+                ? `Enter a whole number from 1 to ${max}.`
+                : `Up to ${max.toLocaleString("en-IN")} per day. Resets at midnight IST.`}
+            </p>
+          </div>
+        </div>
+      </fieldset>
+      <div className="voice-summary-actions">
+        <button type="button" disabled={busy} onClick={cancel}>
+          Cancel
+        </button>
+        <button type="submit" className="cta" disabled={!enabled}>
+          {busy ? "Saving…" : "Save settings"}
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -182,6 +282,7 @@ export function VoiceConnection({
   const [error, setError] = useState("");
   const [step, setStep] = useState(0);
   const [editing, setEditing] = useState(false);
+  const [calling, setCalling] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [loaded, setLoaded] = useState(changes);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -196,6 +297,7 @@ export function VoiceConnection({
         setData(settings);
         setStep(0);
         setEditing(false);
+        setCalling(false);
         setLoaded(changes);
         if (stale) setNotice("");
       })
@@ -210,8 +312,9 @@ export function VoiceConnection({
         .querySelector(".voice-connection [role=alert]")
         ?.scrollIntoView({ block: "nearest" });
   }, [error, stale]);
-  function showEditor(open: boolean) {
+  function showEditor(open: boolean, calls = false) {
     setEditing(open);
+    setCalling(calls);
     setDirty(false);
     setError("");
     setNotice("");
@@ -219,8 +322,8 @@ export function VoiceConnection({
     heading.current?.closest(".workspace-pane")?.scrollTo(0, 0);
   }
 
-  async function save(form: FormData | null) {
-    if (!data?.available || busy || stale || (!editing && step !== connectStep)) return;
+  async function save(form: FormData | null, settings?: { live: boolean; dailyLimit: number }) {
+    if (!data?.available || busy || stale || (!editing && !calling && step !== connectStep)) return;
     setBusy(true);
     setNotice("");
     setError("");
@@ -233,13 +336,23 @@ export function VoiceConnection({
             live: form.has("live"),
           }
         : null;
-      await request("voice", { revision: data.revision, profile });
+      if (settings) {
+        await request("voice/calling", { revision: data.revision, ...settings });
+      } else {
+        await request("voice", { revision: data.revision, profile });
+      }
       refresh();
       // Unmount the password input even if the follow-up read fails.
       setData(undefined);
       showEditor(false);
       setStep(0);
-      setNotice(form ? "Agent verified and saved." : "Voice connection removed.");
+      setNotice(
+        settings
+          ? "Calling settings saved."
+          : form
+            ? "Agent verified and saved. No call was placed."
+            : "Voice connection removed.",
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Please try again.");
     } finally {
@@ -320,8 +433,23 @@ export function VoiceConnection({
             local={data.local}
             canDial={data.canDial}
             edit={() => showEditor(true)}
-            saved={!!notice}
-          />
+            manage={() => showEditor(false, true)}
+            saved={notice}
+          >
+            {calling && (
+              <CallingSettings
+                key={data.revision}
+                profile={data.profile}
+                canDial={data.canDial}
+                max={data.dailyLimitMax}
+                busy={busy}
+                locked={stale}
+                save={(settings) => save(null, settings)}
+                onEdit={onEdit}
+                cancel={() => showEditor(false)}
+              />
+            )}
+          </ConnectionSummary>
         )
       ) : (
         <VoiceSetup
@@ -535,7 +663,7 @@ export function ConnectionForm({
                   type="number"
                   aria-invalid={!!errors.dailyLimit}
                   min={1}
-                  max={1000}
+                  max={data.dailyLimitMax ?? 1000}
                   defaultValue={values.dailyLimit}
                 />
                 {errors.dailyLimit && <small aria-live="polite">{errors.dailyLimit}</small>}

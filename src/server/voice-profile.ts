@@ -18,7 +18,7 @@
  */
 
 import { and, eq, notInArray } from "drizzle-orm";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { Database } from "./db";
 import { dispatchLock } from "./dispatch";
@@ -30,6 +30,10 @@ const identifier = z
   .string()
   .trim()
   .regex(/^[A-Za-z0-9_-]{1,128}$/);
+const calling = {
+  dailyLimit: z.number().int().min(1).max(1000),
+  live: z.boolean(),
+};
 const shape = z.strictObject({
   org: identifier,
   workspace: identifier,
@@ -41,10 +45,10 @@ const shape = z.strictObject({
     .string()
     .trim()
     .regex(/^[!-~]{1,1024}$/),
-  dailyLimit: z.number().int().min(1).max(1000),
-  live: z.boolean(),
+  ...calling,
 });
 type Row = typeof voiceProfiles.$inferSelect;
+type VoiceEnv = { Variables: { userId: string } };
 function context(env: NodeJS.ProcessEnv, userId: string, revision: string) {
   const secret = env.SARVAM_DISPATCH_KEY?.trim();
   if (!secret || secret.length < 32) throw new Error("Voice profile storage unavailable");
@@ -93,7 +97,7 @@ export function voiceProfilesFor(
   operator?: string,
   send: typeof fetch = fetch,
 ) {
-  const routes = new Hono<{ Variables: { userId: string } }>();
+  const routes = new Hono<VoiceEnv>();
   // A developer can verify a workspace key on loopback without a public webhook.
   // Outbound jobs and rehearsal still require the normal HTTPS configuration.
   const local =
@@ -102,6 +106,15 @@ export function voiceProfilesFor(
     env.LIVE_CALLS === "false" &&
     /^http:\/\/(?:127\.0\.0\.1|localhost)(?::[0-9]{1,5})?$/.test(env.PUBLIC_URL ?? "");
   const canDial = () => !local && env.LIVE_CALLS === "true";
+  const dailyLimitMax = () =>
+    Math.min(
+      1000,
+      z.coerce
+        .number()
+        .int()
+        .positive()
+        .parse(env.SARVAM_DAILY_LIMIT || 1000),
+    );
   const available =
     (env.SARVAM_DISPATCH_KEY?.trim().length ?? 0) >= 32 &&
     (local || settings.shape.PUBLIC_URL.safeParse(env.PUBLIC_URL).success);
@@ -127,12 +140,18 @@ export function voiceProfilesFor(
     if (!available) return c.json({ available: false });
     const row = await lookup(uid);
     const profile = row && read(row, env);
+    const max = dailyLimitMax();
     return c.json({
       available: true,
       local: local || undefined,
       canDial: canDial(),
+      dailyLimitMax: max,
       revision: row?.revision,
-      profile: profile && { ...profile, key: undefined },
+      profile: profile && {
+        ...profile,
+        key: undefined,
+        dailyLimit: Math.min(profile.dailyLimit, max),
+      },
     });
   });
   const attempts = new Map<string, number>();
@@ -149,9 +168,38 @@ export function voiceProfilesFor(
         400,
       );
     const { profile, revision } = body.data;
+    return save(c, revision, profile, true);
+  });
+  routes.post("/calling", async (c) => {
+    const uid = c.get("userId");
+    if (uid === operator || !available)
+      return c.json({ error: "Voice settings are managed by the deployment." }, 403);
+    const body = z
+      .strictObject({ revision: z.uuid(), ...calling })
+      .safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "Check the calling settings and daily limit." }, 400);
+    const { revision, live, dailyLimit } = body.data;
+    const row = await lookup(uid);
+    if (!row || row.revision !== revision)
+      return c.json({ error: "Voice settings changed. Reload before editing." }, 409);
+    // Only the owner’s saved route can be used here. Never accept a replacement
+    // key, agent or phone line without a full connection verification.
+    const current = read(row, env);
+    const verify = live && (!current.live || dailyLimit > current.dailyLimit);
+    return save(c, revision, { ...current, live, dailyLimit }, verify);
+  });
+  async function save(
+    c: Context<VoiceEnv>,
+    revision: string | undefined,
+    profile: z.infer<typeof shape> | null,
+    verify: boolean,
+  ) {
+    const uid = c.get("userId");
     if (profile?.live && !canDial())
       return c.json({ error: "Live calls are off for this deployment." }, 403);
-    if (profile) {
+    if (profile && profile.dailyLimit > dailyLimitMax())
+      return c.json({ error: "Daily limit exceeds the maximum set by the host." }, 400);
+    if (profile && verify) {
       if (Date.now() - (attempts.get(uid) ?? 0) < 5000)
         return c.json({ error: "Wait five seconds before testing another key." }, 429);
       attempts.set(uid, Date.now());
@@ -229,6 +277,6 @@ export function voiceProfilesFor(
       }
       return c.json({ ok: true });
     });
-  });
+  }
   return { environment, routes, canDial };
 }

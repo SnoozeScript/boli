@@ -119,6 +119,7 @@
   margin: 5px 0 0;
 }
 .voice-summary-actions {
+  flex-wrap: wrap;
   justify-content: space-between;
   padding-block: 20px;
   border-top: 1px solid var(--line);
@@ -133,10 +134,28 @@
   gap: 8px;
 }
 .voice-summary-actions .cta {
+  margin-inline-start: auto;
   background: var(--green);
 }
 .voice-retry {
   justify-self: start;
+}
+.voice-summary .voice-calling fieldset {
+  padding: 22px var(--inset) 26px;
+  border-top: 1px solid var(--line);
+}
+.calling-controls {
+  display: grid;
+  align-items: baseline;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 18px 32px;
+}
+.voice-calling .calling-controls p {
+  font-size: 13px;
+  margin-top: 6px;
+}
+.calling-controls > div:has([aria-invalid="true"]) p {
+  color: var(--danger);
 }
 @container workspace (max-width: 670px) {
   .voice-identity {
@@ -179,13 +198,15 @@
     margin: 0;
     text-align: end;
   }
-  .voice-summary-actions {
-    gap: 10px;
+  .calling-controls {
+    grid-template-columns: minmax(0, 1fr);
   }
-}
-@container workspace (max-width: 445px) {
+  .voice-summary-actions .cta {
+    margin-inline-start: 0;
+  }
   .voice-summary-actions {
     flex-direction: column-reverse;
     align-items: stretch;
+    gap: 10px;
   }
 }

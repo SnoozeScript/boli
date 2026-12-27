@@ -269,7 +269,13 @@ Hosted installations need HTTPS and a persistent `SARVAM_DISPATCH_KEY`. The defa
 4. Set **Daily recipient limit (IST)** to **1**. Leave **Enable paid calls on my Sarvam line** off. Choose **Verify and save**. Boli requests an agent session URL without starting a stream or dialing. Verify the outbound line directly in Sarvam because agent verification cannot confirm carrier delivery.
 5. Check the **Connected** summary for the committed version, last digits of the outbound number, daily limit and paid call status. Reload the page to confirm the summary persists. Choose **Open surveys** to continue.
 
-To change settings, choose **Edit connection**. The form shows your saved settings with a blank key field. Re-enter your workspace key and choose **Verify and save**. **Cancel** discards changes and returns to the summary.
+### Change calling settings
+
+1. Open [Voice Agents](https://boli.snoozescript.dev/#voice). On the **Connected** summary, choose **Calling settings**.
+2. Adjust **Daily recipient limit (IST)** or turn **Enable paid calls on my Sarvam line** on or off. Keep paid calls off for previews.
+3. Choose **Save settings**. Check the updated limit and paid call status on the summary. These settings apply only to your Boli account. You can change them without re-entering your workspace key.
+
+To change your agent, version or phone line, choose **Edit connection**. Re-enter your workspace key in the blank field and choose **Verify and save**. **Cancel** discards changes and returns to the summary.
 
 ### Optional checks with your own survey
 
@@ -282,7 +288,7 @@ To change settings, choose **Edit connection**. The form shows your saved settin
 
 Changing a Boli snippet leaves earlier Sarvam versions unchanged. If your agent includes unit words in an integer field, update its extraction prompt.
 
-1. Open **Voice Agents → Add prompts** in Boli or the [public prompt guide](https://boli.snoozescript.dev/docs/#prompts). Copy **survey_answers extraction**.
+1. Open [the prompt guide](https://boli.snoozescript.dev/docs/#prompts) from **Voice Agents → Setup guide**. Copy **survey_answers extraction**.
 2. In the Sarvam agent’s editable draft, open **Variables → Output variables**. On the `survey_answers` row, choose **Row actions → Edit**. Replace **Extraction Prompt**, keep **String** as the data type and choose **Save Changes**. If the agent instructions also need updating, paste **Agent prompt** and reinsert both inputs using the **@** picker.
 3. In the draft menu choose **Commit agent**, enter a version note and choose **Commit**. Select the committed version. You can [check extraction using your own survey](#optional-checks-with-your-own-survey).
 4. Resolve pending calls and campaigns before changing the connection. In Boli, choose **Voice Agents → Edit connection**, update **Agent version** to the new integer, re-enter the workspace key and choose **Verify and save**. Check the new version in **Try the agent → Sarvam agent**.
@@ -361,7 +367,7 @@ Practice tests exercise the builder's validation. SDK rehearsals exercise the pu
 
 **This check places a real phone call. Charges apply.** For a no-dial preview, keep paid calling off and [stop at review](README.md#rehearse-or-preview-without-dialing).
 
-1. After rehearsal, obtain permission to contact one recipient. For a **personal connection**, open **Voice Agents → Edit connection**, set the daily recipient limit to one, re-enter the workspace key, check **Enable paid calls on my Sarvam line** and choose **Verify and save**. If the switch is disabled, ask the deployment host about calling availability.
+1. After rehearsal, obtain permission to contact one recipient. For a **personal connection**, open **Voice Agents → Calling settings**, set **Daily recipient limit (IST)** to **1**, check **Enable paid calls on my Sarvam line** and choose **Save settings**. If the switch is disabled, ask the deployment host about calling availability.
 2. **Deployment hosts only** set low limits, enable `LIVE_CALLS=true` on web and worker when ready and redeploy. This enables the deployment’s calling service. Personal account owners still control their paid calling switch.
 3. Check the caller suffix, agent version, worker and do-not-call sync under **Call history**. Wait for sync and resolve warnings before proceeding.
 4. Open a saved survey and choose **Tools → Call campaigns**. Enter only the consenting recipient’s number with its country code. Choose **Direct call → Review calls**. Check the recipient, route, starting language and permission question. Confirm permission to contact the person, then choose **Place paid call** once.
@@ -393,7 +399,7 @@ Boli sends destinations to Sarvam. The dispatch queue temporarily stores encrypt
 | **Demo unavailable** or translation fails | Check **AI models → Voice and translation key**, provider credits and language support. Try **Test with text** without Sarvam speech. A Voice Agents key is separate. |
 | Generated code still shows `{org_id}` or `{workspace_id}` | Set all four **Quickstart** selections, including **Phone number**. Confirm the workspaces match. |
 | Verification fails | Use a full Voice Agents workspace key, a committed numeric version and the matching organization, workspace and agent. A key prefix alone cannot verify access. |
-| “Your agent is connected. Paid calls are off.” | You can still rehearse and review a direct or scheduled call without dialing. Only enable paid calling when ready for a consented call. If the host has turned off paid calls, contact the host. |
+| “Your agent is connected. Paid calls are off.” | You can rehearse and review a direct or scheduled call without dialing. When ready for a consented call, use [Calling settings](#change-calling-settings). Only the host can lift a deployment-wide pause. |
 | Wrong survey or old wording in Sarvam Chat | Check that the two @ references are variable chips. Refresh **Setup** with section 3 values and confirm the selected version. Regenerate greeting and reminder translations separately. |
 | An integer includes words or units | [Update the existing extraction prompt](#update-an-existing-agent), commit the new version and retest a correction. Recheck the exact output before dialing. |
 | The call form is missing | Check [Voice Agents](#personal-voice-agents), the paid calling switch and host settings. Reopen the saved survey after connecting. |

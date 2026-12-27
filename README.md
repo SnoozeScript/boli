@@ -89,7 +89,10 @@ In Boli, open **Add prompts**. You can also copy the greeting, instructions and 
 4. Set **Daily recipient limit (IST)** to **1**. Leave **Enable paid calls on my Sarvam line** unchecked. Choose **Verify and save**. Boli checks agent access without dialing. Verify the outbound line separately in Sarvam.
 5. Look for **Connected** and check the agent version, last digits of the outbound number, daily limit and paid call status. This summary opens whenever you return to **Voice Agents**. Choose **Open surveys** to continue.
 
-To change saved settings, choose **Edit connection**. Re-enter your workspace key in the blank field and choose **Verify and save**, or choose **Cancel** to discard changes.
+On the **Connected** summary, choose the action that matches what you want to change.
+
+- **Calling settings** lets you adjust **Daily recipient limit (IST)** or turn **Enable paid calls on my Sarvam line** on or off. Choose **Save settings**. This updates only your Boli account without asking for your workspace key again.
+- **Edit connection** lets you change the agent, version or phone line. Re-enter your workspace key and choose **Verify and save**, or choose **Cancel** to discard changes.
 
 ### Optional survey checks in Sarvam Chat
 

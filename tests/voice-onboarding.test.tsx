@@ -20,7 +20,7 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { callingLanguages } from "../src/shared";
-import { ConnectionForm, ConnectionSummary } from "../src/web/VoiceConnection";
+import { CallingSettings, ConnectionForm, ConnectionSummary } from "../src/web/VoiceConnection";
 import { connectStep, VoiceSetup } from "../src/web/VoiceSetup";
 
 function guide(step: number) {
@@ -146,4 +146,25 @@ test("editing reuses saved settings but requires the workspace key, and offers a
   expect(key).toContain("required");
   expect(key).not.toContain("value=");
   expect(html.match(/<button[^>]+type="submit"[^>]*>/)?.[0]).toContain("disabled");
+});
+
+test("calling settings only offer the paid switch and the host-limited daily allowance", () => {
+  const html = renderToStaticMarkup(
+    <CallingSettings
+      profile={profile}
+      max={12}
+      canDial
+      busy={false}
+      locked={false}
+      save={() => {}}
+      cancel={() => {}}
+      onEdit={() => {}}
+    />,
+  );
+  expect(html.match(/<input/g)).toHaveLength(2);
+  expect(html).toContain('name="live"');
+  expect(html).toContain('max="12"');
+  expect(html).toContain("Save settings");
+  expect(html).not.toContain("password");
+  expect(html).not.toContain(profile.caller);
 });
