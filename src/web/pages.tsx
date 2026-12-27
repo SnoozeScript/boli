@@ -116,6 +116,9 @@ export function Footer() {
           <a href={`${project}/blob/main/LICENSE`} target="_blank" rel="noreferrer">
             AGPL-3.0-or-later
           </a>
+          <a href="/THIRD_PARTY_NOTICES.md" lang="en" dir="ltr">
+            Third-party notices
+          </a>
         </div>
       </div>
       <div className="footer-base">

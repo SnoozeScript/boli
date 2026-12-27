@@ -26,6 +26,7 @@ const paths = [
   "index.html",
   "tsconfig.json",
   "vite.config.ts",
+  "deploy/notices.ts",
   ...new Bun.Glob("src/**/*").scanSync({ onlyFiles: true }),
   ...new Bun.Glob("db/migrations/**/*").scanSync({ onlyFiles: true }),
 ];

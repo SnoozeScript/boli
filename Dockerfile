@@ -28,7 +28,7 @@ COPY tsconfig.json vite.config.ts index.html ./
 COPY src ./src
 COPY db ./db
 COPY Dockerfile ./Dockerfile
-COPY deploy/revision.ts ./deploy/revision.ts
+COPY deploy/revision.ts deploy/notices.ts ./deploy/
 RUN bun deploy/revision.ts > REVISION
 RUN bun --bun run build
 

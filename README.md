@@ -131,3 +131,5 @@ Built for the **Open Initiative** track of the [Sarvam Year-End Hackathon](https
 ## License
 
 Boli is licensed under the [GNU Affero General Public License v3.0](./LICENSE) or, at your option, any later version (`AGPL-3.0-or-later`).
+
+[Third-party notices](./THIRD_PARTY_NOTICES.md) cover the packages shipped to browsers. After changing browser dependencies or imports, run `bun run notices` and commit the updated file. CI compares it with the production build and the file served by the app.

@@ -21,11 +21,16 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { defineConfig } from "vite";
+import { noticePlugins } from "./deploy/notices";
+
+const notices = noticePlugins();
 
 export default defineConfig({
   build: { rollupOptions: { input: { main: "index.html", recording: "src/web/recording.ts" } } },
   publicDir: "src/web/public",
+  worker: { plugins: notices.workers },
   plugins: [
+    notices.client,
     {
       name: "public-players",
       writeBundle({ dir }, bundle) {

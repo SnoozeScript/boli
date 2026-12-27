@@ -121,6 +121,8 @@ test("the workspace links to the dashboard, account settings and sign-out contro
 test("the shared footer links home, credits Sarvam and includes project resources", () => {
   const html = renderToStaticMarkup(<Footer />);
   expect(html).toContain("© 2026 SnoozeScript");
+  expect(html).toContain('href="/THIRD_PARTY_NOTICES.md"');
+  expect(html).toContain("Third-party notices");
   expect(html).toContain('href="#home"');
   expect(html).toContain('href="https://docs.sarvam.ai/voice-agents/overview"');
   expect(html).toContain('href="https://github.com/SnoozeScript/boli"');

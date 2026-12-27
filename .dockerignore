@@ -8,4 +8,5 @@
 !src/
 !db/
 !deploy/revision.ts
+!deploy/notices.ts
 !Dockerfile

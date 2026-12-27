@@ -79,6 +79,13 @@ export function createApp(db: Database) {
     }
   });
   app.get("/", () => new Response(Bun.file("dist/index.html")));
+  app.get(
+    "/THIRD_PARTY_NOTICES.md",
+    () =>
+      new Response(Bun.file("dist/THIRD_PARTY_NOTICES.md"), {
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      }),
+  );
   for (const page of ["demo", "checkpoint2"]) {
     app.get(`/${page}`, (c) => c.redirect(`/${page}/`, 308));
     app.get(`/${page}/`, () => new Response(Bun.file(`dist/${page}/index.html`)));

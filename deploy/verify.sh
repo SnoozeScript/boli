@@ -28,9 +28,14 @@ cleanup() {
 trap cleanup EXIT
 "${stack[@]}" up -d --wait --wait-timeout 90 db
 bun run check
+cmp THIRD_PARTY_NOTICES.md dist/THIRD_PARTY_NOTICES.md || {
+  echo "Browser notices are out of date. Run bun run notices and commit THIRD_PARTY_NOTICES.md." >&2
+  exit 1
+}
 "${stack[@]}" up --build -d --wait --wait-timeout 120
 base="http://127.0.0.1:$WEB_PORT"
 curl -fsS "$base/api/health" | grep -q '"ready"'
+curl -fsS "$base/THIRD_PARTY_NOTICES.md" | cmp - THIRD_PARTY_NOTICES.md
 page=$(curl -fsS "$base/")
 # Vite emits an entry script and may preload several shared chunks.
 scripts=$(grep -Eo '/assets/[^"]+\.js' <<< "$page")

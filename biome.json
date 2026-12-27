@@ -1,6 +1,6 @@
 {
   "files": {
-    "includes": ["src/**", "tests/**", "vite.config.ts", "drizzle.config.ts", "deploy/revision.ts"]
+    "includes": ["src/**", "tests/**", "vite.config.ts", "drizzle.config.ts", "deploy/*.ts"]
   },
   "formatter": { "indentStyle": "space", "lineWidth": 100 },
   "linter": {
