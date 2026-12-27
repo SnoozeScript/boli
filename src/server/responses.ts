@@ -10,7 +10,7 @@ import {
   toForm,
   walk,
 } from "../builder";
-import type { Survey } from "../shared";
+import { languages, type Survey, surveyVersion } from "../shared";
 import type { Database } from "./db";
 import { calls, campaigns, surveysTable as surveys } from "./schema";
 
@@ -23,6 +23,7 @@ const query = z
   })
   .refine(({ campaign, mode }) => !campaign || mode === "phone");
 const sample = z.object({
+  language: z.enum(languages).optional(),
   id: z.uuid(),
   answers: z
     .array(z.union([z.string().max(2000), z.array(z.string().max(80)).max(11)]).nullable())
@@ -95,6 +96,7 @@ export function responseRoutes(db: Database) {
       .select({
         id: calls.id,
         surveyId: calls.surveyId,
+        surveyLanguage: calls.surveyLanguage,
         mode: calls.mode,
         campaignId: campaigns.id,
         campaignName: campaigns.name,
@@ -138,11 +140,13 @@ export function responseRoutes(db: Database) {
     const id = z.uuid().safeParse(c.req.param("id"));
     const body = sample.safeParse(await c.req.json().catch(() => null));
     if (!id.success || !body.success) return c.json({ error: "Invalid test response." }, 400);
-    const [survey] = await db
+    const [original] = await db
       .select()
       .from(surveys)
       .where(and(eq(surveys.id, id.data), eq(surveys.ownerId, c.get("userId"))));
-    if (!survey) return c.json({ error: "Survey not found." }, 404);
+    if (!original) return c.json({ error: "Survey not found." }, 404);
+    const survey = surveyVersion(original, body.data.language);
+    if (!survey) return c.json({ error: "Invalid test response." }, 400);
     const answers = testAnswers(survey, body.data.answers);
     if (!answers)
       return c.json({ error: "Complete the demo with at least one valid answer." }, 400);
@@ -151,6 +155,7 @@ export function responseRoutes(db: Database) {
       .values({
         id: body.data.id,
         surveyId: survey.id,
+        surveyLanguage: survey.language,
         mode: "practice",
         status: "connected",
         answers,
@@ -160,7 +165,7 @@ export function responseRoutes(db: Database) {
       .returning({ id: calls.id });
     if (!rows.length) {
       const [prior] = await db
-        .select({ answers: calls.answers })
+        .select({ answers: calls.answers, language: calls.surveyLanguage })
         .from(calls)
         .where(
           and(
@@ -169,7 +174,11 @@ export function responseRoutes(db: Database) {
             eq(calls.mode, "practice"),
           ),
         );
-      if (!prior || JSON.stringify(answers) !== JSON.stringify(prior.answers))
+      if (
+        !prior ||
+        (prior.language ?? original.language) !== survey.language ||
+        JSON.stringify(answers) !== JSON.stringify(prior.answers)
+      )
         return c.json({ error: "Restart the demo to save a new test." }, 409);
     }
     return c.json({ id: body.data.id }, rows.length ? 201 : 200);

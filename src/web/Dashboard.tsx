@@ -19,7 +19,15 @@ import {
 import { lazy, Suspense, useContext, useLayoutEffect, useRef, useState } from "react";
 import { toForm } from "../builder";
 import { nativeName } from "../language";
-import { type Call, hasCalling, type Language, type Survey, type Workspace } from "../shared";
+import {
+  type Call,
+  hasCalling,
+  type Language,
+  type Survey,
+  surveyLanguages,
+  surveyVersion,
+  type Workspace,
+} from "../shared";
 import { type CallRequest, DirectCall, evidence, hasResponse } from "./DirectCall";
 import { DispatchPanel } from "./DispatchPanel";
 import { Dropdown } from "./Dropdown";
@@ -143,7 +151,7 @@ export function Dashboard({
   refresh,
   request,
   onUpdate,
-  onCopy,
+  onSurvey,
 }: {
   workspace: Workspace;
   page: string;
@@ -151,7 +159,7 @@ export function Dashboard({
   refresh: () => void;
   request: CallRequest;
   onUpdate: (call: Call) => void;
-  onCopy?: (survey: Survey) => void;
+  onSurvey?: (survey: Survey) => void;
 }) {
   const t = useTranslation();
 
@@ -182,9 +190,11 @@ export function Dashboard({
   const [scheduling, setScheduling] = useState(false);
   const query = search.trim().toLowerCase();
   const filtered = surveys.filter((s) =>
-    [s.title, s.language, nativeName(s.language), t(s.language)].some((text) =>
-      text.toLowerCase().includes(query),
-    ),
+    [
+      s.title,
+      ...(s.translations ?? []).map((item) => item.title),
+      ...surveyLanguages(s).flatMap((language) => [language, nativeName(language), t(language)]),
+    ].some((text) => text.toLowerCase().includes(query)),
   );
   const responseCounts = new Map<string, number>();
   let responses = 0;
@@ -247,7 +257,7 @@ export function Dashboard({
             initial={callSurvey}
             live={workspace.live}
             canTranslate={workspace.assistant === "Sarvam"}
-            onCopy={onCopy}
+            onSurvey={onSurvey}
             request={request}
             close={() => setScheduling(false)}
           />
@@ -280,7 +290,7 @@ export function Dashboard({
                 <div>
                   <Languages aria-hidden="true" />
                   {t("Languages")}
-                  <strong>{new Set(surveys.map((s) => s.language)).size}</strong>
+                  <strong>{new Set(surveys.flatMap(surveyLanguages)).size}</strong>
                 </div>
                 <a href="#responses">
                   <MessageSquareText aria-hidden="true" />
@@ -357,27 +367,32 @@ export function Dashboard({
                 {(overview && !query ? filtered.slice(0, 5) : filtered).map((s) => {
                   const questions = `${s.questions.length} ${t(s.questions.length === 1 ? "question" : "questions")}`;
                   const count = responseCounts.get(s.id) ?? 0;
+                  const versions = surveyLanguages(s).map(t);
+                  const label =
+                    versions.length > 1
+                      ? `${t(s.language)} +${versions.length - 1}`
+                      : t(s.language);
                   return (
                     <tr key={s.id} onPointerEnter={preloadStudio}>
                       <th scope="row">
                         <a
                           href={`#studio/${s.id}`}
                           onFocus={preloadStudio}
-                          aria-label={`${s.title}, ${t(s.language)}, ${questions}`}
+                          aria-label={`${s.title}, ${versions.join(", ")}, ${questions}`}
                           aria-describedby={`responses-${s.id}`}
                         >
                           <FileText aria-hidden="true" />
                           <div>
                             <bdi>{s.title}</bdi>
                             <small>
-                              {t(s.language)} · {questions.replace(" ", "\u00a0")}
+                              {label} · {questions.replace(" ", "\u00a0")}
                               {sort?.column === "Recent responses" &&
                                 ` · ${count} ${t("recent")} ${t(count === 1 ? "response" : "responses")}`}
                             </small>
                           </div>
                         </a>
                       </th>
-                      <td>{t(s.language)}</td>
+                      <td title={versions.join(", ")}>{label}</td>
                       <td className="numeric">{s.questions.length}</td>
                       <td className="numeric" id={`responses-${s.id}`}>
                         {count}
@@ -467,7 +482,7 @@ export function Dashboard({
           ) : (
             <Records calls>
               {visibleCalls.map((call) => {
-                const survey = byId.get(call.surveyId);
+                const survey = surveyVersion(byId.get(call.surveyId), call.surveyLanguage);
                 return (
                   <details key={call.id} className="call-entry">
                     <summary>

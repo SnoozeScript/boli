@@ -24,13 +24,13 @@ const transcriptResponse = z.object({
   transcript: z.string().trim().max(2000),
   language_code: z.string().nullish(),
 });
-const speakers: Record<(typeof bulbulLanguages)[number], string> = {
-  English: "aparna_en_companion",
+const flashSpeakers: Record<(typeof bulbulLanguages)[number], string> = {
+  English: "simran_en_customer",
   Gujarati: "pooja_gu_customer",
   Odia: "ipsita_or_customer",
   Bengali: "roopa_bn_conversational",
   Malayalam: "sreejith_ml_customer",
-  Hindi: "aparna_hi_customer",
+  Hindi: "ritu_hi_customer_utility",
   Marathi: "mrunal_mr_narration",
   Tamil: "gokul_ta_narration",
   Telugu: "kavitha_te_narration",
@@ -38,7 +38,14 @@ const speakers: Record<(typeof bulbulLanguages)[number], string> = {
   Punjabi: "harpreet_pa_narration",
 };
 
+const proSpeakers = {
+  ...flashSpeakers,
+  English: "aparna_en_companion",
+  Hindi: "aparna_hi_customer",
+};
+
 export class ProUnavailable extends Error {}
+export class TranslationLimit extends Error {}
 export function sarvamModels(key: string, send: Send, tasks: TaskModels = {}) {
   const headers = { "api-subscription-key": key };
   const provider = createOpenAICompatible({
@@ -59,6 +66,7 @@ export function sarvamModels(key: string, send: Send, tasks: TaskModels = {}) {
       signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
     });
     if (!response.ok) {
+      if (response.status === 429 && path === "/translate") throw new TranslationLimit();
       if (response.status === 422 && "model" in body && body.model === "bulbul:v4-pro")
         throw new ProUnavailable();
       throw new Error("Sarvam unavailable");
@@ -69,13 +77,19 @@ export function sarvamModels(key: string, send: Send, tasks: TaskModels = {}) {
     ...surveyAnalysis((conversation) => ({
       model: provider(conversation ? "sarvam-105b-conversations" : "sarvam-105b"),
     })),
-    translate(form: Form, target: Language, signal: AbortSignal) {
+    translate(
+      form: Form,
+      target: Language,
+      signal: AbortSignal,
+      progress?: (fraction: number) => void,
+    ) {
       const deadline = AbortSignal.any([signal, AbortSignal.timeout(60000)]);
       return translateForm(
         form,
         target,
         (body) => post("/translate", body, deadline),
         tasks.translate,
+        progress,
       );
     },
     translatePrompt(input: string, source: Language, target: Language, signal: AbortSignal) {
@@ -97,7 +111,8 @@ export function sarvamModels(key: string, send: Send, tasks: TaskModels = {}) {
           text,
           language_code: languageCode(language),
           model: pro ? "bulbul:v4-pro" : "bulbul:v4-flash",
-          speaker: speakers[language],
+          speaker: (pro ? proSpeakers : flashSpeakers)[language],
+          ...(!pro && { pace: 0.9 }),
           output_audio_codec: "mp3",
         },
         signal,

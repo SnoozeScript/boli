@@ -10,6 +10,7 @@ import {
   Check,
   ChevronDown,
   GitBranch,
+  Globe,
   Headphones,
   Languages,
   LayoutGrid,
@@ -44,7 +45,15 @@ import {
   toDraft,
   toForm,
 } from "../../builder";
-import { hasCalling, hasVoice, type Survey, type Workspace } from "../../shared";
+import {
+  hasCalling,
+  hasVoice,
+  languages,
+  type Survey,
+  surveyLanguages,
+  surveyVersion,
+  type Workspace,
+} from "../../shared";
 import { ActionButton, ActionTip } from "../ActionTip";
 import AssistantDock from "../AssistantDock";
 import { useAssistantSession } from "../AssistantSession";
@@ -69,7 +78,7 @@ export default function Studio({
   assistant,
   analysis,
   seed,
-  onCopy,
+  onSurvey,
   onSave,
   refresh,
   request,
@@ -81,7 +90,7 @@ export default function Studio({
   assistant: Workspace["assistant"];
   analysis?: Workspace["analysis"];
   seed?: Form;
-  onCopy: (survey: Survey) => void;
+  onSurvey: (survey: Survey) => void;
   onSave: (survey: Survey) => void;
   refresh: () => Promise<void>;
   request: <T>(path: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
@@ -111,7 +120,6 @@ export default function Studio({
   const [rightWidth, setRightWidth] = useState(366);
   const showLeft = narrowLeft ? sheet === "left" : left;
   const showRight = !assistantPanel && (narrowRight ? sheet === "right" : right);
-  const [translationTarget, setTranslationTarget] = useState<Form["language"]>();
   const [tree, setTree] = useState(false);
   const [tab, setTab] = useState<"logic" | "test" | "tools">("test");
   const testTab = useRef<HTMLButtonElement>(null);
@@ -145,8 +153,12 @@ export default function Studio({
   const callable = phoneCompatible(fields);
   const canDial = live && callable && hasCalling(form.language);
   const current = fields.find((f) => f.id === selected) ?? fields[0];
-  const dirty = JSON.stringify(form) !== JSON.stringify(initial);
+  const version = surveyVersion(existing, form.language);
+  const dirty = JSON.stringify(form) !== JSON.stringify(version ? toForm(version) : initial);
   const saved = existing && !dirty ? existing.id : "";
+  const available = saved && existing ? surveyLanguages(existing) : [];
+  const multilingual = available.length > 1;
+  const campaignLanguage = hasCalling(form.language) ? form.language : available.find(hasCalling);
   const committed = useRef(false);
   useEffect(() => {
     if (!dirty) return;
@@ -180,6 +192,22 @@ export default function Studio({
       : invalid?.code === "custom"
         ? invalid.message
         : "Complete the choices and conditions.";
+  async function saveTranslations(translations: Form[]) {
+    if (!valid) throw new Error("Finish the survey before translating it.");
+    if (saved) {
+      const updated = await request<Survey>(`surveys/${saved}/translations`, { translations });
+      onSurvey(updated);
+    } else {
+      const survey = await request<Survey>("surveys", { ...toDraft(valid), translations });
+      committed.current = true;
+      onSave(survey);
+    }
+  }
+  function openTranslation() {
+    if (!valid && assistant === "Sarvam")
+      return setError(`${t("Finish the survey before translating it.")} ${t(reason)}`);
+    setDialog("translate");
+  }
   function change(patch: Partial<Form>) {
     if (patch.fields && patch.fields.length !== fields.length) questions.capture();
     setHistory([...history.slice(-49), form]);
@@ -499,31 +527,49 @@ export default function Studio({
               />
               <div className="survey-meta">
                 <div className="kind-control">
-                  <Languages />
+                  <Globe />
                   {t(form.language)}
-                  <ChevronDown />
+                  {available.length !== 1 && <ChevronDown />}
                   <Dropdown
+                    disabled={available.length === 1}
                     aria-label={t("Survey language")}
+                    title={t(
+                      saved ? "Survey language" : "Questions and choices will stay as written.",
+                    )}
                     value={form.language}
-                    onValueChange={(selectedValue) => {
-                      const language = selectedValue as Form["language"];
-                      if (fields.some((f) => f.text.trim())) {
-                        if (!valid && assistant === "Sarvam")
-                          return setError(
-                            `${t("Finish the survey before translating it.")} ${t(reason)}`,
-                          );
-                        setTranslationTarget(language);
-                        setDialog("translate");
+                    onValueChange={(language) => {
+                      if (language === form.language) return;
+                      if (saved) {
+                        const next = surveyVersion(existing, language as Form["language"]);
+                        if (next) change(toForm(next));
                         return;
                       }
                       change({
-                        language,
+                        language: language as Form["language"],
                         fields: fields.map((f) => ({ ...f, spokenOptions: undefined })),
                       });
                     }}
-                    options={surveyOptions(t)}
+                    options={surveyOptions(t).filter(
+                      (option) => !saved || available.includes(option.value),
+                    )}
                   />
                 </div>
+                <button
+                  type="button"
+                  className="survey-translate"
+                  aria-label={t("Translate survey")}
+                  aria-haspopup="dialog"
+                  disabled={busy || available.length === languages.length}
+                  onClick={openTranslation}
+                >
+                  <Languages />
+                  {t("Translate")}
+                </button>
+                {multilingual && (
+                  <b className="survey-language-count">
+                    {available.length} {t("Languages")}
+                  </b>
+                )}
                 <small>
                   {fields.length} {t("/ 10 questions")}
                 </small>
@@ -663,7 +709,11 @@ export default function Studio({
                   saveTest={
                     saved
                       ? async (id, answers) => {
-                          await request(`surveys/${saved}/test-responses`, { id, answers });
+                          await request(`surveys/${saved}/test-responses`, {
+                            id,
+                            answers,
+                            language: form.language,
+                          });
                         }
                       : undefined
                   }
@@ -740,11 +790,8 @@ export default function Studio({
                     <section className="model-tools">
                       <button
                         type="button"
-                        disabled={!valid || busy}
-                        onClick={() => {
-                          setTranslationTarget(undefined);
-                          setDialog("translate");
-                        }}
+                        disabled={!valid || busy || available.length === languages.length}
+                        onClick={openTranslation}
                       >
                         <Languages />
                         {t("Translate survey")}
@@ -831,13 +878,13 @@ export default function Studio({
                       className="phone"
                       onSubmit={(e) => {
                         e.preventDefault();
-                        const form = e.currentTarget;
-                        const phone = new FormData(form).get("phone");
-                        form.reset();
+                        const phone = new FormData(e.currentTarget).get("phone");
+                        e.currentTarget.reset();
                         run(async () => {
                           await request(`surveys/${saved}/calls`, {
                             id: crypto.randomUUID(),
                             mode: "phone",
+                            language: form.language,
                             phone,
                             consent: true,
                           });
@@ -897,16 +944,16 @@ export default function Studio({
         />
       )}
       {dialog === "campaigns" &&
-        (callable && hasCalling(form.language) && saved ? (
+        (callable && campaignLanguage && saved ? (
           <Campaigns
             id={saved}
             live={live}
             canTranslate={assistant === "Sarvam"}
-            onCopy={onCopy}
+            onSurvey={onSurvey}
             setup={() => setDialog("setup")}
             title={form.title}
-            language={form.language}
-            survey={toDraft(form)}
+            language={campaignLanguage}
+            survey={existing}
             request={request}
             close={() => setDialog(undefined)}
           />
@@ -930,7 +977,7 @@ export default function Studio({
                 </button>
               </>
             )}
-            {!hasCalling(form.language) && (
+            {!campaignLanguage && (
               <p>{t("Translate the survey to a supported language before calling.")}</p>
             )}
             {!saved && <p>{t("Save your survey before scheduling.")}</p>}
@@ -943,30 +990,12 @@ export default function Studio({
         ))}
       {dialog === "translate" && (
         <Translation
-          saveCopy={async (translated) => {
-            const survey = await request<Survey>("surveys", toDraft(translated));
-            onCopy(survey);
-            return survey.id;
-          }}
-          enabled={assistant === "Sarvam" && !!valid}
-          initialTarget={translationTarget}
-          manual={
-            translationTarget
-              ? (language) => {
-                  change({
-                    language,
-                    fields: fields.map((f) => ({ ...f, spokenOptions: undefined })),
-                  });
-                  setDialog(undefined);
-                }
-              : undefined
-          }
-          form={valid ?? form}
+          save={saveTranslations}
+          saveLabel={saved ? "Add languages" : existing ? "Save as copy" : "Save survey"}
+          stored={saved ? existing?.translations : undefined}
+          enabled={assistant === "Sarvam"}
+          form={saved ? initial : (valid ?? form)}
           close={() => setDialog(undefined)}
-          apply={(proposal) => {
-            change(proposal);
-            setDialog(undefined);
-          }}
         />
       )}
       {dialog === "audio" && valid && (

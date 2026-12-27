@@ -1,12 +1,35 @@
-import { decimalDigits } from "../language";
+import { choices, toForm } from "../builder";
+import { decimalDigits, fixedOptions } from "../language";
+import { type Survey, surveyVersion } from "../shared";
 import type { sarvamModels } from "./sarvam-models";
 import type { TurnDecision } from "./turns-engine";
 
 type Speech = Pick<ReturnType<typeof sarvamModels>, "translatePrompt">;
-export type ResolveSpeech = (surveyId: string) => Promise<Speech | undefined>;
+export type ResolveSpeech = (
+  surveyId: string,
+  decision: TurnDecision,
+) => Promise<Speech | string | undefined>;
 
 function numbers(text: string) {
   return decimalDigits(text).match(/\d+/g)?.join(" ");
+}
+
+// A plain numbered question can use the reviewed text directly. Translate
+// combined prompts as a whole so consent, notes and clarifications survive.
+export function savedQuestion(survey: Survey, decision: TurnDecision) {
+  const number = Number(/^answer_(\d+)$/.exec(decision.slot)?.[1]);
+  if (!number || !decision.prompt.startsWith(`Question ${number}. `) || decision.kind === "range")
+    return;
+  const version = surveyVersion(survey, decision.language);
+  if (!version) return;
+  const field = toForm(version).fields[number - 1];
+  if (!field || field.kind !== decision.kind) return;
+  const labels =
+    field.spokenOptions ?? fixedOptions(field.kind, version.language) ?? choices(field);
+  const prompt = [`${number}. ${field.text}`, field.hint, field.rows?.join(", "), labels.join(", ")]
+    .filter(Boolean)
+    .join(" ");
+  if (numbers(prompt) === numbers(decision.prompt)) return prompt;
 }
 
 // Share translations of the same survey wording across a cohort. Never send
@@ -24,8 +47,9 @@ export function turnTranslation(resolve: ResolveSpeech) {
       // prompt itself if the text service is slow or unavailable.
       const signal = AbortSignal.timeout(1500);
       const request = async () => {
-        const speech = await resolve(surveyId);
+        const speech = await resolve(surveyId, decision);
         if (!speech || signal.aborted) return;
+        if (typeof speech === "string") return speech;
         const text = await speech.translatePrompt(prompt, source, language, signal);
         if (text.trim() && text !== prompt && numbers(text) === numbers(prompt)) return text;
       };

@@ -2,6 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { surveyVersion } from "../shared";
 import type { Database } from "./db";
 import { recoverCohort, settleDispatch } from "./dispatch";
 import { resultSchema, transcript } from "./sarvam";
@@ -184,8 +185,10 @@ export async function ingestResult(db: Database, ev: Event, source: Source) {
     if (!target) return "unmatched";
     const { campaign, job, runId, surveyId } = target;
     if (job && (job.appId !== ev.app || job.agentVersion !== ev.version)) return "unmatched";
-    const [survey] = await tx.select().from(surveysTable).where(eq(surveysTable.id, surveyId));
-    if (!survey || (job && job.ownerId !== survey.ownerId)) return "unmatched";
+    const [original] = await tx.select().from(surveysTable).where(eq(surveysTable.id, surveyId));
+    if (!original || (job && job.ownerId !== original.ownerId)) return "unmatched";
+    const survey = surveyVersion(original, campaign?.surveyLanguage ?? target.row?.surveyLanguage);
+    if (!survey) return "unmatched";
     const fingerprint = digest(
       JSON.stringify([
         source.kind,
@@ -325,6 +328,7 @@ export async function ingestResult(db: Database, ev: Event, source: Source) {
       quality,
       completion: ev.completion ?? old?.completion,
       participation: result?.participation ?? old?.participation,
+      surveyLanguage: survey.language,
       spokenLanguage: turn?.language ?? ev.language ?? old?.spokenLanguage,
       durationSeconds: ev.duration != null ? Math.round(ev.duration) : old?.durationSeconds,
       userSpeech: ev.speech ?? old?.userSpeech,

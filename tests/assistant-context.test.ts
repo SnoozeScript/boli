@@ -5,7 +5,7 @@ import { assistantTurn, editDraft } from "../src/server/assistant-actions";
 import { assistantContext } from "../src/server/assistant-context";
 import { inspectSurvey, testSurvey } from "../src/server/assistant-inspect";
 import type { Database } from "../src/server/db";
-import { readActivity } from "../src/web/AssistantDock";
+import { readModelResponse } from "../src/web/model-response";
 
 const db = {} as Database;
 const current = formSchema.parse({
@@ -135,7 +135,8 @@ test("a broken draft can be diagnosed but never proposed until all issues are fi
 });
 
 test("activity streams accept partial UTF-8 chunks and require a complete result", async () => {
-  const events: string[] = [];
+  const events: unknown[] = [];
+  const headers = { "Content-Type": "application/x-ndjson" };
   const bytes = new TextEncoder().encode(
     '\n{"tool":"inspectSurvey"}\n\n{"result":{"content":"पानी"}}\n',
   );
@@ -146,10 +147,13 @@ test("activity streams accept partial UTF-8 chunks and require a complete result
         c.close();
       },
     }),
+    { headers },
   );
-  expect(await readActivity(response, (name) => events.push(name))).toEqual({ content: "पानी" });
+  expect(await readModelResponse(response, ({ tool }) => events.push(tool))).toEqual({
+    content: "पानी",
+  });
   expect(events).toEqual(["inspectSurvey"]);
-  expect(await readActivity(new Response('{"tool":"editSurvey"}\n'), () => {})).toBeNull();
+  expect(await readModelResponse(new Response('{"tool":"editSurvey"}\n', { headers }))).toBeNull();
 });
 
 test("a draft review reports unreachable questions but allows a path past a conditional jump", () => {

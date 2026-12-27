@@ -86,7 +86,7 @@ Run `bun run check` for linting, type checking, tests and a production build. Da
 
 ## How Boli uses Sarvam
 
-Boli supports **23 languages** for the interface, survey creation, translation and transcription. [Choose the interface and survey languages independently](SETUP.md#language-support). Sarvam Voice Agents supports **12 starting languages** for calls and Bulbul supports **11 languages** for audio. All counts include English.
+Boli supports **23 languages** for the interface, survey creation, translation and transcription. [Choose the interface and survey languages independently](SETUP.md#language-support). Boli uses **11 languages** for calls and Bulbul audio, including English. Saved language versions share the original survey ID and response history.
 
 | Task | Sarvam defaults | Implementation |
 | --- | --- | --- |

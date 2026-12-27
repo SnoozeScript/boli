@@ -160,9 +160,25 @@ body:has(.builder-dialog[open]) {
   font-variant-numeric: tabular-nums;
 }
 .survey-meta .assist {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: 12px;
   box-shadow: 0 1px 2px #20202809;
+}
+.survey-meta .survey-translate {
+  padding: 6px 9px;
+  font-size: 12px;
+  border: 0;
+  background: var(--tint);
+  color: var(--green);
+  gap: 6px;
+}
+.survey-meta .survey-translate:hover {
+  background: color-mix(in srgb, var(--green) 15%, var(--panel));
+}
+.survey-language-count {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
 }
 .assist svg {
   color: var(--green);
@@ -1490,12 +1506,69 @@ body:has(.builder-dialog[open]) {
   min-height: 0;
   margin-top: 5px;
 }
-.translation-manual {
-  margin-block: 16px;
+.translation-progress {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--tint);
+  color: var(--green);
 }
-.translation-manual p:first-child {
-  color: var(--ink);
-  font-weight: 600;
+.translation-progress[data-failed="true"] {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+.translation-progress [role="status"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  margin: 0 0 9px;
+  background: none;
+  color: inherit;
+  font-weight: 550;
+}
+.translation-progress [role="status"] svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.translation-progress bdi {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.translation-progress strong {
+  color: var(--danger);
+  font-size: 12px;
+}
+.translation-progress [role="progressbar"] {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 4px;
+}
+.translation-progress span {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.translation-progress i {
+  height: 6px;
+  background: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .translation-progress i {
+    transition: width 180ms ease-out;
+  }
+  .translation-progress .lucide-loader-circle {
+    animation: translating 1s linear infinite;
+  }
+}
+@keyframes translating {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.translation-review [role="alert"] {
+  margin: 0;
 }
 .translation-toolbar {
   display: flex;
@@ -1570,9 +1643,6 @@ body:has(.builder-dialog[open]) {
 :is(.translation-picker, .translation-review) .dialog-actions {
   margin-block: 2px 0;
 }
-.translation-picker .dialog-actions .plain {
-  margin-inline-end: auto;
-}
 .translated-survey {
   font-size: 15px;
   line-height: 1.55;
@@ -1624,7 +1694,6 @@ body:has(.builder-dialog[open]) {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
   }
-  .translation-picker .dialog-actions .plain,
   .translation-review .dialog-actions > button:only-child,
   .translation-review .dialog-actions > button:last-child:nth-child(3) {
     grid-column: 1 / -1;

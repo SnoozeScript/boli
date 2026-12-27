@@ -229,8 +229,13 @@ test("the initial campaign form requires a review step before paid submission", 
   expect(html).not.toContain("Schedule paid calls");
 });
 
-test("campaign translation requires a provider, explicit translation and a saved survey copy", () => {
-  const original = { title: "Workshop", language: "English" as const, questions: ["What worked?"] };
+test("campaign translation requires a provider, explicit translation and a saved language on the same survey", () => {
+  const original = {
+    id: "workshop",
+    title: "Workshop",
+    language: "English" as const,
+    questions: ["What worked?"],
+  };
   const props = {
     original,
     target: "Hindi" as const,
@@ -239,7 +244,7 @@ test("campaign translation requires a provider, explicit translation and a saved
     request: async (): Promise<never> => {
       throw new Error("No request before explicit translation and save");
     },
-    onCopy: () => {},
+    onSurvey: () => {},
   };
   const missing = renderToStaticMarkup(<CampaignTranslation {...props} enabled={false} />);
   expect(missing).toContain('href="#models"');
@@ -252,15 +257,14 @@ test("campaign translation requires a provider, explicit translation and a saved
     <CampaignTranslation
       {...props}
       enabled
-      copy={{
-        id: "translated",
-        title: "कार्यशाला",
-        language: "Hindi",
-        questions: ["क्या अच्छा रहा?"],
+      original={{
+        ...original,
+        translations: [{ title: "कार्यशाला", language: "Hindi", fields: [] }],
       }}
     />,
   );
-  expect(saved).toContain("Saved a separate survey.");
+  expect(saved).toContain("Saved ·");
+  expect(saved).not.toContain("separate survey");
   expect(saved).toContain("कार्यशाला");
   expect(saved).not.toContain("<button");
   expect(renderToStaticMarkup(<CampaignTranslation {...props} target="English" enabled />)).toBe(

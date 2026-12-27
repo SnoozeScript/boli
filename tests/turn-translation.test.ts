@@ -3,7 +3,7 @@ import { blank, type Form, toDraft } from "../src/builder";
 import { languageDetails } from "../src/language";
 import { database, migrate } from "../src/server/db";
 import { sarvamModels } from "../src/server/sarvam-models";
-import { turnTranslation } from "../src/server/turn-translation";
+import { savedQuestion, turnTranslation } from "../src/server/turn-translation";
 import { createTurnSession, loadTurnResult, turnRoutes } from "../src/server/turns";
 import { advance, initialTurn, type TurnDecision } from "../src/server/turns-engine";
 import { turnResult } from "../src/server/turns-result";
@@ -21,6 +21,34 @@ const question: TurnDecision = {
   outcome: "ask",
   prompt: "Question 2. How do you travel? Bus, Rail",
 };
+
+test("switched calls use saved wording without losing original options or skipping consent", async () => {
+  const survey = {
+    id: "trip",
+    title: "Travel",
+    language: "English" as const,
+    questions: ["Where?", "How do you travel?"],
+    translations: [
+      {
+        language: "Hindi" as const,
+        title: "यात्रा",
+        fields: [
+          blank("कहाँ?", "q1"),
+          { ...blank("कैसे?", "q2"), kind: "single" as const, options: ["बस", "रेल"] },
+        ],
+      },
+    ],
+  };
+  const render = turnTranslation(async (_, decision) => savedQuestion(survey, decision));
+  expect(await render(survey.id, question)).toMatchObject({
+    prompt: "2. कैसे? बस, रेल",
+    prompt_language: "Hindi",
+    options: ["Bus", "Rail"],
+  });
+  expect(
+    savedQuestion(survey, { ...question, prompt: `Please confirm. ${question.prompt}` }),
+  ).toBeUndefined();
+});
 
 test("turn translation shares prompt text within a survey and keeps the original choice labels", async () => {
   const sent: object[] = [];

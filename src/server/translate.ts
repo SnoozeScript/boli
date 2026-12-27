@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
   choices,
@@ -35,15 +36,8 @@ export async function translateText(
   return translated.parse(response).translated_text;
 }
 
-export async function translateForm(
-  form: Form,
-  target: Language,
-  translate: (body: object) => Promise<unknown>,
-  model = "auto",
-) {
+function translationFields(form: Form, target: Language) {
   const sources = new Map(form.fields.map((f) => [f.id, f]));
-  const fixedLabels = new Set<string>();
-  const terms = new Set<string>([form.title]);
   function translatedRule(id: string) {
     const kind = sources.get(id)?.kind;
     return (
@@ -76,6 +70,29 @@ export async function translateForm(
           : r,
     );
   }
+  return rewrite;
+}
+
+// Mask only what the translator can change. Keep IDs, question order, branching,
+// validation and participation aligned for every response on this survey.
+export function sameStructure(source: Form, version: Form) {
+  function structure(form: Form) {
+    const rewrite = translationFields(form, "English");
+    return form.fields.map((field) => rewrite(field, () => "#"));
+  }
+  return isDeepStrictEqual(structure(source), structure(version));
+}
+
+export async function translateForm(
+  form: Form,
+  target: Language,
+  translate: (body: object) => Promise<unknown>,
+  model = "auto",
+  progress?: (fraction: number) => void,
+) {
+  const fixedLabels = new Set<string>();
+  const terms = new Set<string>([form.title]);
+  const rewrite = translationFields(form, target);
   for (const f of form.fields) {
     if (["yesno", "acknowledge"].includes(f.kind) && !f.spokenOptions)
       for (const option of choices(f)) fixedLabels.add(option);
@@ -92,6 +109,8 @@ export async function translateForm(
       queue.splice(0, 4).map(async (input) => {
         const source = fixedLabels.has(input) ? "English" : form.language;
         translatedTerms.set(input, await translateText(input, source, target, translate, model));
+        // Only the validated form counts as a completed language.
+        if (translatedTerms.size < terms.size) progress?.(translatedTerms.size / terms.size);
       }),
     );
   }

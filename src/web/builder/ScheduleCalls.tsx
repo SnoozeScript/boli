@@ -1,6 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
-import type { Survey } from "../../shared";
+import { hasCalling, type Survey, surveyLanguages } from "../../shared";
 import { type CallRequest, callBlockedReason } from "../DirectCall";
 import { useTranslation } from "../Language";
 import "./builder.css";
@@ -12,7 +12,7 @@ export default function ScheduleCalls({
   initial,
   live,
   canTranslate,
-  onCopy,
+  onSurvey,
   request,
   close,
 }: {
@@ -20,24 +20,25 @@ export default function ScheduleCalls({
   initial: string;
   live: boolean;
   canTranslate?: boolean;
-  onCopy?: (survey: Survey) => void;
+  onSurvey?: (survey: Survey) => void;
   request: CallRequest;
   close: () => void;
 }) {
   const t = useTranslation();
   const [selected, select] = useState(initial || (surveys.length === 1 ? surveys[0]?.id : ""));
   const survey = surveys.find((s) => s.id === selected);
-  if (survey && !callBlockedReason(survey)) {
+  const language = survey && surveyLanguages(survey).find(hasCalling);
+  if (survey && language && !callBlockedReason(survey)) {
     return (
       <Campaigns
         key={survey.id}
         id={survey.id}
         title={survey.title}
-        language={survey.language}
+        language={language}
         survey={survey}
         live={live}
         canTranslate={canTranslate}
-        onCopy={onCopy}
+        onSurvey={onSurvey}
         close={close}
         request={request}
       />

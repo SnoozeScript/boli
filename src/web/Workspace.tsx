@@ -40,8 +40,15 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
   const data = useContext(Data);
   if (!data) throw new Error("Workspace data unavailable.");
   const [workspace, setWorkspace] = data;
-  function addSurvey(survey: Survey) {
-    setWorkspace((current) => current && { ...current, surveys: [survey, ...current.surveys] });
+  function upsertSurvey(survey: Survey) {
+    setWorkspace((current) => {
+      if (!current) return current;
+      const index = current.surveys.findIndex((item) => item.id === survey.id);
+      return {
+        ...current,
+        surveys: index < 0 ? [survey, ...current.surveys] : current.surveys.with(index, survey),
+      };
+    });
   }
   const studio = page.startsWith("#studio");
   const id = page.split("/")[1];
@@ -142,7 +149,7 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
           busy={busy}
           request={request}
           onUpdate={updateCall}
-          onCopy={addSurvey}
+          onSurvey={upsertSurvey}
         />
       ) : (
         <Studio
@@ -150,7 +157,7 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
           assistant={workspace.assistant}
           analysis={workspace.analysis}
           seed={seed}
-          onCopy={addSurvey}
+          onSurvey={upsertSurvey}
           key={page}
           existing={existing}
           rows={workspace.calls
@@ -160,7 +167,7 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
           live={workspace.live}
           turnTools={workspace.liveAgent?.turnTools}
           onSave={(survey) => {
-            addSurvey(survey);
+            upsertSurvey(survey);
             location.replace(`#studio/${survey.id}`);
           }}
           refresh={refresh}

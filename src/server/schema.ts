@@ -13,7 +13,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { ChatTarget, Exchange } from "../assistant-history";
-import type { Field } from "../builder";
+import type { Field, Form } from "../builder";
 import type { AssistantTask, ModelProvider, TaskModels } from "../model-tasks";
 import { languages } from "../shared";
 
@@ -97,6 +97,7 @@ export const surveysTable = pgTable(
     title: text("title").notNull(),
     language: language("language").notNull(),
     fields: jsonb("fields").$type<Field[]>(),
+    translations: jsonb("translations").$type<Form[]>().notNull().default([]),
     questions: text("questions").array().notNull(),
     createdAt: created(),
   },
@@ -107,6 +108,7 @@ export const campaigns = pgTable("campaigns", {
   id: uuid("id").primaryKey(),
   agentVersion: integer("agent_version"),
   signed: boolean("signed").notNull().default(false),
+  surveyLanguage: language("survey_language"),
   surveyId: uuid("survey_id")
     .notNull()
     .references(() => surveysTable.id),
@@ -125,6 +127,7 @@ export const calls = pgTable(
   "calls",
   {
     id: uuid("id").primaryKey(),
+    surveyLanguage: language("survey_language"),
     surveyId: uuid("survey_id")
       .notNull()
       .references(() => surveysTable.id),

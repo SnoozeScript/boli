@@ -1,7 +1,7 @@
 import { Languages } from "lucide-react";
 import { useEffect, useState } from "react";
-import { type Form, toDraft, toForm } from "../../builder";
-import type { Draft, Language, Survey } from "../../shared";
+import { type Form, toForm } from "../../builder";
+import { type Language, type Survey, surveyVersion } from "../../shared";
 import { useTranslation } from "../Language";
 import { TranslatedSurvey, translateSurvey } from "./TranslatedSurvey";
 
@@ -9,25 +9,24 @@ export function CampaignTranslation({
   original,
   target,
   enabled,
-  copy,
   busy,
   setBusy,
   request,
-  onCopy,
+  onSurvey,
 }: {
-  original: Draft;
+  original: Survey;
   target: Language;
   enabled: boolean;
-  copy?: Survey;
   busy: boolean;
   setBusy: (busy: boolean) => void;
   request: <T>(path: string, body?: unknown) => Promise<T>;
-  onCopy: (survey: Survey) => void;
+  onSurvey: (survey: Survey) => void;
 }) {
   const t = useTranslation();
   // Keep previews across language changes, so returning to one does not incur another charge.
   const [previews, setPreviews] = useState<Partial<Record<Language, Form>>>({});
   const preview = previews[target];
+  const version = surveyVersion(original, target);
   const [error, setError] = useState("");
   const [job, setJob] = useState<AbortController>();
   useEffect(() => () => job?.abort(), [job]);
@@ -41,9 +40,12 @@ export function CampaignTranslation({
     setError("");
     try {
       if (preview) {
-        const saved = await request<Survey>("surveys", toDraft(preview));
-        if (!saved.id || saved.language !== target) throw new Error("Could not complete request.");
-        if (!controller.signal.aborted) onCopy(saved);
+        const saved = await request<Survey>(`surveys/${original.id}/translations`, {
+          translations: [preview],
+        });
+        if (saved.id !== original.id || !surveyVersion(saved, target))
+          throw new Error("Could not complete request.");
+        if (!controller.signal.aborted) onSurvey(saved);
       } else {
         const result = await translateSurvey(toForm(original), target, controller.signal);
         if (!controller.signal.aborted)
@@ -61,10 +63,10 @@ export function CampaignTranslation({
   }
 
   if (target === original.language) return null;
-  if (copy)
+  if (version)
     return (
       <small className="campaign-copy" role="status">
-        {t("Saved a separate survey.")} <bdi>{copy.title}</bdi>
+        {t("Saved")} · <bdi>{version.title}</bdi>
       </small>
     );
   if (!enabled)
@@ -79,12 +81,7 @@ export function CampaignTranslation({
   return (
     <div className="campaign-translation">
       {preview ? (
-        <>
-          <TranslatedSurvey source={toForm(original)} result={preview} />
-          <small>
-            {t("Save a separate copy to keep the original and its responses together.")}
-          </small>
-        </>
+        <TranslatedSurvey source={toForm(original)} result={preview} />
       ) : (
         <small>
           {t("Sarvam translates each language directly from")} {t(original.language)}
@@ -99,7 +96,7 @@ export function CampaignTranslation({
           job ? (
             t("Saving…")
           ) : (
-            t("Save copy")
+            t("Save")
           )
         ) : (
           <>

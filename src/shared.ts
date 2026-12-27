@@ -1,4 +1,4 @@
-import type { Field } from "./builder";
+import type { Field, Form } from "./builder";
 import type { ModelProvider } from "./model-tasks";
 export const bulbulLanguages = [
   "English",
@@ -68,10 +68,26 @@ export const speechLocales: Record<Draft["language"], string> = {
   Sindhi: "sd-IN",
   Urdu: "ur-IN",
 };
-export type Survey = Draft & { id: string };
+export type Survey = Draft & { id: string; translations?: Form[] };
+
+export function surveyVersion(
+  survey: Survey | undefined,
+  language?: Language | null,
+): Survey | undefined {
+  if (!survey || !language || language === survey.language) return survey;
+  const version = survey.translations?.find((item) => item.language === language);
+  if (version)
+    return { id: survey.id, ...version, questions: version.fields.map((field) => field.text) };
+}
+
+export function surveyLanguages(survey: Survey) {
+  return [survey.language, ...(survey.translations ?? []).map((version) => version.language)];
+}
+
 export type Call = {
   id: string;
   surveyId: string;
+  surveyLanguage?: Language | null;
   campaignId?: string | null;
   mode: "practice" | "phone";
   status: string;

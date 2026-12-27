@@ -1,13 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { and, desc, eq } from "drizzle-orm";
-import { type Context, Hono } from "hono";
-import { stream } from "hono/streaming";
+import { Hono } from "hono";
 import { z } from "zod";
 import { discussion, proposalRequest } from "../assistant";
 import { chatTarget } from "../assistant-history";
-import { formSchema, phoneCompatible, toDraft } from "../builder";
+import { formSchema, phoneCompatible, toDraft, toForm } from "../builder";
 import { assignedModel, assistantModel } from "../model-tasks";
-import { hasCalling, languages } from "../shared";
+import { hasCalling, languages, surveyVersion } from "../shared";
 import type { assistant } from "./assistant";
 import { assistantTurn } from "./assistant-actions";
 import { assistantContext } from "./assistant-context";
@@ -24,11 +24,14 @@ import type { Database } from "./db";
 import { demoRoutes } from "./demo";
 import { type DispatchConfig, dispatchRoutes, queueDirect, suppressRun } from "./dispatch";
 import { modelConfig, modelId } from "./model-config";
+import { modelResponse } from "./model-response";
 import { rehearsalRoutes } from "./rehearsal";
 import { responseRoutes } from "./responses";
 import { resultRoutes } from "./results";
 import { type Dial, phone } from "./sarvam";
 import { calls, dispatchJobs, surveysTable as table } from "./schema";
+import { sameStructure } from "./translate";
+import { savedQuestion } from "./turn-translation";
 import { turnRoutes } from "./turns";
 
 const legacy = z.object({
@@ -38,7 +41,17 @@ const legacy = z.object({
   questions: z.array(z.string().trim().min(1).max(400)).min(1).max(10),
 });
 const draft = z.union([legacy, formSchema.transform(toDraft)]);
+const additions = z.object({
+  translations: z
+    .array(formSchema)
+    .min(1)
+    .max(languages.length - 1),
+});
+const invalidTranslation = {
+  error: "The translation could not be validated. Your survey is unchanged.",
+};
 const start = z.object({
+  language: z.enum(languages).optional(),
   mode: z.literal("phone"),
   id: z.uuid(),
   phone,
@@ -48,47 +61,6 @@ const start = z.object({
 });
 function digest(text: string) {
   return createHash("sha256").update(text).digest();
-}
-
-// Long tool calls can outlast an idle HTTP connection. Only opted-in clients
-// receive a streaming 200. Leading whitespace keeps the result valid JSON,
-// and no partial model output is sent before validation finishes.
-function assistantResponse(
-  c: Context,
-  run: (signal: AbortSignal, progress?: (name: string) => void) => Promise<Response>,
-) {
-  const protocol = c.req.header("X-Boli-Stream");
-  const activity = protocol === "activity";
-  if (!activity && protocol !== "1") return run(c.req.raw.signal);
-  c.header("Content-Type", activity ? "application/x-ndjson" : "application/json; charset=utf-8");
-  c.header("Cache-Control", "no-store, no-transform");
-  c.header("X-Accel-Buffering", "no");
-  return stream(c, async (output) => {
-    const stop = new AbortController();
-    output.onAbort(() => stop.abort());
-    const signal = AbortSignal.any([c.req.raw.signal, stop.signal]);
-    await output.write("\n");
-    if (signal.aborted) return;
-    const timer = setInterval(() => {
-      if (!signal.aborted) void output.write("\n");
-    }, 4000);
-    try {
-      const result = await run(
-        signal,
-        activity
-          ? (tool) => {
-              if (!signal.aborted) void output.write(`${JSON.stringify({ tool })}\n`);
-            }
-          : undefined,
-      );
-      if (!signal.aborted)
-        await output.write(
-          activity ? `${JSON.stringify({ result: await result.json() })}\n` : await result.text(),
-        );
-    } finally {
-      clearInterval(timer);
-    }
-  });
 }
 
 export function surveys(
@@ -128,13 +100,15 @@ export function surveys(
           .set({ quality: participation, participation, answers: null })
           .where(eq(calls.runId, runId));
       },
-      async (surveyId) => {
+      async (surveyId, decision) => {
         if (!operator) return;
         const [owned] = await db
-          .select({ id: table.id })
+          .select()
           .from(table)
           .where(and(eq(table.id, surveyId), eq(table.ownerId, operator)));
         if (!owned) return;
+        const prompt = savedQuestion(owned, decision);
+        if (prompt) return prompt;
         return (await models.speech(operator)) ?? (ai?.enabled(operator) ? ai.speech : undefined);
       },
     ),
@@ -147,6 +121,7 @@ export function surveys(
     reason: dispatchJobs.reason,
     id: calls.id,
     surveyId: calls.surveyId,
+    surveyLanguage: calls.surveyLanguage,
     mode: calls.mode,
     campaignId: calls.campaignId,
     status: calls.status,
@@ -296,7 +271,7 @@ export function surveys(
       if (recent.length >= 8)
         return c.json({ error: "Chat limit reached. Try again in a minute." }, 429);
       chatRequests.set(id, [...recent, now]);
-      return assistantResponse(c, async (signal, progress) => {
+      return modelResponse(c, async (signal, report) => {
         try {
           const context = await assistantContext(db, id, input.data, body?.page);
           if (!context)
@@ -305,7 +280,14 @@ export function surveys(
               { status: 400 },
             );
           const { messages, builder, scope } = context;
-          const turn = assistantTurn(db, id, input.data, builder, scope, progress);
+          const turn = assistantTurn(
+            db,
+            id,
+            input.data,
+            builder,
+            scope,
+            report && ((tool) => report({ tool })),
+          );
           const content = custom
             ? await models.chat(
                 id,
@@ -348,7 +330,7 @@ export function surveys(
     if (action) return c.notFound();
     const input = proposalRequest.safeParse(body);
     if (!input.success) return c.json({ error: "Check the request and current questions." }, 400);
-    return assistantResponse(c, async (signal) => {
+    return modelResponse(c, async (signal) => {
       try {
         const context =
           run &&
@@ -402,13 +384,47 @@ export function surveys(
     });
   });
   api.post("/workspace/surveys", async (c) => {
-    const input = draft.safeParse(await c.req.json().catch(() => null));
+    const body = await c.req.json().catch(() => null);
+    const input = draft.safeParse(body);
     if (!input.success) return c.json({ error: "Check the title, language and questions" }, 400);
+    const batch = additions.partial().safeParse(body);
+    if (!batch.success) return c.json(invalidTranslation, 400);
+    const translations = batch.data.translations ?? [];
+    const seen = new Set([input.data.language]);
+    for (const version of translations) {
+      if (seen.has(version.language) || !sameStructure(toForm(input.data), version))
+        return c.json(invalidTranslation, 400);
+      seen.add(version.language);
+    }
     const [survey] = await db
       .insert(table)
-      .values({ ...input.data, ownerId: c.get("userId") })
+      .values({ ...input.data, translations, ownerId: c.get("userId") })
       .returning();
     return c.json(survey, 201);
+  });
+  api.post("/workspace/surveys/:id/translations", async (c) => {
+    const id = z.uuid().safeParse(c.req.param("id"));
+    const batch = additions.safeParse(await c.req.json().catch(() => null));
+    if (!id.success || !batch.success) return c.json(invalidTranslation, 400);
+    const owner = and(eq(table.id, id.data), eq(table.ownerId, c.get("userId")));
+    return db.transaction(async (tx) => {
+      // Serialize concurrent additions without replacing a version already used by a call.
+      const [survey] = await tx.select().from(table).where(owner).for("update");
+      if (!survey) return c.json({ error: "Survey not found." }, 404);
+      const source = formSchema.safeParse(toForm(survey));
+      if (!source.success) return c.json(invalidTranslation, 400);
+      const translations = [...survey.translations];
+      for (const version of batch.data.translations) {
+        if (version.language === survey.language || !sameStructure(source.data, version))
+          return c.json(invalidTranslation, 400);
+        const existing = translations.find((v) => v.language === version.language);
+        if (existing) {
+          if (!isDeepStrictEqual(existing, version)) return c.json(invalidTranslation, 409);
+        } else translations.push(version);
+      }
+      const [updated] = await tx.update(table).set({ translations }).where(owner).returning();
+      return c.json(updated);
+    });
   });
   api.post("/workspace/surveys/:id/calls", async (c) => {
     const parsed = start.safeParse(await c.req.json().catch(() => null));
@@ -416,11 +432,13 @@ export function surveys(
     if (!parsed.success || !surveyId.success)
       return c.json({ error: "Check call details and consent" }, 400);
     const input = parsed.data;
-    const [survey] = await db
+    const [original] = await db
       .select()
       .from(table)
       .where(and(eq(table.id, surveyId.data), eq(table.ownerId, c.get("userId"))));
-    if (!survey) return c.json({ error: "Survey not found" }, 404);
+    if (!original) return c.json({ error: "Survey not found" }, 404);
+    const survey = surveyVersion(original, input.language);
+    if (!survey) return c.json(invalidTranslation, 400);
     if (!hasCalling(survey.language))
       return c.json({ error: "Choose a language supported by Sarvam Voice Agents." }, 400);
     if (!phoneCompatible(survey.fields))
@@ -435,6 +453,7 @@ export function surveys(
       .values({
         id: input.id,
         surveyId: survey.id,
+        surveyLanguage: survey.language,
         mode: input.mode,
         status: "pending",
         callbackHash: digest(token).toString("hex"),

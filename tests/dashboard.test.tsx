@@ -201,7 +201,13 @@ test("a single confirmed call is submitted once and monitored with GET by exact 
     requests.push(path);
     if (body) {
       id = (body as { id: string }).id;
-      expect(body).toEqual({ id, mode: "phone", phone: "+15550100123", consent: true });
+      expect(body).toEqual({
+        id,
+        mode: "phone",
+        language: "English",
+        phone: "+15550100123",
+        consent: true,
+      });
       return { id } as T;
     }
     return { ...history, id, answers: ["Yes", null, null] } as T;

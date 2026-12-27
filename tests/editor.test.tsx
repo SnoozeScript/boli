@@ -5,7 +5,7 @@ import { Agent } from "../src/web/builder/Agent";
 import { LogicEditor } from "../src/web/builder/Logic";
 import { Panel } from "../src/web/builder/Panel";
 import { FieldPicker, Question, withType } from "../src/web/builder/Question";
-import { Translation } from "../src/web/builder/SurveyTools";
+import { Translation, TranslationProgress } from "../src/web/builder/SurveyTools";
 import { TranslatedSurvey } from "../src/web/builder/TranslatedSurvey";
 
 test("the field picker offers every type and clears incompatible settings", () => {
@@ -107,34 +107,46 @@ test("a fallback link can be retargeted, but cannot accidentally gain a conditio
   expect(html).toContain("Add check");
 });
 
-test("language changes on completed forms offer Sarvam review or require confirmation of manual wording", () => {
-  const props = {
-    form: { language: "English" as const, title: "Test", fields: [blank("First?")] },
-    initialTarget: "Hindi" as const,
-    close: () => {},
-    apply: () => {},
-    saveCopy: async () => "copy",
-    manual: () => {},
-  };
+test("translation is an explicit action and excludes original and saved languages", () => {
+  const form = { language: "English" as const, title: "Test", fields: [blank("First?")] };
+  const props = { form, close: () => {}, save: async () => {}, saveLabel: "Add languages" };
   const disabled = renderToStaticMarkup(<Translation {...props} enabled={false} />);
-  expect(disabled).toContain("Questions and choices will stay as written.");
-  expect(disabled).toContain("Change language only");
-  expect(disabled).not.toContain("Already written in");
-  expect(disabled).not.toContain("Translate survey");
+  expect(disabled).toContain("Set up AI models");
+  expect(disabled).not.toContain('type="checkbox"');
   const ready = renderToStaticMarkup(<Translation {...props} enabled />);
   expect(ready).toContain("Translate survey");
   expect(ready).toContain("Translate to");
-  expect(ready).not.toContain("Add languages");
-  expect(ready).toContain("Change language only");
-  expect(ready).not.toContain("Already written in");
-  const multiple = renderToStaticMarkup(
-    <Translation {...props} initialTarget={undefined} manual={undefined} enabled />,
+  expect(ready).toContain("Select all");
+  expect(ready.match(/type="checkbox"/g)).toHaveLength(22);
+  expect(ready).not.toContain("Change language only");
+  expect(ready).toContain("Voice Agents");
+  expect(ready).toContain("Translation and transcription");
+  const saved = renderToStaticMarkup(
+    <Translation {...props} enabled stored={[{ ...form, language: "Hindi" }]} />,
   );
-  expect(multiple).toContain("Select all");
-  expect(multiple.match(/type="checkbox"/g)).toHaveLength(22);
-  expect(multiple).not.toContain("Change language only");
-  expect(multiple).toContain("Voice Agents");
-  expect(multiple).toContain("Translation and transcription");
+  expect(saved).toContain("Saved · Hindi");
+  expect(saved.match(/type="checkbox"/g)).toHaveLength(21);
+});
+
+test("translation meter shows term progress and reaches ten only for validated versions", () => {
+  const meter = (completed: number, fraction: number, failed = 0) =>
+    renderToStaticMarkup(
+      <TranslationProgress
+        active={completed + failed < 2 ? "Hindi" : undefined}
+        total={2}
+        completed={completed}
+        fraction={fraction}
+        failed={failed}
+      />,
+    );
+  expect(meter(0, 0)).toContain('aria-valuenow="0"');
+  expect(meter(0, 0.5)).toContain('aria-valuenow="2.5"');
+  expect(meter(1, 0)).toContain("Translating into Hindi");
+  expect(meter(1, 0, 1)).toContain("1 failed");
+  expect(meter(1, 0, 1)).not.toContain("Completed");
+  expect(meter(2, 0)).toContain("Completed");
+  expect(meter(2, 0)).toContain('aria-valuenow="10"');
+  expect(meter(2, 0).match(/width:100%/g)).toHaveLength(10);
 });
 
 test("review shows translated choices and flags unchanged text but accepts numeric ratings", () => {

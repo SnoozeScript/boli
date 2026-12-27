@@ -7,14 +7,21 @@ import {
   X,
 } from "lucide-react";
 import { useContext, useEffect, useLayoutEffect, useState } from "react";
-import type { Call, Survey } from "../shared";
+import { type Call, type Survey, surveyVersion } from "../shared";
 import { useInterfaceLocale, useTranslation } from "./Language";
 import { AnswerList, Records, SurveyFilter, surveyAnswers } from "./Records";
 import { SetAssistantView, Toolbar } from "./Sidebar";
 
 type RecordRow = Pick<
   Call,
-  "id" | "surveyId" | "mode" | "campaignId" | "createdAt" | "quality" | "spokenLanguage"
+  | "id"
+  | "surveyId"
+  | "mode"
+  | "campaignId"
+  | "createdAt"
+  | "quality"
+  | "spokenLanguage"
+  | "surveyLanguage"
 > & {
   answers: (string | null)[];
   finishedAt: string | null;
@@ -226,7 +233,7 @@ export function ResponsesPage({
           <section aria-label={t("Saved answers")} className="response-list">
             <Records>
               {data.items.map((item) => {
-                const s = byId.get(item.surveyId);
+                const s = surveyVersion(byId.get(item.surveyId), item.surveyLanguage);
                 return s ? (
                   <ResponseRow key={item.id} item={item} survey={s} filtered={filtered} />
                 ) : null;

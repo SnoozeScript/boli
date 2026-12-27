@@ -90,6 +90,16 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
           language: "English",
           title: "Transit",
           questions: ["May we continue?", "How many rides?"],
+          translations: [
+            {
+              title: "यात्रा",
+              language: "Hindi",
+              fields: [
+                { ...blank("क्या हम आगे बढ़ें?", "consent"), kind: "yesno" },
+                blank("कितनी यात्राएँ?", "rides"),
+              ],
+            },
+          ],
           fields: [
             { ...blank("May we continue?", "consent"), kind: "yesno" },
             blank("How many rides?", "rides"),
@@ -145,6 +155,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       };
       const twoDays = new Date(Date.now() + 172800000).toISOString().slice(0, 10);
       const campaign = {
+        language: "Hindi",
         agentBinding: config.binding,
         id: crypto.randomUUID(),
         phones: ["+12025550102", "+12025550103"],
@@ -220,7 +231,14 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         expect(requests[1]?.users).toContainEqual(
           expect.objectContaining({
             user_identifier: entry.runId,
-            app_variables: expect.objectContaining({ boli_run_id: entry.runId }),
+            app_variables: expect.objectContaining({
+              boli_run_id: entry.runId,
+              survey_title: "यात्रा",
+            }),
+            app_overrides: expect.objectContaining({
+              initial_language_name: "Hindi",
+              initial_bot_message: expect.stringContaining("किस भाषा"),
+            }),
           }),
         );
         expect(

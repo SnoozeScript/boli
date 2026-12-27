@@ -4,7 +4,7 @@ import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { canAskParticipation, phoneCompatible } from "../builder";
 import { windowError, type Zone } from "../campaign-plan";
-import { hasCalling, type Survey } from "../shared";
+import { hasCalling, type Survey, surveyVersion } from "../shared";
 import type { Database } from "./db";
 import {
   allowedHours,
@@ -317,11 +317,12 @@ async function reserve(
   const result = await db.transaction(async (tx) => {
     await dispatchLock(tx);
     const now = new Date();
-    const [saved] = await tx
+    const [original] = await tx
       .select()
       .from(surveysTable)
       .where(and(eq(surveysTable.id, survey.id), eq(surveysTable.ownerId, config.ownerId)))
       .for("share");
+    const saved = surveyVersion(original, survey.language);
     if (!saved) return { code: 403, error: "This survey is unavailable." } as const;
     const [previous] = await tx.select().from(jobs).where(eq(jobs.id, id));
     const approvedAt = previous?.approvedAt ?? now;
@@ -368,7 +369,13 @@ async function reserve(
       };
     });
     const callbackHash = createHash("sha256").update(callbackToken(config, id)).digest("hex");
-    const base = { id, surveyId: saved.id, agentVersion: config.agentVersion, callbackHash };
+    const base = {
+      id,
+      surveyId: saved.id,
+      surveyLanguage: saved.language,
+      agentVersion: config.agentVersion,
+      callbackHash,
+    };
     const reservation = batch
       ? await tx
           .insert(campaigns)

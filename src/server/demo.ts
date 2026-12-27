@@ -6,7 +6,8 @@ import { translationInput, turnInput } from "../voice-survey";
 import type { assistant } from "./assistant";
 import type { modelConfig } from "./model-config";
 import { ModelError } from "./model-endpoint";
-import { ProUnavailable, type sarvamModels } from "./sarvam-models";
+import { modelResponse } from "./model-response";
+import { ProUnavailable, type sarvamModels, TranslationLimit } from "./sarvam-models";
 
 const prompt = z.object({
   pro: z.boolean().default(false),
@@ -79,8 +80,9 @@ export function demoRoutes(
     await next();
   });
   demo.post("/translate", async (c) => {
-    const speech = c.get("speech");
-    if (!speech.translate) return c.notFound();
+    const { translate } = c.get("speech");
+    if (!translate)
+      return c.json({ error: "Add a Sarvam model to enable voice and translation." }, 403);
     const input = translationInput.safeParse(await c.req.json().catch(() => null));
     if (!input.success)
       return c.json({ error: "Choose a different language for a complete survey." }, 400);
@@ -88,18 +90,36 @@ export function demoRoutes(
     if ((translationCooldown.get(key) ?? 0) > Date.now())
       return c.json({ error: "Wait 15 seconds before trying again." }, 429);
     // Block duplicates throughout a slow translation. Only successful copies need a cooldown.
-    translationCooldown.set(key, Infinity);
-    try {
-      const form = await speech.translate(input.data.form, input.data.target, c.req.raw.signal);
-      translationCooldown.set(key, Date.now() + 15000);
-      return c.json(form);
-    } catch {
-      translationCooldown.delete(key);
-      return c.json(
-        { error: "The translation could not be validated. Your survey is unchanged." },
-        502,
-      );
-    }
+    return modelResponse(c, async (signal, report) => {
+      translationCooldown.set(key, Infinity);
+      try {
+        const form = await translate(
+          input.data.form,
+          input.data.target,
+          signal,
+          report && ((progress) => report({ progress })),
+        );
+        signal.throwIfAborted();
+        translationCooldown.set(key, Date.now() + 15000);
+        return Response.json(form);
+      } catch (error) {
+        translationCooldown.delete(key);
+        if (error instanceof TranslationLimit)
+          return Response.json(
+            { error: "Translation limit reached. Try again in a minute." },
+            { status: 429 },
+          );
+        return Response.json(
+          {
+            error:
+              error instanceof z.ZodError
+                ? "The translation could not be validated. Your survey is unchanged."
+                : "Could not translate this version.",
+          },
+          { status: 502 },
+        );
+      }
+    });
   });
   demo.post("/turn", async (c) => {
     const speech = c.get("speech");

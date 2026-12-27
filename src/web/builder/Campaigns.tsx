@@ -1,7 +1,7 @@
 import { PhoneOutgoing, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { callingWindow, windowError, windowMinutes, type Zone, zones } from "../../campaign-plan";
-import { type Draft, hasCalling, type Language, type Survey } from "../../shared";
+import { hasCalling, type Language, type Survey, surveyVersion } from "../../shared";
 import { Dropdown } from "../Dropdown";
 import { surveyOptions, useInterfaceLocale, useTranslation } from "../Language";
 import { Participation } from "../Participation";
@@ -109,7 +109,7 @@ export function Campaigns({
   setup,
   survey: original,
   canTranslate = false,
-  onCopy,
+  onSurvey,
   close,
   request,
 }: {
@@ -118,21 +118,18 @@ export function Campaigns({
   language: Language;
   live: boolean;
   setup?: () => void;
-  survey?: Draft;
+  survey?: Survey;
   canTranslate?: boolean;
-  onCopy?: (survey: Survey) => void;
+  onSurvey?: (survey: Survey) => void;
   close: () => void;
   request: <T>(path: string, body?: unknown) => Promise<T>;
 }) {
   const t = useTranslation();
 
   const uiLocale = useInterfaceLocale();
-  const sourceLanguage = original?.language ?? initialLanguage;
-  const [language, setLanguage] = useState(sourceLanguage);
-  const [copies, setCopies] = useState<Partial<Record<Language, Survey>>>({});
-  const copy = copies[language];
-  const survey = language === sourceLanguage ? original : copy;
-  const surveyId = language === sourceLanguage ? id : copy?.id;
+  const [language, setLanguage] = useState(initialLanguage);
+  const survey = surveyVersion(original, language);
+  const surveyId = !original || survey ? id : undefined;
   const path = surveyId && `surveys/${surveyId}/campaigns`;
   const details = path && `${path}?details=true`;
   const [key] = useState(() => crypto.randomUUID());
@@ -221,6 +218,7 @@ export function Campaigns({
     try {
       await request(path, {
         ...fields,
+        language,
         phones: list.phones,
         id: key,
         consent: true,
@@ -441,7 +439,6 @@ export function Campaigns({
                     setLanguage(next as Language);
                     setConsented(false);
                     setParticipation(undefined);
-                    setData(undefined);
                     setError("");
                   }}
                 />
@@ -453,14 +450,12 @@ export function Campaigns({
                 <CampaignTranslation
                   original={original}
                   target={language}
-                  copy={copy}
                   enabled={canTranslate}
                   busy={busy}
                   setBusy={setBusy}
                   request={request}
-                  onCopy={(saved) => {
-                    setCopies((previous) => ({ ...previous, [saved.language]: saved }));
-                    onCopy?.(saved);
+                  onSurvey={(saved) => {
+                    onSurvey?.(saved);
                   }}
                 />
               )}

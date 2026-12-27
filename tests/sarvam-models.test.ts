@@ -119,6 +119,7 @@ test("Bulbul returns MP3 bytes and Saaras receives the browser capture as multip
     expect(JSON.parse(String(init?.body))).toEqual({
       model: "bulbul:v4-flash",
       speaker: "ipsita_or_customer",
+      pace: 0.9,
       text: "ପାଣି",
       language_code: "od-IN",
       output_audio_codec: "mp3",
@@ -346,6 +347,17 @@ test("a batch can translate the same branch into four languages without cooldown
         { options: [`${code}-IN Tap`, `${code}-IN Well`] },
         { rules: [{ source: "q", value: `${code}-IN Well` }] },
       ],
+    });
+  }
+});
+
+test("translation reports provider throttling and permits a retry without leaking provider text", async () => {
+  const app = demo(async () => new Response("private diagnostics", { status: 429 }));
+  for (let i = 0; i < 2; i++) {
+    const res = await app.request("/demo/translate", jsonPost({ form: result, target: "English" }));
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({
+      error: "Translation limit reached. Try again in a minute.",
     });
   }
 });

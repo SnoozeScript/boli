@@ -3,8 +3,17 @@ import { useEffect, useState } from "react";
 import { phoneCompatible } from "../builder";
 import { internationalNumber } from "../campaign-plan";
 import { decimalDigits } from "../language";
-import { type Call, hasCalling, type Survey, type Workspace } from "../shared";
+import {
+  type Call,
+  hasCalling,
+  type Language,
+  type Survey,
+  surveyLanguages,
+  surveyVersion,
+  type Workspace,
+} from "../shared";
 import { Dialog } from "./builder/Dialog";
+import { Dropdown } from "./Dropdown";
 import { useTranslation } from "./Language";
 import { Participation } from "./Participation";
 
@@ -37,7 +46,7 @@ export function hasResponse(call: Call, survey?: Survey) {
 }
 
 export function callBlockedReason(survey: Survey) {
-  if (!hasCalling(survey.language))
+  if (!surveyLanguages(survey).some(hasCalling))
     return "Translate the survey to a supported language before calling.";
   if (!phoneCompatible(survey.fields))
     return "Replace device inputs with questions that can be answered by phone.";
@@ -62,6 +71,7 @@ export function prepareCall(survey: Survey, request: CallRequest, agent?: Worksp
         {
           id,
           mode: "phone",
+          language: survey.language,
           phone,
           consent,
           ...(agent ? { agentBinding: agent.binding } : {}),
@@ -172,10 +182,13 @@ export function CallResult({
   );
 }
 
-export function DirectCall({ survey, request, onUpdate, close, agent }: Props) {
+export function DirectCall({ survey: original, request, onUpdate, close, agent }: Props) {
   const t = useTranslation();
 
-  const [attempt] = useState(() => prepareCall(survey, request, agent));
+  const choices = surveyLanguages(original).filter(hasCalling);
+  const [language, setLanguage] = useState(choices[0] ?? original.language);
+  const survey = surveyVersion(original, language) ?? original;
+  const [attempt, setAttempt] = useState(() => prepareCall(survey, request, agent));
   const [phone, setPhone] = useState("");
   const validPhone = internationalNumber.test(phone);
   const [field, setField] = useState<string>();
@@ -237,6 +250,25 @@ export function DirectCall({ survey, request, onUpdate, close, agent }: Props) {
             {status && ` · ${t("to")} •••• ${phone.slice(-4)}`}
           </small>
         </div>
+        {!status && choices.length > 1 && (
+          <label>
+            {t("Starting language")}
+            <Dropdown
+              aria-label={t("Starting language")}
+              value={language}
+              disabled={sending}
+              options={choices.map((value) => ({ value, label: t(value) }))}
+              onValueChange={(value) => {
+                const next = surveyVersion(original, value as Language);
+                if (!next) return;
+                setLanguage(next.language);
+                setAttempt(prepareCall(next, request, agent));
+                setConsent(false);
+                setField(undefined);
+              }}
+            />
+          </label>
+        )}
         {attempt.blocked ? (
           <>
             <p>{t(attempt.blocked)}</p>

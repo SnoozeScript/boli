@@ -5,7 +5,7 @@ import { z } from "zod";
 import { phoneCompatible } from "../builder";
 import { callOverrides } from "../call-languages";
 import { attemptsPerSecond, callingWindow, recipientLimit, windowError } from "../campaign-plan";
-import { hasCalling, type Survey } from "../shared";
+import { hasCalling, languages, type Survey, surveyVersion } from "../shared";
 import type { Database } from "./db";
 import { type DispatchConfig, queueCampaign } from "./dispatch";
 import { DispatchRejected, isDispatchRejection, routeBinding } from "./dispatch-policy";
@@ -19,6 +19,7 @@ const schedule = z
   .object({
     id: z.uuid(),
     name: z.string().trim().min(1).max(80),
+    language: z.enum(languages).optional(),
     date: z.iso.date(),
     from: time,
     to: time,
@@ -259,10 +260,10 @@ export function campaignRoutes(
   api.post(path, async (c) => {
     if (!client) return c.json({ error: "Campaigns disabled." }, 403);
     const body = await c.req.json().catch(() => null);
-    const survey = c.get("survey");
+    const original = c.get("survey");
     const check = z.object({ check: z.uuid() }).strict().safeParse(body);
     if (check.success) {
-      const where = and(eq(table.id, check.data.check), eq(table.surveyId, survey.id));
+      const where = and(eq(table.id, check.data.check), eq(table.surveyId, original.id));
       const [row] = await db.select().from(table).where(where);
       if (row && dispatch) {
         const [job] = await db
@@ -293,10 +294,6 @@ export function campaignRoutes(
         return c.json({ error: "Could not refresh campaign status." }, 502);
       }
     }
-    if (!hasCalling(survey.language))
-      return c.json({ error: "Sarvam Voice Agents cannot call in this survey language." }, 400);
-    if (!phoneCompatible(survey.fields))
-      return c.json({ error: "Device inputs cannot be collected over the phone." }, 400);
     const parsed = schedule.safeParse(body);
     if (!parsed.success)
       return c.json(
@@ -306,6 +303,12 @@ export function campaignRoutes(
         },
         400,
       );
+    const survey = surveyVersion(original, parsed.data.language);
+    if (!survey) return c.json({ error: "Invalid survey." }, 400);
+    if (!hasCalling(survey.language))
+      return c.json({ error: "Sarvam Voice Agents cannot call in this survey language." }, 400);
+    if (!phoneCompatible(survey.fields))
+      return c.json({ error: "Device inputs cannot be collected over the phone." }, 400);
     const reviewed = z.object({ agentBinding: z.literal(client.agent.binding) }).safeParse(body);
     if (!reviewed.success)
       return c.json(
@@ -329,6 +332,7 @@ export function campaignRoutes(
         start,
         end,
         surveyId: survey.id,
+        surveyLanguage: survey.language,
         recipients: phones.length,
         agentVersion: client.agent.version,
         signed: client.signed,

@@ -1,0 +1,137 @@
+import { expect, test } from "bun:test";
+import { blank, type Form } from "../src/builder";
+import { callGreetings, callOverrides } from "../src/call-languages";
+import type { Auth } from "../src/server/auth";
+import { database, migrate } from "../src/server/db";
+import { user } from "../src/server/schema";
+import { surveys } from "../src/server/surveys";
+import { callingLanguages, type Survey, surveyLanguages, surveyVersion } from "../src/shared";
+import { readTranslation } from "../src/web/builder/TranslatedSurvey";
+
+const english: Form = {
+  title: "Travel",
+  language: "English",
+  fields: [{ ...blank("How?", "q1"), kind: "single", options: ["Bus", "Train"] }],
+};
+const hindi: Form = {
+  title: "यात्रा",
+  language: "Hindi",
+  fields: [{ ...blank("कैसे?", "q1"), kind: "single", options: ["बस", "रेल"] }],
+};
+
+test("translation errors survive streams, broken gateways and interrupted responses", async () => {
+  const headers = { "Content-Type": "application/x-ndjson" };
+  for (const response of [
+    new Response("<html>Gateway error</html>", { status: 504 }),
+    new Response(""),
+    new Response('{"progress":0.25}\n', { headers }),
+    new Response('{"result":{"error":"Could not translate this version."}}\n', { headers }),
+  ]) {
+    await expect(readTranslation(response, english, "Hindi")).rejects.toThrow(
+      "Could not translate this version.",
+    );
+  }
+  await expect(
+    readTranslation(new Response(null, { status: 429 }), english, "Hindi"),
+  ).rejects.toThrow("Translation limit");
+  await expect(
+    readTranslation(
+      Response.json({ error: "Wait 15 seconds before trying again." }, { status: 429 }),
+      english,
+      "Hindi",
+    ),
+  ).rejects.toThrow("Wait 15 seconds");
+  expect(await readTranslation(Response.json(hindi), english, "Hindi")).toEqual(hindi);
+});
+
+test("all eleven call languages have a greeting, and unsupported calls are blocked", () => {
+  expect(Object.keys(callGreetings).sort()).toEqual([...callingLanguages].sort());
+  for (const language of callingLanguages) {
+    const overrides = callOverrides(language);
+    expect(overrides.initial_language_name).toBe(language);
+    expect(overrides.initial_bot_message).toEndWith("?");
+  }
+  expect(() => callOverrides("Assamese")).toThrow();
+});
+
+test.skipIf(!process.env.TEST_DATABASE_URL)(
+  "languages persist together across reload, concurrent additions, practice and calling",
+  async () => {
+    const db = database(process.env.TEST_DATABASE_URL);
+    try {
+      await migrate(db);
+      const owner = crypto.randomUUID();
+      await db.insert(user).values({ id: owner, name: "Test", email: `${owner}@example.test` });
+      let uid: string = owner;
+      const auth = { api: { getSession: async () => ({ user: { id: uid } }) } } as unknown as Auth;
+      const origin = "http://localhost:5173";
+      const dialed: Survey[] = [];
+      const api = surveys(
+        db,
+        auth,
+        origin,
+        async (survey) => {
+          dialed.push(survey);
+          return crypto.randomUUID();
+        },
+        owner,
+      );
+      const post = (path: string, body: unknown) =>
+        api.request(`/workspace/surveys${path}`, {
+          method: "POST",
+          headers: { origin, "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      const created = await post("", { ...english, translations: [hindi] });
+      expect(created.status).toBe(201);
+      const survey = (await created.json()) as Survey;
+      expect(surveyLanguages(survey)).toEqual(["English", "Hindi"]);
+      const add = (version: Form) =>
+        post(`/${survey.id}/translations`, { translations: [version] });
+      const tamil: Form = { ...english, language: "Tamil" };
+      uid = crypto.randomUUID();
+      expect((await add(tamil)).status).toBe(404);
+      uid = owner;
+      expect((await add(english)).status).toBe(400);
+      expect((await add({ ...tamil, fields: [blank("Different?", "q2")] })).status).toBe(400);
+      expect((await add({ ...hindi, title: "Different" })).status).toBe(409);
+      expect((await add(hindi)).status).toBe(200);
+      const responses = await Promise.all([add(tamil), add({ ...english, language: "Assamese" })]);
+      expect(responses.map((r) => r.status)).toEqual([200, 200]);
+      const data = (await (await api.request("/workspace/data")).json()) as { surveys: Survey[] };
+      expect(data.surveys).toHaveLength(1);
+      const saved = data.surveys[0];
+      if (!saved) throw new Error("Survey missing");
+      expect(saved.id).toBe(survey.id);
+      expect(surveyLanguages(saved).sort()).toEqual(["Assamese", "English", "Hindi", "Tamil"]);
+      expect(surveyVersion(saved, "English")?.questions).toEqual(["How?"]);
+      expect(surveyVersion(saved, "Hindi")?.questions).toEqual(["कैसे?"]);
+      expect(surveyVersion(saved, "Marathi")).toBeUndefined();
+      const practice = await post(`/${saved.id}/test-responses`, {
+        id: crypto.randomUUID(),
+        language: "Hindi",
+        answers: ["बस"],
+      });
+      expect(practice.status).toBe(201);
+      const history = await (await api.request("/workspace/responses?mode=practice")).json();
+      expect(history).toMatchObject({
+        total: 1,
+        items: [{ surveyId: saved.id, surveyLanguage: "Hindi", answers: ["बस"] }],
+      });
+      const call = (language: string) =>
+        post(`/${saved.id}/calls`, {
+          id: crypto.randomUUID(),
+          mode: "phone",
+          phone: "+12025550123",
+          language,
+          consent: true,
+        });
+      expect((await call("Assamese")).status).toBe(400);
+      expect((await call("Marathi")).status).toBe(400);
+      expect((await call("Hindi")).status).toBe(202);
+      expect(dialed).toMatchObject([{ id: saved.id, language: "Hindi", questions: ["कैसे?"] }]);
+    } finally {
+      await db.$client.close();
+    }
+  },
+);

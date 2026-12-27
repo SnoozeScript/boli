@@ -118,6 +118,9 @@ test("transcription accepts every locale and Bulbul sends only supported languag
       sent++;
       const body = JSON.parse(String(init?.body));
       expect(body.language_code).toBe(languageCode(language));
+      expect(body.pace).toBe(0.9);
+      if (language === "English") expect(body.speaker).toBe("simran_en_customer");
+      if (language === "Hindi") expect(body.speaker).toBe("ritu_hi_customer_utility");
       expect(body.speaker).toContain(`_${speechLocales[language].split("-")[0]}_`);
       return Response.json({ audios: ["SUQz"] });
     });

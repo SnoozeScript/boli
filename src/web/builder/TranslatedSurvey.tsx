@@ -1,12 +1,44 @@
 import { type Form, formSchema } from "../../builder";
 import type { Language } from "../../shared";
 import { useTranslation } from "../Language";
+import { readModelResponse } from "../model-response";
 import { spokenLabels } from "./labels";
-import { demo } from "./voice";
 
-export async function translateSurvey(form: Form, target: Language, signal: AbortSignal) {
-  const response = await demo("translate", JSON.stringify({ form, target }), signal);
-  const result = formSchema.safeParse(await response.json());
+export async function translateSurvey(
+  form: Form,
+  target: Language,
+  signal: AbortSignal,
+  onProgress?: (fraction: number) => void,
+) {
+  const response = await fetch("/api/workspace/demo/translate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Boli-Stream": "activity" },
+    body: JSON.stringify({ form, target }),
+    signal,
+  }).catch(() => {
+    signal.throwIfAborted();
+    throw new Error("Could not reach Boli. Try again.");
+  });
+  return readTranslation(response, form, target, onProgress);
+}
+
+export async function readTranslation(
+  response: Response,
+  form: Form,
+  target: Language,
+  onProgress?: (fraction: number) => void,
+) {
+  const data = await readModelResponse(response, ({ progress }) => {
+    if (typeof progress === "number" && progress > 0 && progress < 1) onProgress?.(progress);
+  }).catch(() => null);
+  if (typeof data?.error === "string" && data.error.trim()) throw new Error(data.error);
+  if (!response.ok || !data) {
+    if (response.status === 401) throw new Error("Sign in to continue.");
+    if (response.status === 429)
+      throw new Error("Translation limit reached. Try again in a minute.");
+    throw new Error("Could not translate this version.");
+  }
+  const result = formSchema.safeParse(data);
   if (
     !result.success ||
     result.data.language !== target ||

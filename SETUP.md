@@ -111,13 +111,12 @@ Boli stores each key encrypted with AES-256-GCM using a key derived from `BETTER
 
 Use the language selector on the home page, in the account menu, on your profile or in the builder toolbar. Boli starts in English and remembers your **Interface language** in this browser. The [interface catalogs](src/web/locales) load on demand without a Sarvam key. Switching languages keeps the draft, answers and survey language intact. New insights request the interface language. Technical identifiers, some service errors and recorded demo media remain in their original language.
 
-Set **Survey language** separately when creating or editing a survey. All 23 languages support drafting, saving and typed practice. Changing this setting alone does not rewrite questions. To create translated copies, configure Sarvam and use **Translate survey**. Built-in answers display in the survey language during practice and retain stable values for branching and storage.
+Set **Survey language** separately when creating or editing a survey. All 23 languages support drafting, saving and typed practice. On a multilingual survey, this selector loads the saved wording for each language. To add more languages, configure Sarvam and use **Translate**. Built-in answers display in the survey language during practice and retain stable values for branching and storage.
 
 | Languages | Sarvam features |
 |---|---|
 | Bengali, English, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu | [Translation](https://docs.sarvam.ai/api-reference/text/translate-text), [Saaras transcription](https://docs.sarvam.ai/api/api-guides-tutorials/models/saaras), [Voice Agents calls](https://docs.sarvam.ai/voice-agents/overview) and [Bulbul audio](https://docs.sarvam.ai/api/api-guides-tutorials/models/bulbul) |
-| Assamese | Translation, transcription and Voice Agents calls |
-| Bodo, Dogri, Kashmiri, Konkani, Maithili, Manipuri, Nepali, Sanskrit, Santali, Sindhi, Urdu | Translation and transcription |
+| Assamese, Bodo, Dogri, Kashmiri, Konkani, Maithili, Manipuri, Nepali, Sanskrit, Santali, Sindhi, Urdu | Translation and transcription |
 
 Browser speech depends on the device's installed languages. Use typed practice when speech is unavailable. Kashmiri, Sindhi and Urdu use right-to-left layout. The [language helpers](src/language.ts) map browser `or-IN` to Sarvam `od-IN` for Odia.
 
@@ -149,9 +148,9 @@ The [AI SDK provider](https://ai-sdk.dev/providers/openai-compatible-providers) 
 
 **Translate survey** sends the title, all question text, choices, built-in spoken labels, sections, rows, hints, guidance, custom messages and relevant condition values to the [translation API](https://docs.sarvam.ai/api-reference/text/translate-text). Both models use formal translation. Automatic selection uses `mayura:v1` for supported pairs up to 1,000 characters and requests native script for Indian languages. Other pairs and longer text use `sarvam-translate:v1`.
 
-Choose one or more languages or use **Select all** for the 22 other languages. Check the count before pressing **Translate**. Each version translates directly from the original and can incur charges. Review the title, questions and choices for each language. Boli flags unchanged text choices for review because names and abbreviations may stay the same. Retry failed languages without repeating successful ones. **Save copy** and **Save all copies** create separate surveys with their own response histories. For a single language, **Apply translation** updates the current draft instead. Yes/no labels keep their original branch values.
+Choose one or more languages or use **Select all** for the 22 other languages. Check the count before pressing **Translate**. Each version translates directly from the original and can incur charges. Review the title, questions and choices for each language. Boli flags unchanged text choices for review because names and abbreviations may stay the same. Retry failed languages without repeating successful ones. **Save survey** creates one ID for a new survey and its reviewed translations. **Add languages** saves additional versions under that ID. Only successful translations are saved. Questions and responses stay together when you switch languages. Editing the questionnaire itself still uses **Save as copy** to preserve existing responses. Yes/no labels keep their original branch values.
 
-Changing **Survey language** on a populated survey opens the same picker with that language selected. Use **Change language only** and confirm if the survey is already written in that language. This keeps the current wording and does not call Sarvam. Without Sarvam access, only this manual option is available.
+Use **Survey language** under the title to set the language of an unfinished draft. Once translations are saved, the selector switches between those versions and the original without calling Sarvam. To translate the wording, choose **Translate** beside the language selector or **Translate survey** in Tools. The ten segments track progress, and the counter shows how many languages are ready for review.
 
 **Generate insights** is available after a spoken demo or under **Response insights** on a saved survey. The latter uses up to ten recent responses from your call history. The server sends question definitions and up to 400 characters per answer to the selected insights model, which defaults to `sarvam-105b` with Sarvam enabled. It omits phone and email field values. Free text may still identify participants. Only submit data you have permission to process. Check extracted answers against the originals and the numbered sources for each finding. Reports never replace recorded answers.
 
@@ -239,7 +238,7 @@ Run the probe with `PUBLIC_URL` set to the deployed origin. Compare the fingerpr
 
 ## Connect Sarvam Voice Agents
 
-Keep `LIVE_CALLS=false`. Start with a synthetic survey. In [Voice Agents](https://docs.sarvam.ai/voice-agents/overview), create a multilingual agent and enable English, Hindi, Tamil, Telugu, Bengali, Marathi, Gujarati, Kannada, Malayalam, Punjabi, Odia and Assamese. [Connect an outbound number](https://docs.sarvam.ai/voice-agents/deploy/telephony) and leave inbound answering disabled. Copy the [greeting](#greeting-and-pace) into the greeting field. Define string inputs `survey_title` and `survey_questions` for the survey title and ordered JSON questionnaire.
+Keep `LIVE_CALLS=false`. Start with a synthetic survey. In [Voice Agents](https://docs.sarvam.ai/voice-agents/overview), create a multilingual agent and enable English, Hindi, Tamil, Telugu, Bengali, Marathi, Gujarati, Kannada, Malayalam, Punjabi and Odia. [Connect an outbound number](https://docs.sarvam.ai/voice-agents/deploy/telephony) and leave inbound answering disabled. Copy the [greeting](#greeting-and-pace) into the greeting field. Define string inputs `survey_title` and `survey_questions` for the survey title and ordered JSON questionnaire.
 
 Choose one mode for the published version.
 
@@ -255,11 +254,11 @@ Choose one mode for the published version.
 
 In [Sarvam language personalisation](https://docs.sarvam.ai/voice-agents/build/conversation-settings), select the supported languages under **Languages allowed**. Enable **Switch language during call** and **Auto-detected language switch**. Translate the greeting and reminders for each language. Open **Tools → Agent setup → Agent instructions** in Boli and copy the instructions for your mode. Use **Agent prompt** for extraction or **Boli rules** for the turn tool. Publish the updated agent version and check that the configured version matches it. Changing the example in Boli does not edit a published agent.
 
-Set this greeting separately so the agent asks for a language once.
+Boli supplies the opening question in the starting language for direct calls and campaigns. Configure the same greeting in the published agent for rehearsals. The reply sets the language only. Ask for consent separately.
 
-> Hello. I'm Boli, an automated survey assistant. I'll ask a few short questions, one at a time. Which language would you prefer?
+> Hello. I’m Boli, an automated survey assistant. Which language are you most comfortable speaking?
 
-For a calmer conversation, use **0.9× speech speed**, **Relaxed** turn-taking and no background audio. Allow interruptions and set the volume threshold to **Moderate**. Set the two silence reminders to 10 and 14 seconds. Translate the greeting and both reminders for every enabled language. Test with someone who pauses mid-sentence. The agent should wait for them to finish, then ask a single question.
+In [Speakers & voice](https://docs.sarvam.ai/voice-agents/build/voice-language), select Bulbul V4 and a clear support voice. Start with Simran (Hinglish Support Agent) or Ritu (Hindi Support Agent). Audition the greeting and a question for each starting language. Live voice choices belong to the published agent. For a calmer conversation, use **0.9× speech speed**, **Relaxed** turn-taking and no background audio. Allow interruptions and set the volume threshold to **Moderate**. Set the two silence reminders to 10 and 14 seconds. Translate the greeting and both reminders for every enabled language. Test with someone who pauses mid-sentence. The agent should wait for them to finish, then ask a single question.
 
 Sarvam Voice Agents [routes the live conversation to a language model automatically](https://docs.sarvam.ai/voice-agents/build/models). Choosing a different assistant model in **AI models** changes Boli’s dashboard chat and survey drafting. Configure the live greeting, language support, pacing and listening behavior in the Sarvam agent version you deploy.
 
@@ -309,7 +308,7 @@ The [worker](src/server/dispatch-worker.ts) submits the approved request. The [r
 
 Use [campaign scheduling](https://docs.sarvam.ai/api-reference/campaigns/create) after verifying a direct call with the intended agent version and survey mode. Begin with a small approved list. Boli sends the reviewed caller number in `connection_configs[].phone_numbers`. [Instant outbound](https://docs.sarvam.ai/api-reference/instant-outbound/create) uses `connection_config.agent_phone_number`.
 
-**Starting language** defaults to the saved survey’s language. To start in another calling language, select it, choose **Translate**, review the questions and choices, then choose **Save copy**. This uses the configured Sarvam voice and translation key. Charges may apply. The new campaign, its history and responses belong to that copy. The recipient list and times stay in place. A respondent can switch to another enabled language without changing anyone else’s call. See [language settings](#greeting-and-pace).
+**Starting language** selects the version used for the greeting and questionnaire. Choose a saved calling language directly, or select a new one, choose **Translate**, review it and choose **Save**. Translation charges may apply. The campaign and responses remain on the same survey. The respondent can choose another enabled language before consent or switch during the call. See [language settings](#greeting-and-pace).
 
 1. Open **Call history → Schedule calls** and choose a saved survey. If you filtered by survey, Boli opens it directly. You can also use **Tools → Call campaigns** in the saved survey's builder. You can preview a list with live calling disabled.
 2. Choose **Download template** or use your own Excel file (`.xlsx`, up to 2 MiB). Enter one phone number per cell as text, including the `+` and country code. Names are optional. Choose **Upload Excel or CSV**, check the worksheet and phone column, and confirm whether the first row is a header. Boli reads the workbook locally, skips hidden sheets and rows marked hidden in the saved file, and only sends the reviewed phone numbers from the list. Paste formulas as values first. You can also paste numbers directly or import a CSV, TSV or text file up to 256 KiB. For multiple columns in a text file, use one phone header such as `phone`, `mobile`, `phone_number` or `user_phone_number`.

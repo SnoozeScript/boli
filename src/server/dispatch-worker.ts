@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { phoneCompatible } from "../builder";
-import { hasCalling } from "../shared";
+import { hasCalling, surveyVersion } from "../shared";
 import { type campaignClient, describe } from "./campaigns";
 import type { Database } from "./db";
 import {
@@ -143,7 +143,7 @@ async function checkpoint(db: Database, config: DispatchConfig, job: Lease) {
     await dispatchLock(tx);
     const [current] = await tx.select().from(jobs).where(owns(job, "leased")).for("update");
     if (!current?.leaseUntil || current.leaseUntil <= new Date()) return;
-    const [survey] = await tx
+    const [original] = await tx
       .select()
       .from(surveysTable)
       .where(and(eq(surveysTable.id, current.surveyId), eq(surveysTable.ownerId, current.ownerId)))
@@ -156,6 +156,7 @@ async function checkpoint(db: Database, config: DispatchConfig, job: Lease) {
     const hashes = records.map((r) => r.phoneHash);
     const [call] =
       job.kind === "direct" ? await tx.select().from(calls).where(eq(calls.id, job.id)) : [];
+    const survey = surveyVersion(original, call?.surveyLanguage ?? campaign?.surveyLanguage);
     if (
       !survey ||
       !hasCalling(survey.language) ||

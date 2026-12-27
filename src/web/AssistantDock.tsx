@@ -15,31 +15,10 @@ import { type Preferences, useAssistantSession } from "./AssistantSession";
 import { Assist, Thinking } from "./builder/Assist";
 import { useNarrow } from "./builder/Panel";
 import { useTranslation } from "./Language";
+import { readModelResponse } from "./model-response";
 import "./assistant-dock.css";
 
 const empty: Form = { language: "English", fields: [], title: "" };
-export async function readActivity(response: Response, progress: (name: string) => void) {
-  if (!response.body) return null;
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = "";
-  try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) return null;
-      const lines = (buffer + value).split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) {
-        if (!line.trim()) continue;
-        const event = JSON.parse(line);
-        if (event.result) return event.result;
-        if (typeof event.tool === "string") progress(event.tool);
-      }
-    }
-  } finally {
-    reader.releaseLock();
-  }
-}
-
 async function assistantRequest<T>(
   path: string,
   signal: AbortSignal,
@@ -56,11 +35,9 @@ async function assistantRequest<T>(
     signal,
     redirect: "error",
   });
-  const result = await (progress &&
-  response.headers.get("Content-Type")?.includes("application/x-ndjson")
-    ? readActivity(response, progress)
-    : response.json()
-  ).catch(() => null);
+  const result = await readModelResponse(response, ({ tool }) => {
+    if (typeof tool === "string") progress?.(tool);
+  }).catch(() => null);
   if (!response.ok || !result || result.error) {
     const message = response.ok
       ? "The reply was interrupted. Your message is still here. Try again."
