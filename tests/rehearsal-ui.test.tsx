@@ -39,7 +39,7 @@ test("agent setup distinguishes answering in another language from requesting a 
   expect(agent).toContain("digits only, no words or units");
   expect(agent).toContain("Omit ambiguous or mismatched units");
   expect(agent).toContain("last clear correction");
-  expect(agent).toContain("answer_2&quot;:&quot;3&quot;");
+  expect(agent).toContain("All values are strings.");
   expect(agent).toContain("Include in context");
   expect(agent).toContain('href="/docs/#connect"');
   const tools = setup(true);

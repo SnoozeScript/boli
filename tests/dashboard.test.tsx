@@ -53,6 +53,8 @@ test("an empty dashboard starts from a blank survey without templates", () => {
   expect(html).toContain('href="#studio"');
   expect(html).not.toContain("template");
   expect(html).toContain("Create your first survey");
+  expect(html).toContain('href="#voice"');
+  expect(html).toContain("Connect Sarvam Voice Agents");
   expect(html).not.toContain("Recent calls");
   const history = render({ surveys: [], calls: [], live: false }, "#calls");
   expect(history).toContain("No calls yet");
@@ -209,6 +211,13 @@ test("single-number review keeps the saved language and never offers a paid call
   expect(review).toContain('data-value="Hindi"');
   expect(review).toContain('value="+12025550101"');
   expect(review).toMatch(/type="submit"[^>]*disabled=""/);
+});
+
+test("new accounts can start voice setup from empty call history", () => {
+  const html = render({ surveys: [], calls: [], live: false }, "#calls");
+  expect(html).toContain('href="/#voice"');
+  expect(html).toContain("Connect Sarvam Voice Agents");
+  expect(html).not.toContain("Place paid call");
 });
 
 test("review and agent settings distinguish a paused line from an unlinked account", () => {

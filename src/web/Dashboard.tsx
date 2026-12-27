@@ -22,6 +22,7 @@ import {
   ArrowRight,
   ArrowUp,
   ArrowUpDown,
+  AudioLines,
   CalendarClock,
   ChevronDown,
   ChevronRight,
@@ -294,6 +295,18 @@ export function Dashboard({
       {showStarter && (
         <div className="dashboard-top">
           <SurveyStarter first={!surveys.length} />
+          {!surveys.length && !workspace.live && !workspace.callPause && (
+            <div className="starter-voice">
+              <a href="#voice" className="return-link">
+                <AudioLines aria-hidden="true" />
+                {t("Connect Sarvam Voice Agents")}
+                <ArrowRight aria-hidden="true" />
+              </a>
+              <a href="/docs/#voice" target="_blank" rel="noreferrer" className="return-link">
+                {t("Setup guide")} ↗
+              </a>
+            </div>
+          )}
           {surveys.length > 0 && (
             <section id="survey-overview" aria-label={t("Survey overview")}>
               <div className="row">
@@ -479,7 +492,7 @@ export function Dashboard({
       {page === "#calls" && workspace.liveAgent && (
         <DispatchPanel agent={workspace.liveAgent} request={request} />
       )}
-      {page === "#calls" && !workspace.live && workspace.callPause && (
+      {page === "#calls" && !workspace.live && (
         <CallPreviewNotice callPause={workspace.callPause} />
       )}
       {(page === "#calls" || (overview && calls.length > 0)) && (

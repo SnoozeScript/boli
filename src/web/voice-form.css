@@ -1,0 +1,124 @@
+/*
+ * Boli is a platform for creating and running multilingual phone surveys.
+ * Copyright (C) 2026 SnoozeScript
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+.voice-form fieldset,
+.voice-form-columns,
+.voice-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.voice-form section {
+  gap: 10px;
+  padding: clamp(14px, 2cqi, 20px);
+}
+.voice-form .voice-preview {
+  padding: 12px 16px;
+  gap: 6px;
+  color: var(--green);
+}
+.voice-form .voice-preview :is(h2, p) {
+  font-size: 14px;
+}
+.voice-form .voice-preview h2 {
+  font-weight: 650;
+}
+.voice-form .voice-preview p {
+  color: inherit;
+}
+.voice-form .voice-preview[data-edited="true"] {
+  color: var(--muted);
+  background: var(--paper);
+}
+.voice-form .voice-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 14px 16px;
+  align-items: start;
+}
+.voice-form .voice-line {
+  align-content: space-between;
+  gap: 14px;
+}
+.voice-form small,
+.voice-form small .return-link {
+  font-size: 12px;
+  line-height: 1.45;
+}
+.voice-form .voice-limit {
+  grid-template-columns: 1fr 84px;
+  align-items: center;
+}
+.voice-form .voice-paid input {
+  flex-shrink: 0;
+}
+.voice-form .voice-limit small {
+  grid-column: 1 / -1;
+}
+.voice-form input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.voice-form .voice-actions small {
+  flex: 1 1 220px;
+}
+.voice-form input[aria-invalid="true"] + small {
+  color: var(--danger);
+}
+.voice-form .voice-actions strong {
+  color: var(--ink);
+}
+.voice-form .voice-remove {
+  color: var(--danger);
+}
+
+@container voice-content (min-width: 650px) and (max-width: 849px) {
+  .voice-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .voice-options section {
+    align-content: start;
+  }
+}
+
+@container voice-content (min-width: 850px) {
+  .voice-form-columns {
+    grid-template-columns: minmax(0, 3fr) minmax(330px, 2fr);
+  }
+  .voice-form .voice-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .voice-form .voice-preview {
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 16px;
+  }
+}
+
+@container voice-content (max-width: 760px) {
+  .voice-form .voice-actions small {
+    flex-basis: 100%;
+    order: -1;
+  }
+}
+
+@container voice-content (max-width: 480px) {
+  .voice-form .voice-actions button {
+    min-height: 42px;
+    padding-inline: 12px;
+  }
+}

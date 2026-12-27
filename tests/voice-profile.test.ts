@@ -55,25 +55,25 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
     try {
       await migrate(db);
       const service = voiceProfilesFor(db, env, operator, send);
-      const forUser = (uid: string) => {
+      const forUser = (uid: string, profiles = service, base = origin) => {
         const auth = {
           api: { getSession: async () => ({ user: { id: uid } }) },
         } as unknown as Auth;
         const api = surveys(
           db,
           auth,
-          origin,
+          base,
           undefined,
           operator,
           undefined,
           undefined,
           undefined,
-          service,
+          profiles,
         );
         return (path: string, body?: object) =>
           api.request(`/workspace/${path}`, {
             method: body ? "POST" : "GET",
-            headers: { Origin: origin, "Content-Type": "application/json" },
+            headers: { Origin: base, "Content-Type": "application/json" },
             body: body && JSON.stringify(body),
           });
       };
@@ -149,6 +149,50 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       ).toBe(200);
       expect(checks.length).toBe(3);
       expect(checks[0]).toContain("/apps/agent-a/url?interaction_type=call&version=3");
+      const rejected = forUser(crypto.randomUUID());
+      const denied = await rejected("voice", { profile: { ...inactive, key: "bad" } });
+      expect(denied.status).toBe(400);
+      expect(await denied.text()).toContain("could not verify this agent");
+      expect(await (await rejected("voice")).json()).not.toHaveProperty("profile");
+      expect(checks).toHaveLength(4);
+
+      const dev = {
+        PUBLIC_URL: "http://127.0.0.1:5173",
+        HOST: "127.0.0.1",
+        NODE_ENV: "development",
+        LIVE_CALLS: "false",
+        SARVAM_DISPATCH_KEY: "local".repeat(8),
+      };
+      const devId = crypto.randomUUID();
+      await db.insert(user).values({ id: devId, name: "Dev", email: `${devId}@example.test` });
+      for (const override of [
+        { HOST: "0.0.0.0" },
+        { NODE_ENV: "production" },
+        { LIVE_CALLS: "true" },
+        { PUBLIC_URL: "http://boli.example" },
+        { SARVAM_DISPATCH_KEY: "" },
+      ]) {
+        const config = { ...dev, ...override };
+        const blocked = forUser(
+          devId,
+          voiceProfilesFor(db, config, operator, send),
+          config.PUBLIC_URL,
+        );
+        expect(await (await blocked("voice")).json()).toEqual({ available: false });
+        expect((await blocked("voice", { profile: inactive })).status).toBe(403);
+      }
+      const local = forUser(devId, voiceProfilesFor(db, dev, operator, send), dev.PUBLIC_URL);
+      expect((await local("voice", { profile })).status).toBe(403);
+      expect(checks).toHaveLength(4);
+      expect((await local("voice", { profile: inactive })).status).toBe(200);
+      expect(checks).toHaveLength(5);
+      const saved = await (await local("voice")).json();
+      expect(saved).toMatchObject({
+        local: true,
+        canDial: false,
+        profile: { version: 3, live: false },
+      });
+      expect(JSON.stringify(saved)).not.toContain(profile.key);
       const settings = (await (await a("voice")).json()) as { revision: string };
       expect(JSON.stringify(settings)).not.toContain(profile.key);
       const [row] = await db.select().from(voiceProfiles).where(eq(voiceProfiles.userId, alice));

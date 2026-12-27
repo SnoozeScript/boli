@@ -18,16 +18,20 @@
  */
 
 import { expect, test } from "bun:test";
-import { blank, toDraft } from "../src/builder";
-import { classifyAnswers } from "../src/server/turns-result";
+import { agentPrompts } from "../src/agent-prompts";
+import { callGreetings } from "../src/call-languages";
+import { renderGuide } from "../src/web/guide";
 
-const guide = await Bun.file(new URL("../src/web/public/docs/index.html", import.meta.url)).text();
+const template = await Bun.file(
+  new URL("../src/web/public/docs/index.html", import.meta.url),
+).text();
+const guide = renderGuide(template);
 const readme = await Bun.file(new URL("../README.md", import.meta.url)).text();
 
 test("the setup guide and README point to reachable guide sections", () => {
   const ids = Array.from(guide.matchAll(/\bid="([^"]+)"/g), (match) => match[1]);
   expect(new Set(ids).size).toBe(ids.length);
-  for (const section of ["voice", "settings", "check-agent", "connect", "calls"]) {
+  for (const section of ["voice", "prompts", "settings", "check-agent", "connect", "calls"]) {
     expect(ids).toContain(section);
     expect(guide).toContain(`href="#${section}"`);
   }
@@ -36,27 +40,21 @@ test("the setup guide and README point to reachable guide sections", () => {
     expect(ids).toContain(target);
 });
 
-test("the three documented Sarvam Chat examples produce the expected Boli responses", () => {
-  const survey = toDraft({
-    title: "Village water",
-    language: "English",
-    fields: [
-      { ...blank("Is the hand pump working?", "pump"), kind: "yesno" },
-      {
-        ...blank("How many days has it been broken?", "days"),
-        kind: "integer",
-        rules: [{ source: "pump", op: "equals", value: "No" }],
-      },
-    ],
-  });
-  for (const [sample, expected] of [
-    [{ answer_1: "Yes" }, ["Yes", null]],
-    [{ answer_1: "No", answer_2: "3" }, ["No", "3"]],
-    [{}, [null, null]],
-  ] as const) {
-    const survey_answers = JSON.stringify(sample);
-    expect(guide).toContain(`<code>${survey_answers}</code>`);
-    expect(readme).toContain(`\`${survey_answers}\``);
-    expect(classifyAnswers(survey, { survey_answers }).answers).toEqual([...expected]);
-  }
+test("the public guide embeds only the three reusable agent prompts", () => {
+  expect(guide).not.toContain("%%BOLI_");
+  expect(guide).toContain('href="/#voice"');
+  for (const value of Object.values(agentPrompts()))
+    expect(guide).toContain(`<code>${value}</code>`);
+  expect(guide).not.toContain("survey_turn");
+  expect(() => renderGuide(template.replace("%%BOLI_extraction%%", ""))).toThrow("extraction");
+});
+
+test("choosing a greeting changes only the opening language", () => {
+  const hindi = agentPrompts("Hindi");
+  expect(hindi).toEqual({ ...agentPrompts(), greeting: callGreetings.Hindi });
+  expect(hindi.instructions).toContain("@survey_title");
+  expect(hindi.instructions).toContain("@survey_questions");
+  expect(hindi.extraction).toContain("digits only, no words or units");
+  expect(guide).not.toContain("Village water");
+  expect(guide).not.toContain("hand pump");
 });

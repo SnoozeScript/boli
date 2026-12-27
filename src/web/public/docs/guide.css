@@ -293,15 +293,62 @@ pre code {
   background: none;
   padding: 0;
 }
-pre button {
+.snippet {
+  margin: 16px 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.snippet figcaption {
+  margin: 0;
+  padding: 6px 10px 6px 16px;
+  background: var(--pale);
+  border-radius: 12px 12px 0 0;
+  color: var(--ink);
+  font-weight: 650;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.snippet pre {
+  background: none;
+  color: var(--ink);
+  margin: 0;
+  padding: 14px 16px;
+  max-height: 14rem;
+  overflow: auto;
+  border-radius: 0 0 12px 12px;
+}
+.snippet pre:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: -2px;
+}
+.copy {
+  min-height: 36px;
+  padding: 5px 14px;
+  border-radius: 20px;
+  background: white;
+  border: 1px solid #bad5c7;
+  color: var(--green);
+  font:
+    600 14px system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+pre .copy {
   display: block;
   margin: 12px 0 0 auto;
-  padding: 5px 10px;
-  border-radius: 20px;
-  background: none;
-  border: 1px solid #79938c;
-  color: inherit;
-  cursor: pointer;
+}
+.copy:active {
+  background: var(--pale);
+}
+@media (hover: hover) {
+  .copy:hover {
+    border-color: var(--green);
+  }
+}
+@media (pointer: coarse) {
+  .copy {
+    min-height: 44px;
+  }
 }
 dl {
   display: grid;

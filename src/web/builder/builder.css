@@ -1708,6 +1708,12 @@ body:has(.builder-dialog[open]) {
     width: 100%;
   }
 }
+.agent-setup .setup-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-bottom: 14px;
+}
 .builder-dialog .agent-setup details {
   border-top: 1px solid var(--line);
   padding-block: 14px;

@@ -30,6 +30,20 @@
   border-radius: 16px;
   padding: clamp(20px, 2.2cqi, 32px);
 }
+.starter-voice,
+.starter-voice a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.starter-voice {
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  font-size: 14px;
+}
+.starter-voice a {
+  min-height: 36px;
+}
 .survey-starter {
   background: linear-gradient(
     120deg,

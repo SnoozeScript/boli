@@ -25,9 +25,10 @@
   <a href="#models">Sarvam Models</a>
   <a href="#languages">Survey languages</a>
   <a href="#voice">Voice Agents</a>
+  <a href="#prompts" class="subtopic">Agent prompts</a>
   <a href="#settings" class="subtopic">Languages &amp; voice</a>
-  <a href="#check-agent" class="subtopic">Commit &amp; test</a>
   <a href="#connect" class="subtopic">Link to Boli</a>
+  <a href="#chat-inputs">Practice a saved survey</a>
   <a href="#calls">Phone calls</a>
   <a href="#results">Responses</a>
   <a href="#local">Local setup</a>
@@ -38,39 +39,38 @@
 <section id="start">
   <div class="eyebrow">GETTING STARTED</div>
   <h1>Your first voice survey</h1>
-  <p class="lead">Ask whether a village hand pump works. If it’s broken, find out for how long. Try the conversation in your browser before calling anyone.</p>
+  <p class="lead">Write your questions, choose a language and try the conversation in your browser. When you’re ready, connect your own Sarvam agent.</p>
   <figure>
    <video controls playsinline preload="metadata" poster="/checkpoint2/poster.webp" aria-label="Create a Hindi survey, edit it and test by voice" src="/checkpoint2/walkthrough.mp4">
     <track kind="captions" src="/checkpoint2/walkthrough.vtt" srclang="hi" label="हिन्दी">
    </video>
-   <figcaption><span><b>39 seconds</b> · Hindi voice practice with sample answers</span><a href="/checkpoint2/">View each step ↗</a></figcaption>
+   <figcaption><span><b>39 seconds</b> · Optional video walkthrough</span><a href="/checkpoint2/">View each step ↗</a></figcaption>
   </figure>
   <h3>What do you want to try?</h3>
   <div class="paths">
     <a class="path-link" href="#test"><span>Build and test in the browser<small>Just a Boli account</small></span>↓</a>
     <a class="path-link" href="#models"><span>Draft, translate or speak with AI<small>Your Sarvam Models subscription key</small></span>↓</a>
-    <a class="path-link" href="#voice"><span>Rehearse a published agent or call a phone<small>Your Voice Agents workspace, agent and outbound line</small></span>↓</a>
+    <a class="path-link" href="#voice"><span>Set up a Sarvam voice agent<small>Connect your Voice Agents workspace, agent and outbound line.</small></span>↓</a>
   </div>
 </section>
 <section id="test">
   <div class="eyebrow">NO API KEY REQUIRED</div>
   <h2>Test a survey</h2>
-  <h3>Build two questions</h3>
+  <h3>Save your survey</h3>
   <ol>
     <li>Choose <a href="/#signup">Get started</a>. Enter your name, email and a password of at least ten characters. Select <b>Create account</b>.</li>
-    <li>Choose <b>Blank survey</b>. Name it <b>Village water</b> and keep English as the survey language.</li>
-    <li>Open the <b>Field sidebar</b> if it’s hidden. Choose <b>Fields → Yes / No</b> to set the type of the empty first question. Enter “Is the hand pump working?”</li>
-    <li>Expand <b>Numbers &amp; scales → Integer</b> for a whole number. Enter “How many days has it been broken?”</li>
-    <li>On question 2, open <b>Logic</b>. Under <b>Ask this question if</b>, select <b>Add condition</b>. Set the rule to <b>Q1 is No</b>. Leave <b>Required if</b> empty.</li>
-    <li>Under <b>Tools → Participation</b>, keep <b>Ask before the survey</b>. Choose <b>Save survey</b>.</li>
+    <li>Open a <a href="/#studio">Blank survey</a> or choose one of <a href="/#surveys">your saved surveys</a>. Enter the survey title and choose the language you’ll write in.</li>
+    <li>Open the <b>Field sidebar</b> if it’s hidden. Choose a question type under <b>Fields</b>, type your question and add any answer choices. Repeat for each question.</li>
+    <li>For a follow-up that only applies to some people, open <b>Logic → Ask this question if → Add condition</b>. Choose the earlier question, comparison and answer that should trigger the follow-up.</li>
+    <li>Review how to ask permission under <b>Tools → Participation</b>. Choose <b>Save survey</b>.</li>
   </ol>
-  <h3>Check both branches</h3>
+  <h3>Try the questions in your browser</h3>
   <ol>
-    <li>Choose <b>Try the agent → Test with text</b>. Browser practice starts at Q1. Send <b>No</b>, then <b>3</b>. Choose <b>Save test response</b>.</li>
-    <li>Choose <b>Restart → Test with text</b>. Send <b>Yes</b>. The survey should end without asking about days. Save this response too.</li>
-    <li>Choose <b>View saved test runs</b> or open <a href="/#responses/tests">Responses → Test runs</a>. Expand the two-answer run to check for “No” and “3”. The one-answer run should show only “Yes”.</li>
+    <li>Choose <b>Try the agent → Test with text</b>. Answer each question in turn, then choose <b>Save test response</b>.</li>
+    <li>If you added a condition, choose <b>Restart → Test with text</b>. Change the earlier answer and check that the follow-up appears or disappears as intended.</li>
+    <li>Choose <b>View saved test runs</b> or open <a href="/#responses/tests">Responses → Test runs</a>. Expand a run to compare your replies with the saved answers.</li>
   </ol>
-  <aside><b>Want to speak instead?</b>Choose <strong>Start voice test</strong> and allow microphone access. Browser support varies. Use sample answers. You can switch to text during the interview.</aside>
+  <aside><b>Want to speak instead?</b>Choose <strong>Start voice test</strong> and allow microphone access. Browser support varies. You can switch to text during the interview.</aside>
 </section>
 <section id="models">
   <div class="eyebrow">PERSONAL API KEY</div>
@@ -78,93 +78,96 @@
   <p>Use this connection for drafting, translation, practice audio and insights. Your Sarvam subscription pays for model requests. Each Boli account manages its own saved keys.</p>
   <ol>
     <li>In the <a href="https://dashboard.sarvam.ai/">Sarvam dashboard</a>, open <b>API Keys</b> and create a subscription key. Copy it while it is visible. <a href="https://docs.sarvam.ai/api-reference/authentication">Key instructions ↗</a></li>
-    <li>Open <a href="/#models">Boli → AI models</a>. Choose <b>Add provider → Sarvam</b>. Enter a display name like “My Sarvam” and paste the key in <b>API key</b>. Keep the provided base URL.</li>
-    <li>Choose <b>Load models</b> and select an available chat model such as <code>deepseekv4.1-flash-1214</code> if enabled. Check <b>Model ID</b>. Choose <b>Test connection</b> to send a short prompt, then <b>Save</b>.</li>
+    <li>Open <a href="/#models">Boli → AI models</a>. Choose <b>Add provider → Sarvam</b>. Enter a display name and paste the key in <b>API key</b>. Keep the provided base URL.</li>
+    <li>Choose <b>Load models</b> and select a chat model available to your account. Check <b>Model ID</b>. Choose <b>Test connection</b> to send a short prompt, then <b>Save</b>.</li>
     <li>Check <b>Assistant default</b> for drafting and <b>Voice and translation key</b> for speech and translation. If this is your first provider, Boli selects it for both. Choose <b>Save changes</b> if you changed either setting.</li>
   </ol>
-  <h3>Recreate the video</h3>
-  <p>In a new survey choose Hindi. Open <b>Assistant</b>, send the prompt below, then check the proposed logic before saving.</p>
-  <pre><code>Create a Hindi survey. Ask whether the village hand pump is working. If the answer is No, ask how many days it has been broken. Record a whole number.</code></pre>
-  <p>In <b>Try the agent</b>, enable <b>Sarvam speech</b> and choose <b>Start voice test</b>. Reply “<span lang="hi">नहीं</span>” and “<span lang="hi">तीन दिन से</span>”. Check that the second answer is recorded as <b>3</b>.</p>
+  <h3>Draft and rehearse your questions</h3>
+  <p>Open the survey and choose <b>Assistant</b>. Describe what you want to learn, which language to use and when to ask follow-ups. Check the proposed questions, answer types and logic before saving.</p>
+  <p>In <b>Try the agent</b>, enable <b>Sarvam speech</b> and choose <b>Start voice test</b>. Listen to the wording and check how Boli records your spoken replies.</p>
 </section>
 <section id="languages">
   <h2>Keep languages on one survey</h2>
   <ol>
-    <li>Connect <a href="#models">Sarvam Models</a>. Open the saved English survey and choose <b>Translate</b> beside the language selector.</li>
-    <li>Choose Hindi and Marathi under <b>Voice Agents</b>, then <b>Translate</b>. The progress bar tracks the selected languages. Review each preview, including choices and conditions. Use <b>Retry failed</b> if needed.</li>
-    <li>Choose <b>Add languages</b>. Switch between Hindi, Marathi and English with <b>Survey language</b>. The URL stays the same and saved versions open without another translation.</li>
+    <li>Connect <a href="#models">Sarvam Models</a>. Open your saved survey and choose <b>Translate</b> beside the language selector.</li>
+    <li>Choose the languages you need, then <b>Translate</b>. For phone calls, select languages under <b>Voice Agents</b>. Track progress and review each preview, including choices and conditions. Use <b>Retry failed</b> if needed.</li>
+    <li>Choose <b>Add languages</b>. Use <b>Survey language</b> to switch between the original and the translations. The URL stays the same and saved versions open without another translation.</li>
   </ol>
   <p><b>Save as copy</b> creates a separate survey. To add a language to an existing survey, open the saved version before translating. Boli supports 23 survey languages, including <a href="#settings">11 for phone calls</a>.</p>
 </section>
 <section id="voice">
   <div class="eyebrow">VOICE AGENTS · 1 OF 4</div>
   <h2>Create a Sarvam voice agent</h2>
-  <p>Start with the <a href="#test">Village water survey</a> and a Sarvam Voice Agents workspace where you can create agents. You can build and test the conversation in Sarvam before connecting a phone line. Already have a committed agent? <a href="#connect">Link it to Boli ↓</a></p>
-  <h3>Open the two editors</h3>
+  <p>One agent can run multiple surveys. Set it up once in your Sarvam Voice Agents workspace. Boli sends the survey title and questions each time you use the agent.</p>
+  <div class="paths">
+    <a class="path-link" href="/#voice" target="_blank" rel="noreferrer"><span>Follow the setup in Boli<small>Create agent → Add prompts → Set voice → Connect</small></span>↗</a>
+    <a class="path-link" href="#connect"><span>Link an existing agent<small>Skip ahead if you’ve already committed your agent with the Boli prompts.</small></span>↓</a>
+  </div>
+  <h3>Open Sarvam in a second tab</h3>
   <ol>
-    <li>Open the saved survey in <a href="/#surveys" target="_blank" rel="noreferrer">Boli ↗</a>. Choose <b>Inspector → Tools → Agent setup</b>. On a small screen, open the inspector with <b>Try the agent</b>.</li>
-    <li>Under <b>1. Create the agent</b>, set <b>Agent instructions</b> to <b>Agent prompt</b>. Expand <b>2. Capture answers</b> and <b>3. Test the questionnaire</b>. Keep this tab open for the copy buttons.</li>
-    <li>In another tab, open <a href="https://indus.sarvam.ai/samvaad/build/my-agents" target="_blank" rel="noreferrer">Sarvam → Voice Agents → Agents ↗</a>. Choose <b>Create from scratch</b>, name it <b>Boli - Village water</b> and select <b>Create agent</b>. Use letters, numbers, spaces, underscores or hyphens.</li>
+    <li>Open <a href="https://indus.sarvam.ai/samvaad/build/my-agents" target="_blank" rel="noreferrer">Sarvam → Voice Agents → Agents ↗</a>. Choose the workspace that will own the agent and outbound number.</li>
+    <li>Choose <b>Create from scratch</b>, enter an agent name and select <b>Create agent</b>. Use letters, numbers, spaces, underscores or hyphens.</li>
   </ol>
-  <h3>Define the inputs and output in Sarvam</h3>
+</section>
+<section id="prompts">
+  <div class="eyebrow">VOICE AGENTS · 2 OF 4</div>
+  <h2>Add the agent prompts</h2>
+  <p>In the <a href="#voice">Sarvam agent editor</a>, create both inputs first. Then copy each prompt into its matching field. The same prompts work across surveys. Keep API keys out of these fields.</p>
+  <h3>Define the survey inputs</h3>
   <ol>
     <li>Open <b>Variables → Input variables → Add</b>. Enter <code>survey_title</code> in <b>Variable Name</b>. Keep <b>Include in context</b> on and choose <b>Create Variable</b>.</li>
-    <li>Repeat for <code>survey_questions</code>. Boli supplies the title and ordered questions when it starts a session. For a dedicated test agent, you can paste the matching sample values from Boli’s section 3 into <b>Default Value</b>. A missing input can trigger that default. Keep real survey content out of reusable defaults.</li>
-    <li>Choose <b>Variables → Output variables → Add</b>. Enter <code>survey_answers</code> and select <b>String</b> under <b>Data Type</b>.</li>
-    <li>In Boli’s section 2, copy <b>survey_answers extraction</b>. Paste it into <b>Extraction Prompt</b> in Sarvam and choose <b>Create Variable</b>. Check that <code>survey_answers</code> appears as a string output.</li>
+    <li>Repeat for <code>survey_questions</code>. Leave both defaults empty. Boli supplies the title and ordered questions for the selected survey each time it starts a session.</li>
   </ol>
-  <h3>Bind both inputs to the instructions</h3>
-  <ol>
-    <li>In Sarvam, open <b>Instructions</b>. Replace the stock <b>Greeting</b> with Boli’s <b>Greeting</b> from section 1. This asks which language the person prefers.</li>
-    <li>Copy <b>Agent prompt</b> from the same section and paste it into the separate <b>Instructions</b> editor.</li>
-    <li>Delete the plain text <code>@survey_title</code>. In that spot, type <code>@</code> and select <b>survey_title</b> from the picker. Repeat for <code>@survey_questions</code>. Check that both names appear as variable chips. Plain pasted names can leave the survey empty.</li>
-  </ol>
-  <aside><b>Updating an existing agent?</b>In its draft, open <strong>Variables → Output variables</strong>. On the <code>survey_answers</code> row choose <strong>⋯ → Edit</strong>, replace the extraction prompt with Boli’s latest snippet and choose <strong>Save Changes</strong>. <a href="#check-agent">Commit and retest</a>, then <a href="#connect">verify the new version in Boli</a>.</aside>
+  <h3>Capture the answers</h3>
+  <p>Choose <b>Variables → Output variables → Add</b>. Name the variable <code>survey_answers</code>, select <b>String</b> under <b>Data Type</b> and paste this into <b>Extraction Prompt</b>. Choose <b>Create Variable</b>.</p>
+  <figure class="snippet">
+    <figcaption>survey_answers extraction</figcaption>
+    <pre><code>%%BOLI_extraction%%</code></pre>
+  </figure>
+  <h3>Ask for the caller’s language</h3>
+  <p>Open <b>Instructions</b> and replace the stock <b>Greeting</b> with this opening question.</p>
+  <figure class="snippet">
+    <figcaption>Greeting</figcaption>
+    <pre><code>%%BOLI_greeting%%</code></pre>
+  </figure>
+  <h3>Tell the agent how to run the survey</h3>
+  <p>Paste the full agent prompt into the separate <b>Instructions</b> editor.</p>
+  <figure class="snippet">
+    <figcaption>Agent prompt</figcaption>
+    <pre><code>%%BOLI_instructions%%</code></pre>
+  </figure>
+  <aside><b>Connect both variables with the @ picker</b>Delete the plain text <code>@survey_title</code>. In that spot, type <code>@</code> and select <strong>survey_title</strong> from the picker. Repeat for <code>@survey_questions</code>. Check that both names appear as variable chips. Plain pasted names can leave the survey empty.</aside>
+  <details><summary>Updating an existing agent?</summary><p>In its draft, open <strong>Variables → Output variables</strong>. On the <code>survey_answers</code> row choose <strong>⋯ → Edit</strong>, replace the extraction prompt with Boli’s latest snippet and choose <strong>Save Changes</strong>. <a href="#check-agent">Commit the draft</a>, then <a href="#connect">verify the new version in Boli</a>.</p></details>
 </section>
 <section id="settings">
-  <div class="eyebrow">VOICE AGENTS · 2 OF 4</div>
+  <div class="eyebrow">VOICE AGENTS · 3 OF 4</div>
   <h2>Set languages and voice</h2>
-  <p>In Sarvam, open <b>Settings</b>. Use these settings for the English survey. The published agent controls the live voice. Boli’s <b>AI models</b> page controls drafting and practice.</p>
+  <p>In Sarvam, open <b>Settings</b>. The published agent controls the live voice. Boli’s <b>AI models</b> page controls drafting and practice.</p>
   <ol>
-    <li>In <a href="https://docs.sarvam.ai/voice-agents/build/conversation-settings">Language personalisation</a>, enable <b>Switch language during call</b> and <b>Auto-detected language switch</b>. Set <b>Switch after</b> to <b>Quick</b> and <b>Starting language</b> to <b>English</b>.</li>
+    <li>In <a href="https://docs.sarvam.ai/voice-agents/build/conversation-settings">Language personalisation</a>, enable <b>Switch language during call</b> and <b>Auto-detected language switch</b>. Set <b>Switch after</b> to <b>Quick</b>. Choose the language for your greeting under <b>Starting language</b>.</li>
     <li>Check <b>Languages allowed</b>. Select the 11 Boli calling languages — Bengali, English, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and Telugu.</li>
-    <li>Under <a href="https://docs.sarvam.ai/voice-agents/build/voice-language">Voice</a>, preview a calm support voice such as <b>Simran - Expressive Banking Agent</b> for English. Select the voice and choose <b>Use</b>.</li>
-    <li>To customize the voice for each starting language, turn on <b>Per-language voices</b>. Choose <b>Add language voice</b>, select Hindi and try <b>Aparna - Support Agent</b>. Repeat for the other languages. Check the language in every new row. The voice stays the same when a caller switches language mid-call.</li>
+    <li>Under <a href="https://docs.sarvam.ai/voice-agents/build/voice-language">Voice</a>, preview a clear, formal voice for your starting language. Select the voice and choose <b>Use</b>.</li>
+    <li>To customize the voice for each starting language, turn on <b>Per-language voices</b>. Choose <b>Add language voice</b>, select the language and choose a voice. Repeat for the other languages. The voice stays the same when a caller switches language mid-call.</li>
     <li>Set <b>Speaking speed</b> to 0.90×. Enable <b>Let callers interrupt</b>. Set <b>Eagerness to respond</b> to <b>Relaxed</b>, <b>Volume threshold</b> to <b>Moderate</b> and <b>Background sound</b> to <b>No sound</b>.</li>
-    <li>In <b>In call actions → Nudge quiet callers</b>, set the first reminder to 10 seconds. Choose <b>Add More</b> and set the second to 14 seconds. Try “Are you still there? Please take your time.” followed by “May I repeat the question, or would you prefer to stop?”</li>
+    <li>In <b>In call actions → Nudge quiet callers</b>, set the first reminder to 10 seconds. Choose <b>Add More</b> and set the second to 14 seconds. Give the caller time to respond, then offer to repeat the question or stop.</li>
     <li>Choose <b>Regenerate Translations</b> for the reminders. Return to <b>Instructions → Greeting</b>, choose <b>Regenerate</b> if translations are outdated, then <b>Translations</b> to review and <b>Save Translations</b>. Repeat after editing any of these messages.</li>
   </ol>
-</section>
-<section id="check-agent">
-  <div class="eyebrow">VOICE AGENTS · 3 OF 4</div>
-  <h2>Commit and test the agent</h2>
+  <h3 id="check-agent">Commit the agent version</h3>
   <ol>
-    <li>Open the version menu at the top of the editor, for example <b>v1 · Draft → Commit agent</b>. Add a version note and choose <b>Commit</b>. <b>Review agent</b> gives feedback only.</li>
-    <li>Sarvam opens the next draft. Reopen the menu and select <b>v1 · Committed</b>, or the version you just committed. Keep its number for Boli.</li>
-    <li>Choose <b>Test Agent → Chat → Setup</b>. Set English as the initial language. Check <code>survey_title</code> and <code>survey_questions</code> against Boli’s section 3, including the full question list and rule. Paste the samples if needed.</li>
-    <li>Choose <b>Start Chat</b>. Send each reply separately, waiting for the next question. After the chat ends, check <b>Output variables → Survey answers</b>. For each new run select <b>Start New Chat</b> and reselect <b>Chat</b> if Sarvam opens the Voice tab.</li>
+    <li>Open the version menu at the top of the editor and choose <b>Draft → Commit agent</b>. Add a version note and choose <b>Commit</b>. <b>Review agent</b> gives feedback only.</li>
+    <li>Sarvam opens the next draft. Reopen the menu and select the version marked <b>Committed</b> that you just created. Keep its number for Boli.</li>
   </ol>
-  <h3>Expected results for Village water</h3>
-  <dl>
-    <dt>Working pump</dt>
-    <dd>“English, please.” → “Yes, go ahead.” → “Yes, it is working.” The agent should skip Q2 and return <code>{"answer_1":"Yes"}</code>.</dd>
-    <dt>Corrected duration</dt>
-    <dd><span lang="hi">“हिंदी में बात कीजिए।” → “जी हाँ, पूछिए।” → “नहीं।” → “दो दिन से, माफ़ कीजिए, तीन दिन से।”</span> The final answer is three days. Expect <code>{"answer_1":"No","answer_2":"3"}</code>. The integer must contain digits alone.</dd>
-    <dt>Refusal</dt>
-    <dd>“English, please. I do not want to take part in the survey.” The agent should end politely and return <code>{}</code>.</dd>
-  </dl>
-  <p>The permission question is separate from Q1 in this survey. Chat checks the conversation and extraction. Use a <a href="#rehearsal">microphone rehearsal</a> to check how the agent hears and speaks.</p>
 </section>
 <section id="connect">
   <div class="eyebrow">VOICE AGENTS · 4 OF 4</div>
   <h2>Link the agent to Boli</h2>
-  <p>You’ll need a committed agent, permission to create a Voice Agents key and an <a href="https://docs.sarvam.ai/voice-agents/deploy/telephony">active outbound connection with a caller number</a> in the same workspace. Boli requires the connection and number even for rehearsal. If you have no line yet, use <a href="#check-agent">Sarvam Chat</a> or <a href="#test">browser practice</a>.</p>
+  <p>You’ll need a <a href="#check-agent">committed agent</a>, permission to create a Voice Agents key and an <a href="https://docs.sarvam.ai/voice-agents/deploy/telephony">active outbound connection with a caller number</a> in the same workspace.</p>
   <h3>Get the connection details</h3>
   <ol>
     <li>In Sarvam, open <a href="https://indus.sarvam.ai/samvaad/deploy/with-code/recipes/campaigns" target="_blank" rel="noreferrer">Deploy with code → Batch outbound calling ↗</a>. Under <b>Quickstart</b>, select <b>Agent</b>, committed <b>Version</b>, <b>Connection</b> and <b>Phone number</b>.</li>
     <li>Keep the <b>create-campaign</b> code example open. Select all four fields so the example replaces placeholders such as <code>{org_id}</code>. Read the values only. Running the request can create a campaign.</li>
-    <li>Open <a href="/#voice" target="_blank" rel="noreferrer">Boli → Voice Agents ↗</a>. Fill the agent and phone fields below. Leave <b>Enable paid calls on my Sarvam line</b> unchecked.</li>
-    <li>In the same Sarvam workspace, open <a href="https://indus.sarvam.ai/samvaad/settings/api-key" target="_blank" rel="noreferrer">Settings → API keys ↗</a>. Choose <b>Create API key</b>, name it <b>Boli - Village water</b> and confirm. Copy the full key while visible, store it securely for later edits, and paste it directly into Boli. The key list shows only a prefix.</li>
+    <li>Open <a href="/#voice" target="_blank" rel="noreferrer">Boli → Voice Agents ↗</a>. Select <b>Connect</b> or choose <b>I already have an agent</b> on the first step. Fill the agent and phone fields below. Leave <b>Enable paid calls on my Sarvam line</b> unchecked.</li>
+    <li>In the same Sarvam workspace, open <a href="https://indus.sarvam.ai/samvaad/settings/api-key" target="_blank" rel="noreferrer">Settings → API keys ↗</a>. Choose <b>Create API key</b>, give the key a recognizable name and confirm. Copy the full key while visible, store it securely for later edits, and paste it directly into Boli. The key list shows only a prefix.</li>
   </ol>
   <h3>Match the fields</h3>
   <dl>
@@ -172,25 +175,39 @@
     <dt>Organization ID</dt><dd>Copy the segment after <code>/orgs/</code> in the generated URL, up to the next slash.</dd>
     <dt>Workspace ID</dt><dd>Copy the segment after <code>/workspaces/</code> in the same URL.</dd>
     <dt>Agent ID</dt><dd>Use <code>app_id</code> under <code>app_config</code>.</dd>
-    <dt>Agent version</dt><dd>Use <code>app_version</code> as a number. Enter <code>1</code> for v1.</dd>
+    <dt>Agent version</dt><dd>Enter the committed <code>app_version</code> as digits only.</dd>
     <dt>Connection ID</dt><dd>Copy the selected line’s <code>connection_id</code> under <code>connection_configs</code>.</dd>
     <dt>Outbound number</dt><dd>Copy your caller number from <code>phone_numbers</code>. Use <code>+</code> and country code followed by digits only. You’ll enter recipients later.</dd>
-    <dt>Daily recipient limit (IST)</dt><dd>Start with <code>1</code>. The host’s limits and calling hours also apply.</dd>
+    <dt>Daily recipient limit (IST)</dt><dd>Set the maximum number of recipients you want to call per day. The host’s limits and calling hours also apply.</dd>
   </dl>
   <h3>Verify without dialing</h3>
   <p>Choose <b>Verify and save</b>. Look for <b>Agent verified and saved</b>. Refresh the page. You should see <b>Connected to agent</b> with your version and a blank key field. Boli checks access to that agent version without opening the microphone or dialing. Check your outbound number separately against the <a href="https://docs.sarvam.ai/api-reference/deployments/get">Sarvam deployment</a>.</p>
-  <h3 id="rehearsal">Optional microphone rehearsal</h3>
-  <p>Reopen the saved survey. Choose <b>Try the agent → Sarvam agent</b>. Check the version, opening language and <b>Agent prompt</b>. For a spoken test, choose <b>Start rehearsal</b> and allow the microphone. Sarvam receives the survey and microphone audio and may charge for the session. Try switching languages mid-answer. Choose <b>End rehearsal</b> to stop. Rehearsal does not dial a phone or save a response.</p>
   <aside><b>Managed by this deployment?</b>The host manages this account’s agent. See the <a href="https://github.com/SnoozeScript/boli/blob/main/SETUP.md#connect-sarvam-voice-agents">operator setup guide</a> for server settings, Boli rules and signed webhooks.</aside>
+</section>
+<section id="chat-inputs">
+  <div class="eyebrow">OPTIONAL PRACTICE</div>
+  <h2>Practice a saved survey</h2>
+  <p>Open <a href="/#surveys">your survey</a> or <a href="/#studio">create one</a> and save it. Choose a saved version in a <a href="#settings">supported calling language</a>. Only use survey text you can share with Sarvam.</p>
+  <h3>Check the conversation in Sarvam Chat</h3>
+  <p>You can use Chat with a committed agent before connecting a phone line. For practice entirely in Boli, use <a href="#test">Test with text</a>.</p>
+  <ol>
+    <li>In the survey editor, open <b>Tools → Agent setup</b>. Under <b>1. Create the agent</b>, set <b>Agent instructions</b> to <b>Agent prompt</b>. Expand <b>3. Test the questionnaire</b>.</li>
+    <li>In Sarvam, select your committed agent version and open <b>Test Agent → Chat → Setup</b>. Choose the same initial language as your survey.</li>
+    <li>Copy <code>survey_title</code> and <code>survey_questions</code> from the survey editor into the matching Chat fields. Copy both again when you change the survey or language. Keep the agent’s input defaults empty.</li>
+    <li>Choose <b>Start Chat</b>. Reply one turn at a time. Check that the agent asks permission once, follows your conditions and switches languages when you request it.</li>
+    <li>After the chat, open <b>Output variables → Survey answers</b>. Compare the saved values with your replies. Check that skipped questions are omitted, question numbers stay the same and corrections replace earlier answers.</li>
+  </ol>
+  <h3 id="rehearsal">Rehearse with a microphone</h3>
+  <p>This option requires a <a href="#connect">connected agent and outbound line</a>. In your survey choose <b>Try the agent → Sarvam agent</b>. Check the version, opening language and <b>Agent prompt</b>. Choose <b>Start rehearsal</b> and allow the microphone. Sarvam receives the survey and microphone audio and may charge for the session. Choose <b>End rehearsal</b> to stop. Rehearsal does not dial a phone or save a response.</p>
 </section>
 <section id="calls">
   <h2>Review a call without dialing</h2>
   <p>Keep paid calls off. You can preview both a direct call and a schedule with one number. If the message says <b>Your agent is connected. Paid calls are off.</b> you’re ready to preview.</p>
   <ol>
     <li>On the saved survey, open <b>Tools → Call campaigns</b>. Keep <b>Starting language → Auto</b>. Check the greeting language. The agent can switch when the person replies.</li>
-    <li>In <b>Phone numbers</b>, enter the fictional example <code>+12025550123</code> for preview only. Check for <b>1 / 1,000 unique</b>.</li>
+    <li>In <b>Phone numbers</b>, enter your own number with <code>+</code> and the country code. Check for <b>1 / 1,000 unique</b>.</li>
     <li>Choose <b>Direct call → Review calls</b>. No date or time is required. Check the number and greeting. Choose <b>Back</b>.</li>
-    <li>Choose <b>Schedule calls</b>. Set tomorrow’s date, <b>IST</b>, <b>Start</b> at 2:00 pm and <b>End</b> at 2:02 pm. Choose <b>Review calls</b>. Check the time zone and one unique recipient, then close the preview.</li>
+    <li>Choose <b>Schedule calls</b>. Select a future date, time zone and start and end times. Allow the indicated minimum duration on the same day. Choose <b>Review calls</b>. Check the time zone and recipient, then close the preview.</li>
   </ol>
   <details>
     <summary>Optional · Place a real, paid call</summary>
@@ -207,7 +224,7 @@
   <dl>
     <dt>Browser practice</dt><dd>After <b>Save test response</b>, open <a href="/#responses/tests">Responses → Test runs</a>.</dd>
     <dt>Sarvam Chat</dt><dd>Check <b>Output variables → Survey answers</b> in the Sarvam test panel. Chat and rehearsals stay out of Boli’s saved call responses.</dd>
-    <dt>Phone calls</dt><dd><a href="/#calls">Call history</a> shows attempts, including unanswered calls. <a href="/#responses">Responses → Calls</a> shows usable answers. Look for “No” and “3” in the water survey.</dd>
+    <dt>Phone calls</dt><dd><a href="/#calls">Call history</a> shows attempts, including unanswered calls. Open <a href="/#responses">Responses → Calls</a> to review the answers for your survey.</dd>
   </dl>
   <p>When delivery is uncertain, check Sarvam’s call records before taking further action. Repeating the request could call the same person twice.</p>
 </section>
@@ -221,13 +238,14 @@ bun install --frozen-lockfile
 docker compose -f compose.yml -f compose.local.yml up -d --wait db
 bun run dev</code></pre>
   <p>Open <a href="http://localhost:5173">localhost:5173</a> and create a local account. The API applies database migrations. Keep <code>LIVE_CALLS=false</code> for the browser test. A local account is independent of the hosted app.</p>
+  <p>Local Voice Agents starts in preview mode. For key entry and a connection check without dialing, follow <a href="https://github.com/SnoozeScript/boli/blob/main/SETUP.md#link-the-workspace">local Voice Agents configuration ↗</a>. Keep your own storage secret private. Hosted installations need HTTPS.</p>
   <p>For deployment, HTTPS, worker configuration and testing, follow the <a href="https://github.com/SnoozeScript/boli/blob/main/SETUP.md">full setup guide ↗</a>.</p>
 </section>
 <section id="help">
   <h2>Troubleshooting</h2>
   <details><summary>“Demo unavailable” or translation fails</summary><p>Check <b>AI models → Voice and translation key</b>, provider credits and language support. Test a single short question. For browser practice, turn off Sarvam speech or choose text.</p></details>
-  <details><summary>The agent has no survey or asks the wrong questions</summary><p>Check both values in <b>Test Agent → Setup</b>. Confirm <b>Include in context</b> is enabled on both variables. Insert each one using the <a href="#voice">@ picker</a> in Instructions. Check the committed version selected in Boli.</p></details>
-  <details><summary>The integer contains words such as “3 days”</summary><p>Replace the <code>survey_answers</code> extraction prompt with the latest copy under <b>Tools → Agent setup → 2. Capture answers</b>. Commit, <a href="#check-agent">retest the correction</a> and verify the same version in Boli. Expect <code>"3"</code>. Check the units when a response needs review.</p></details>
+  <details><summary>The agent has no survey or asks the wrong questions</summary><p>In Sarvam Chat, copy both values again from <a href="#chat-inputs">your survey’s Agent setup</a>. Confirm <b>Include in context</b> is enabled on both variables. Insert each one using the <a href="#prompts">@ picker</a> in Instructions. Check the committed version selected in Boli.</p></details>
+  <details><summary>A numeric answer contains words or units</summary><p>Replace the <code>survey_answers</code> extraction prompt with the <a href="#prompts">latest copy</a>. Commit the draft, <a href="#chat-inputs">repeat the chat</a> and verify the same version in Boli. Check that the agent records the number in the requested unit and leaves the unit name out of the answer.</p></details>
   <details><summary>Phone calls are disabled or paid calls are off</summary><p>Open <a href="/#voice">Voice Agents</a>. If the saved agent details are present, you can <a href="#calls">review a call</a> with paid calls off. If the fields are empty, <a href="#connect">link your workspace</a> first. Reopen the survey after changing settings. Only the host can lift a deployment-wide pause.</p></details>
   <details><summary>Verification fails</summary><p>Use a Voice Agents workspace key with the organization, workspace and committed agent from the same generated request. Check the <a href="#connect">field map</a>, version number and caller format. If the console shows only a key prefix, retrieve the full value from your secure storage or create a new dedicated key.</p></details>
   <details><summary>The worker or do-not-call sync is paused</summary><p>Wait for the initial sync. If it persists, check the workspace key’s DND access and have the host check the worker. Keep opt-outs in place.</p></details>

@@ -26,7 +26,7 @@ import "./home.css";
 import "./workspace.css";
 import "./overview.css";
 import "./profile.css";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Form } from "../builder";
 import { AppearanceProvider } from "./Appearance";
@@ -44,6 +44,7 @@ function App() {
 
   const [seed, setSeed] = useState<{ owner: string; form: Form }>();
   const [page, setPage] = useState(location.hash);
+  const returnToVoice = useRef(page === "#voice");
   const { data, isPending, error, refetch } = authClient.useSession();
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
@@ -67,6 +68,9 @@ function App() {
         return;
       }
       if (location.hash !== "#studio") setSeed(undefined);
+      // Keep a guide link's destination while switching between sign-in and sign-up.
+      if (location.hash !== "#signin" && location.hash !== "#signup")
+        returnToVoice.current = location.hash === "#voice";
       setPage(location.hash);
       setLogoutError("");
       window.scrollTo(0, 0);
@@ -75,7 +79,7 @@ function App() {
     return () => window.removeEventListener("hashchange", route);
   }, []);
   useEffect(() => {
-    if (user && authPage) location.replace("#dashboard");
+    if (user && authPage) location.replace(returnToVoice.current ? "#voice" : "#dashboard");
   }, [user, authPage]);
   async function logout() {
     setSigningOut(true);

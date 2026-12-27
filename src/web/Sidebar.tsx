@@ -35,7 +35,6 @@ import {
   X,
 } from "lucide-react";
 import {
-  type CSSProperties,
   createContext,
   lazy,
   type ReactElement,
@@ -204,8 +203,10 @@ export function Sidebar({
   }, []);
   const [{ compact, animate }, setRail] = useState({ compact: false, animate: false });
   const active = page.split("/")[0];
-  const activeIndex = items.findIndex(([href]) => href === active);
-  const screen = active === profileHref ? "Account" : (items[activeIndex]?.[1] ?? "Dashboard");
+  const screen =
+    active === profileHref
+      ? "Account"
+      : (items.find(([href]) => href === active)?.[1] ?? "Dashboard");
   const menu = (
     <div className="rail">
       <div className="row">
@@ -222,13 +223,6 @@ export function Sidebar({
         </button>
       </div>
       <nav aria-label={t("Workspace")}>
-        {activeIndex >= 0 && (
-          <div
-            aria-hidden="true"
-            className="rail-highlight"
-            style={{ "--active-row": activeIndex } as CSSProperties}
-          />
-        )}
         {items.map(([href, label, Icon]) => (
           <RailTooltip key={href} label={t(label)}>
             <a

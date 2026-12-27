@@ -94,10 +94,17 @@ export function voiceProfilesFor(
   send: typeof fetch = fetch,
 ) {
   const routes = new Hono<{ Variables: { userId: string } }>();
-  const canDial = () => env.LIVE_CALLS === "true";
+  // A developer can verify a workspace key on loopback without a public webhook.
+  // Outbound jobs and rehearsal still require the normal HTTPS configuration.
+  const local =
+    env.NODE_ENV === "development" &&
+    env.HOST === "127.0.0.1" &&
+    env.LIVE_CALLS === "false" &&
+    /^http:\/\/(?:127\.0\.0\.1|localhost)(?::[0-9]{1,5})?$/.test(env.PUBLIC_URL ?? "");
+  const canDial = () => !local && env.LIVE_CALLS === "true";
   const available =
     (env.SARVAM_DISPATCH_KEY?.trim().length ?? 0) >= 32 &&
-    settings.shape.PUBLIC_URL.safeParse(env.PUBLIC_URL).success;
+    (local || settings.shape.PUBLIC_URL.safeParse(env.PUBLIC_URL).success);
   async function lookup(uid: string) {
     const [row] = await db.select().from(voiceProfiles).where(eq(voiceProfiles.userId, uid));
     return row;
@@ -122,6 +129,7 @@ export function voiceProfilesFor(
     const profile = row && read(row, env);
     return c.json({
       available: true,
+      local: local || undefined,
       canDial: canDial(),
       revision: row?.revision,
       profile: profile && { ...profile, key: undefined },

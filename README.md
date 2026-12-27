@@ -31,14 +31,13 @@ The recording shows a field worker drafting a Hindi survey, changing a follow-up
 
 ## Test with a new account
 
-**Start here to evaluate Boli without a key, microphone or phone number.** The following test checks both paths of a survey and saves the results.
+**Try your own survey without a key, microphone or phone number.**
 
-1. [Create an account](https://boli.snoozescript.dev/#signup) with your name, email and a password of at least ten characters. Choose **Blank survey**. Enter **Village water** and keep **English** as the survey language.
-2. Select **Fields → Yes / No** to replace the empty first field. Enter “Is the hand pump working?”
-3. Expand **Numbers & scales → Integer** or search for “whole number” in **Find a field** and select **Integer**. Enter “How many days has it been broken?”
-4. Open **Logic** on Q2. Under **Ask this question if**, choose **Add condition**. Change the default **Q1 is Yes** to **Q1 is No**. Leave **Tools → Participation** on **Ask before the survey**.
-5. Choose **Save survey → Try the agent → Test with text**. Practice starts at Q1. Send **No**, then **3**. Choose **Save test response**.
-6. Choose **Restart → Test with text**. Answer **Yes** and save the test. Open **View saved test runs** or [Responses → Test runs](https://boli.snoozescript.dev/#responses/tests). Expand both runs. The first has **No** and **3**, and the second has **Yes** with Q2 skipped.
+1. [Create an account](https://boli.snoozescript.dev/#signup) with your name, email and a password of at least ten characters.
+2. Choose [Blank survey](https://boli.snoozescript.dev/#studio). Enter your title and choose **Survey language**. If you plan to test a phone agent, pick one of the [11 calling languages](SETUP.md#greeting-and-pace).
+3. In **Fields**, choose the type of answer you need and enter your question. Add any choices and follow-ups. To make a question conditional, open **Logic → Ask this question if → Add condition** and choose the earlier answer that should trigger it.
+4. Choose **Save survey → Try the agent → Test with text**. Answer your questions with test data. When you finish, choose **Save test response**.
+5. If you added a condition, choose **Restart → Test with text**, try the other path and save that run. Open **View saved test runs** or [Responses → Test runs](https://boli.snoozescript.dev/#responses/tests). Check the recorded answers and any skipped questions against your rules.
 
 The next two sections are independent. Each account supplies its own credentials. A **Models subscription key** funds drafting, speech and translation. A **Voice Agents workspace key** connects a committed agent and phone line. Provider usage can incur charges.
 
@@ -46,38 +45,36 @@ The next two sections are independent. Each account supplies its own credentials
 
 1. In [Sarvam Dashboard → API Keys](https://dashboard.sarvam.ai/), create a Models subscription key. In [Boli → AI models](https://boli.snoozescript.dev/#models), choose **Add provider → Sarvam**. Enter a **Display name** and **API key**. Keep the provided base URL.
 2. Choose **Load models**, select a chat model available to your account, then **Test connection → Save**. Confirm **Assistant default** and **Voice and translation key** point to your provider. Choose **Save changes** if you change either assignment.
-3. Reopen **Village water**. Choose **Translate → Hindi → Translate**. Review the questions, choices and logic, then choose **Add languages**. Switch between Hindi and English under **Survey language**. The URL keeps the same survey ID and both saved versions load without another translation.
+3. Open your [saved survey](https://boli.snoozescript.dev/#surveys). Choose **Translate**, select the languages you want and choose **Translate** again. For phone surveys, select from the **Voice Agents** group. Review the questions, choices and logic, then choose **Add languages**. Switch between the original and a saved translation under **Survey language**. The URL keeps the same survey ID and both versions load without another translation.
 
 ### Connect a Sarvam Voice Agent
 
-Use the saved English survey. You need a [Voice Agents workspace](https://indus.sarvam.ai/samvaad/build/my-agents) with permission to create agents and keys. Linking to Boli also requires [an outbound connection and caller number](https://docs.sarvam.ai/voice-agents/deploy/telephony), even for browser rehearsal. You can test in Sarvam Chat before linking.
+Open [Voice Agents in Boli](https://boli.snoozescript.dev/#voice) and follow **Create agent → Add prompts → Set voice → Connect**. You can set up one agent before creating any surveys. Already have a committed agent? Choose **I already have an agent** to [connect it](#4-connect).
 
-#### 1. Build the agent
+You need a [Voice Agents workspace](https://indus.sarvam.ai/samvaad/build/my-agents) with permission to create agents and keys, plus [an outbound connection and caller number](https://docs.sarvam.ai/voice-agents/deploy/telephony) in the same workspace. Keep Boli and Sarvam open in separate tabs.
 
-1. Open **Tools → Agent setup** in Boli’s inspector. On a narrow screen open **Try the agent → Tools**. Select **Agent prompt** under **Agent instructions**. Expand **2. Capture answers** and **3. Test the questionnaire**. Keep this tab open.
-2. In [Sarvam → Agents](https://indus.sarvam.ai/samvaad/build/my-agents), choose **Create from scratch**, name it **Village water test** and choose **Create agent**.
-3. Under **Variables → Input variables → Add**, create `survey_title` and `survey_questions` separately. Leave **Include in context** on. For a dedicated test agent, copy each matching sample from Boli section 3 into **Default Value**. Use only sample data. For a reusable agent, supply the samples in **Test Agent → Setup** instead.
-4. Under **Variables → Output variables → Add**, set **Variable Name** to `survey_answers`, **Data Type** to **String** and **Extraction Prompt** to the **survey_answers extraction** snippet from Boli section 2. Choose **Create Variable**.
-5. Open **Instructions**. Paste **Greeting** and **Agent prompt** from Boli section 1 into their separate editors. Delete the literal `@survey_title`, type `@` and pick `survey_title` from the menu. Repeat for `@survey_questions`. Check that both appear as variable chips. Plain pasted text leaves them unbound.
-6. In **Settings → Language personalisation**, select [the 11 calling languages](SETUP.md#greeting-and-pace), enable **Switch language during call** and **Auto-detected language switch**, choose **Quick** and start in **English**. Pick a clear support voice and set **Speaking speed** to **0.90×**. Regenerate translations for the greeting and any edited reminders. Review them before committing.
-7. Open **v1 · Draft → Commit agent**, enter a version note and choose **Commit**. Sarvam opens the next draft. Reselect **v1 · Committed** to test the version you will link.
+#### 1. Create agent
 
-#### 2. Check the answers in Sarvam Chat
+In [Sarvam → Agents](https://indus.sarvam.ai/samvaad/build/my-agents), choose your workspace, select **Create from scratch**, enter a name for your agent and choose **Create agent**.
 
-Open **Test Agent → Chat → Setup**. Verify both input values against Boli section 3, then choose **Start Chat**. After each run check **Output variables → Survey answers**. Choose **Start New Chat** and reselect **Chat** for the next run.
+#### 2. Add prompts
 
-| Send one reply at a time | Expected output |
-| --- | --- |
-| “English, please” → agree to participate → “Yes, it works” | `{"answer_1":"Yes"}` |
-| “हिंदी में बात कीजिए” → “जी हाँ, पूछिए” → “नहीं” → “दो दिन से, माफ़ कीजिए, तीन दिन से” | `{"answer_1":"No","answer_2":"3"}` |
-| “English, please. I do not want to participate.” | `{}` |
+In Boli, open **Add prompts**. You can also copy the greeting, instructions and extraction prompt from [Agent prompts](https://boli.snoozescript.dev/docs/#prompts) without signing in.
 
-The Hindi reply corrects two days to three. The integer field expects `"3"` without a unit. If you see `"3 days"`, [update the extraction prompt and commit a new version](SETUP.md#update-an-existing-agent).
+1. In Sarvam, open **Variables → Input variables → Add**. Create `survey_title` and `survey_questions` separately. Enable **Include in context** for both. Leave the defaults empty. Boli supplies the selected survey each time.
+2. Under **Variables → Output variables → Add**, set **Variable Name** to `survey_answers`, **Data Type** to **String** and **Extraction Prompt** to the **survey_answers extraction** snippet from Boli. Choose **Create Variable**.
+3. Open **Instructions**. Paste **Greeting** and **Agent prompt** from Boli into their separate editors. Delete the literal `@survey_title`, type `@` and pick `survey_title` from the menu. Repeat for `@survey_questions`. Check that both appear as variable chips. Plain pasted text leaves them unbound.
 
-#### 3. Link the committed version
+#### 3. Set voice
+
+1. In Sarvam’s **Settings → Language personalisation**, select [the 11 calling languages](SETUP.md#greeting-and-pace), enable **Switch language during call** and **Auto-detected language switch**, then choose **Quick**. Set **Starting language** to the language you want callers to hear first.
+2. Choose a clear, formal voice and set **Speaking speed** to **0.90×**. Regenerate translations for the greeting and any edited reminders. Review them before committing.
+3. Open the draft version menu and choose **Commit agent**, enter a version note and choose **Commit**. Sarvam opens the next draft. Reselect the **Committed** version and keep its number for the connection step.
+
+#### 4. Connect
 
 1. Open [Deploy with code → Batch outbound calling](https://indus.sarvam.ai/samvaad/deploy/with-code/recipes/campaigns). Under **Quickstart**, select **Agent**, **Version**, **Connection** and **Phone number**. Check that the placeholders in the request are filled. Use the example for reference only. Running it can create a campaign.
-2. Open [Boli → Voice Agents](https://boli.snoozescript.dev/#voice) in another tab. Copy these values from the generated request.
+2. In [Boli → Voice Agents](https://boli.snoozescript.dev/#voice), select **Connect**. Copy these values from the generated request.
 
    | Boli field | Value from Sarvam |
    | --- | --- |
@@ -89,11 +86,27 @@ The Hindi reply corrects two days to three. The integer field expects `"3"` with
    | Outbound number | The caller in `phone_numbers`, with `+`, country code and digits only |
 
 3. In the same Sarvam workspace, open [Settings → API keys](https://indus.sarvam.ai/samvaad/settings/api-key). Choose **Create API key**, give the key a name and copy its one-time value into **Voice Agents API key** in Boli. Store it securely before closing the dialog. The list shows only a prefix.
-4. Set **Daily recipient limit (IST)** to **1**. Leave **Enable paid calls on my Sarvam line** unchecked. Choose **Verify and save**. Look for **Connected to agent v1** or your selected version. The key field clears. Verification checks agent access without dialing. Check carrier configuration separately.
+4. Set **Daily recipient limit (IST)** to **1**. Leave **Enable paid calls on my Sarvam line** unchecked. Choose **Verify and save**. Check that **Connected to agent** shows the committed version you selected. The key field clears. Verification checks agent access without dialing. Check carrier configuration separately.
 
-#### 4. Rehearse or preview without dialing
+### Optional survey checks in Sarvam Chat
 
-1. Reopen **Village water → Try the agent → Sarvam agent**. Check the version, starting language and **Agent prompt** mode. **Start rehearsal** shares your microphone audio and survey with Sarvam and may incur charges. Rehearsals do not create phone responses.
+Use these checks when you want to review how your agent handles a specific questionnaire. You can run them in Sarvam before connecting a phone line.
+
+1. Open a [saved survey](https://boli.snoozescript.dev/#surveys) in one of its [supported calling languages](SETUP.md#greeting-and-pace). If you have no survey yet, [create one](https://boli.snoozescript.dev/#studio) and choose **Save survey**. If needed, [add a calling language](#add-a-survey-language).
+2. In Sarvam, open **Test Agent → Chat → Setup** and select the same language. In the Boli survey inspector, open **Tools → Agent setup → 3. Test the questionnaire**. On a small screen, open **Try the agent** to reach **Tools**. Copy `survey_title` and `survey_questions` into their matching inputs. Copy both again if you change the survey or language. Only use survey content you can share with Sarvam.
+3. Choose **Start Chat**. Reply one turn at a time. After each run, check **Output variables → Survey answers** against your survey. Choose **Start New Chat → Chat** for the next run.
+
+| What to try | What to check |
+| --- | --- |
+| Agree to participate and complete your survey. | Questions follow your rules. Skipped fields are absent and later answers keep their original question numbers. |
+| Switch languages and correct an answer. | The agent continues in the new language. Only the final answer is recorded. For numeric fields, check that the value excludes unit words. |
+| Decline to participate. | The interview ends and the answer map is empty (`{}`). |
+
+If a field is extracted incorrectly, [review the answer map](SETUP.md#check-the-answer-map) and [update the extraction prompt](SETUP.md#update-an-existing-agent) before calling.
+
+### Rehearse or preview without dialing
+
+1. Open your [saved survey](https://boli.snoozescript.dev/#surveys) in a supported calling language. Choose **Try the agent → Sarvam agent**. Check the version, starting language and **Agent prompt** mode. **Start rehearsal** shares your microphone audio and survey with Sarvam and may incur charges. Rehearsals do not create phone responses.
 2. With paid calls still off, open **Tools → Call campaigns**. Keep **Auto** and enter the fictional test number `+12025550123`. Choose **Direct call → Review calls**. A direct call to one number needs no date or time. Use **Back → Schedule calls**, set a future date, time zone and window such as 2:00–2:02 pm tomorrow, then choose **Review calls**. Check for **1 unique recipient** and close the preview.
 3. For temporary testing, use **Voice Agents → Remove connection → Confirm removal**, then revoke just the test key in Sarvam. For a real call, follow [the consent and billing checks](SETUP.md#verify-a-call).
 
@@ -158,7 +171,7 @@ docker compose -f compose.yml -f compose.local.yml up -d --wait db
 bun run dev
 ```
 
-Open [localhost:5173](http://localhost:5173) and create a local account. The API applies migrations on startup. The editor, text practice and saved test responses work with the default settings.
+Open [localhost:5173](http://localhost:5173) and create a local account. The API applies migrations on startup. The editor, text practice and saved test responses work with the default settings. To enable key entry and verify a personal agent locally, follow [local Voice Agents configuration](SETUP.md#link-the-workspace).
 
 Run `bun run check` for linting, type checking, tests and a production build. Database tests need a disposable PostgreSQL instance. See [full verification](SETUP.md#testing), [the complete Compose stack](SETUP.md#run-the-production-image-locally) and [troubleshooting](SETUP.md#troubleshooting).
 
@@ -196,7 +209,7 @@ flowchart LR
 - **After the call**, Boli [checks the results](src/server/results.ts) and [recovers missing updates](src/server/reconcile.ts). A connected call with no valid participant answers stays in **Call history**. Saved practice runs stay separate from [phone responses](SETUP.md#responses).
 
 > [!IMPORTANT]
-> Paid calls start off for a personal connection. Keep them off while you [rehearse and review](#4-rehearse-or-preview-without-dialing). If you host Boli, keep `LIVE_CALLS=false` during setup and leave inbound answering disabled. [Verify one consented paid call](SETUP.md#verify-a-call) before scheduling a list.
+> Paid calls start off for a personal connection. Keep them off while you [rehearse and review](#rehearse-or-preview-without-dialing). If you host Boli, keep `LIVE_CALLS=false` during setup and leave inbound answering disabled. [Verify one consented paid call](SETUP.md#verify-a-call) before scheduling a list.
 
 ## Contributing
 

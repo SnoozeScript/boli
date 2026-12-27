@@ -22,6 +22,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { defineConfig } from "vite";
 import { noticePlugins } from "./deploy/notices";
+import { renderGuide } from "./src/web/guide";
 
 const notices = noticePlugins();
 
@@ -68,13 +69,20 @@ export default defineConfig({
               return `${url}?v=${hash.slice(0, 12)}`;
             },
           );
-          writeFileSync(page, html);
+          writeFileSync(page, folder === "docs" ? renderGuide(html) : html);
         }
       },
       configureServer(server) {
         // Match the public player route before Vite falls back to the main app.
-        server.middlewares.use((req, _res, next) => {
-          req.url = req.url?.replace(/^\/(demo|checkpoint2|docs)\/?(?=\?|$)/, "/$1/index.html");
+        server.middlewares.use((req, res, next) => {
+          if (/^\/docs(?:\/(?:index\.html)?)?(?:\?|$)/.test(req.url ?? "")) {
+            const page = join(server.config.publicDir, "docs/index.html");
+            res.setHeader("Content-Type", "text/html; charset=utf-8");
+            res.setHeader("Cache-Control", "no-cache");
+            res.end(renderGuide(readFileSync(page, "utf8")));
+            return;
+          }
+          req.url = req.url?.replace(/^\/(demo|checkpoint2)\/?(?=\?|$)/, "/$1/index.html");
           next();
         });
       },

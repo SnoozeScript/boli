@@ -34,20 +34,36 @@ document.addEventListener("keydown", (event) => {
   } else if (event.key === "Enter" && event.target === search)
     links.find((link) => !link.hidden)?.click();
 });
-if (navigator.clipboard)
-  for (const block of document.querySelectorAll("pre")) {
-    const button = document.createElement("button");
-    button.textContent = "Copy";
-    button.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(block.querySelector("code").textContent);
-        button.textContent = "Copied";
-      } catch {
-        button.textContent = "Select the text to copy";
-      }
-      setTimeout(() => {
-        button.textContent = "Copy";
-      }, 2000);
-    });
-    block.append(button);
+// Let keyboard users scroll long prompts without adding tab stops for short values.
+const overflow = new ResizeObserver((entries) => {
+  for (const { target } of entries) {
+    if (target.scrollHeight > target.clientHeight) target.tabIndex = 0;
+    else target.removeAttribute("tabindex");
   }
+});
+for (const code of document.querySelectorAll("pre > code")) {
+  const caption = code.closest(".snippet")?.querySelector("figcaption");
+  const name = caption?.textContent ?? "code";
+  if (caption) overflow.observe(code.parentElement);
+  const button = document.createElement("button");
+  button.className = "copy";
+  button.setAttribute("aria-live", "polite");
+  let timer;
+  function label(text) {
+    button.textContent = text;
+    button.setAttribute("aria-label", `${text} ${name}`);
+  }
+  label("Copy");
+  button.addEventListener("click", async () => {
+    clearTimeout(timer);
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      label("Copied");
+    } catch {
+      window.getSelection()?.selectAllChildren(code);
+      label("Copy manually");
+    }
+    timer = setTimeout(() => label("Copy"), 2500);
+  });
+  (caption ?? code.parentElement).append(button);
+}
