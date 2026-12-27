@@ -40,6 +40,7 @@ guide=$(curl -fsSL "$base/docs")
 grep -Fq 'id="voice"' <<< "$guide"
 grep -Fq 'src="/checkpoint2/walkthrough.mp4"' <<< "$guide"
 for asset in guide.css guide.js; do
+  grep -Fq "/docs/$asset?v=" <<< "$guide"
   curl -fsS "$base/docs/$asset" -o /dev/null
 done
 test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/workspace/voice")" = 401
