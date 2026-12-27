@@ -1,36 +1,44 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:02.600 line:6%
-Product demo · Verify the agent with sample settings.
+00:00:00.000 --> 00:00:03.900
+An AI walkthrough of Boli starts on the dashboard.
+The new survey is called Book club.
 
-00:00:02.700 --> 00:00:06.000
-The saved connection shows the agent version,
-masked number and calling limits.
+00:00:04.000 --> 00:00:09.700
+The first question asks
+“Which book should we read next?”
 
-00:00:06.100 --> 00:00:08.500
-Open a survey with three saved languages.
+00:00:09.850 --> 00:00:14.100
+The survey opens in the builder.
+It’s saved with one short-answer question.
 
-00:00:08.600 --> 00:00:11.100
-Choose the connected Sarvam agent.
+00:00:14.250 --> 00:00:17.600 line:6%
+In practice mode, the answer is “Dune.”
 
-00:00:11.200 --> 00:00:15.600
-Switch to Marathi. The survey questions
-and the agent’s starting language update together.
+00:00:17.700 --> 00:00:20.200
+The practice summary shows one question answered.
 
-00:00:15.700 --> 00:00:18.000
-Return to English without translating again.
+00:00:20.300 --> 00:00:22.400
+Book club appears in the survey list.
 
-00:00:18.100 --> 00:00:20.400
-Open Call campaigns from Tools.
+00:00:22.500 --> 00:00:25.500
+The voice agent is connected.
+Paid calls are off.
 
-00:00:20.500 --> 00:00:24.400
-Auto starts in the survey language.
-The agent can switch when the person replies.
+00:00:25.600 --> 00:00:29.100
+The Workshop feedback survey has three languages.
 
-00:00:24.500 --> 00:00:28.000 line:6%
-Enter one sample number for a direct call.
-No date or time is required.
+00:00:29.200 --> 00:00:33.100
+Selecting Marathi switches all three questions.
 
-00:00:28.100 --> 00:00:32.000
-Review the details with paid calls off.
-No one was called.
+00:00:33.200 --> 00:00:37.100
+Call campaigns opens from Tools.
+The starting language is set to Auto.
+
+00:00:37.200 --> 00:00:42.500 line:6%
+Entering one sample number
+reveals the Direct call option.
+
+00:00:42.600 --> 00:00:46.000
+The preview shows a Marathi greeting.
+The agent can switch languages after a reply.
