@@ -1,3 +1,22 @@
+/*
+ * Boli is a platform for creating and running multilingual phone surveys.
+ * Copyright (C) 2026 SnoozeScript
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { example } from "../src/web/example";
@@ -101,9 +120,12 @@ test("the workspace links to the dashboard, account settings and sign-out contro
 
 test("the shared footer links home, credits Sarvam and includes project resources", () => {
   const html = renderToStaticMarkup(<Footer />);
+  expect(html).toContain("© 2026 SnoozeScript");
   expect(html).toContain('href="#home"');
   expect(html).toContain('href="https://docs.sarvam.ai/voice-agents/overview"');
   expect(html).toContain('href="https://github.com/SnoozeScript/boli"');
+  expect(html).toContain("Source code");
+  expect(html).toContain("AGPL-3.0-or-later");
   expect(html).toContain('href="https://github.com/SnoozeScript/boli/blob/main/SETUP.md"');
   expect(html).toContain('href="https://github.com/SnoozeScript/boli/blob/main/LICENSE"');
   expect(html).toContain("Back to top");

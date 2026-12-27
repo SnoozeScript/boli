@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="https://github.com/SnoozeScript/boli/actions/workflows/ci.yml"><img src="https://github.com/SnoozeScript/boli/actions/workflows/ci.yml/badge.svg?branch=main" alt="Build and deployment status on main"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-0B5B3B" alt="GNU AGPL v3"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-0B5B3B" alt="GNU AGPL v3.0 or later"></a>
 </p>
 
 [![Watch Digital skills for everyone. A farmer, a shopkeeper and a student help plan a village training program.](docs/assets/boli-demo.webp)](https://boli.snoozescript.dev/demo/)
@@ -124,6 +124,10 @@ flowchart LR
 
 Boli uses React and Vite in the browser, Bun and Hono on the server, Better Auth for sessions and Drizzle with PostgreSQL for storage. The [contributor guide](CONTRIBUTING.md) maps each feature to its source and tests.
 
-[Report an issue](https://github.com/SnoozeScript/boli/issues) · [Setup guide](SETUP.md) · [Outbound runbook](docs/outbound-architecture.md) · [GNU AGPL v3](LICENSE)
+[Report an issue](https://github.com/SnoozeScript/boli/issues) · [Setup guide](SETUP.md) · [Outbound runbook](docs/outbound-architecture.md)
 
 Built for the **Open Initiative** track of the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon#tracks).
+
+## License
+
+Boli is licensed under the [GNU Affero General Public License v3.0](./LICENSE) or, at your option, any later version (`AGPL-3.0-or-later`).

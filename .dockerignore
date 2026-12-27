@@ -1,5 +1,6 @@
 *
 !package.json
+!LICENSE
 !bun.lock
 !tsconfig.json
 !vite.config.ts

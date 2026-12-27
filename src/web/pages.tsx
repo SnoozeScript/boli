@@ -1,3 +1,22 @@
+/*
+ * Boli is a platform for creating and running multilingual phone surveys.
+ * Copyright (C) 2026 SnoozeScript
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 import { ArrowRight, ArrowUp, LogOut, UserRound } from "lucide-react";
 import { type ComponentProps, useEffect, useState } from "react";
 import { HeroFilm } from "./HeroFilm";
@@ -88,19 +107,19 @@ export function Footer() {
           <p>{t("Open-source voice surveys")}</p>
         </div>
         <div className="footer-links">
-          <a href={project} target="_blank" rel="noreferrer">
-            GitHub
+          <a href={project} target="_blank" rel="noreferrer" lang="en" dir="ltr">
+            Source code
           </a>
           <a href={`${project}/blob/main/SETUP.md`} target="_blank" rel="noreferrer">
             {t("Setup guide")}
           </a>
           <a href={`${project}/blob/main/LICENSE`} target="_blank" rel="noreferrer">
-            AGPL-3.0
+            AGPL-3.0-or-later
           </a>
         </div>
       </div>
       <div className="footer-base">
-        <small>© {new Date().getFullYear()} Boli</small>
+        <small dir="ltr">© 2026 SnoozeScript</small>
         <a href="https://docs.sarvam.ai/voice-agents/overview" target="_blank" rel="noreferrer">
           {t("Built with Sarvam Voice Agents")}
         </a>
