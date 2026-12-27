@@ -86,7 +86,7 @@ export function createApp(db: Database) {
         headers: { "Content-Type": "text/plain; charset=utf-8" },
       }),
   );
-  for (const page of ["demo", "checkpoint2"]) {
+  for (const page of ["demo", "checkpoint2", "docs"]) {
     app.get(`/${page}`, (c) => c.redirect(`/${page}/`, 308));
     app.get(`/${page}/`, () => new Response(Bun.file(`dist/${page}/index.html`)));
   }
@@ -120,6 +120,8 @@ export function createApp(db: Database) {
     "checkpoint2/interview.webp",
     "checkpoint2/answers.webp",
     "checkpoint2/boli.vtt",
+    "docs/guide.css",
+    "docs/guide.js",
     "checkpoint2/voice-test.vtt",
     "checkpoint2/walkthrough.vtt",
   ]) {

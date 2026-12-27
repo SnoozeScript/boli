@@ -124,6 +124,9 @@ export function AgentSetup({
                 "Calling is disabled for this account. You can prepare the agent and test its instructions in Sarvam.",
               )}
         </p>
+        <a className="return-link" href="/docs/#voice" target="_blank" rel="noreferrer">
+          {t("Agent and number setup")} ↗
+        </a>
         <details open>
           <summary>{t("1. Create the agent")}</summary>
           <p>
@@ -271,18 +274,9 @@ export function AgentSetup({
         <details>
           <summary>{t("4. Connect the outbound number")}</summary>
           <p>
-            {t(
-              "In Sarvam, open Deploy with code and choose batch outbound calling. Select your agent version and active connection. The server operator sets the Voice Agents key, workspace, version and phone details in the",
-            )}{" "}
-            <a
-              href="https://github.com/SnoozeScript/boli/blob/main/SETUP.md#connect-sarvam-voice-agents"
-              target="_blank"
-              rel="noreferrer"
-              className="return-link"
-            >
-              {t("deployment environment")}
+            <a href="/#voice" target="_blank" rel="noreferrer" className="return-link">
+              {t("Connect Sarvam Voice Agents")} ↗
             </a>
-            .
           </p>
           <p>
             {t(

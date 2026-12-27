@@ -205,6 +205,14 @@ export const syncState = pgTable("sync_state", {
   updatedAt: updated(),
 });
 
+// One private outbound route per account. Only the owner and revision are searchable.
+export const voiceProfiles = pgTable("voice_profiles", {
+  userId: userId().primaryKey(),
+  revision: uuid("revision").notNull().defaultRandom(),
+  encryptedConfig: text("encrypted_config").notNull(),
+  updatedAt: updated(),
+});
+
 export const modelProfiles = pgTable(
   "model_profiles",
   {

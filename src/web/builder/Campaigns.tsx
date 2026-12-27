@@ -132,6 +132,7 @@ export function Campaigns({
   language: initialLanguage,
   live,
   setup,
+  practice,
   survey: original,
   canTranslate = false,
   onSurvey,
@@ -144,6 +145,7 @@ export function Campaigns({
   language: Language;
   live: boolean;
   setup?: () => void;
+  practice?: () => void;
   survey?: Survey;
   canTranslate?: boolean;
   onSurvey?: (survey: Survey) => void;
@@ -284,10 +286,19 @@ export function Campaigns({
     <div className="campaign-setup">
       <strong>{t("Phone calls are disabled for this account.")}</strong>
       <small>
-        {t(
-          "Only the designated calling account can schedule a campaign. The server needs a published agent version, an outbound number and a Voice Agents key.",
-        )}
+        <a href="/#voice" target="_blank" rel="noreferrer" className="return-link">
+          {t("Connect Sarvam Voice Agents")} ↗
+        </a>{" "}
+        ·{" "}
+        <a href="/docs/#voice" target="_blank" rel="noreferrer" className="return-link">
+          Docs ↗
+        </a>
       </small>
+      {practice && (
+        <button type="button" onClick={practice}>
+          {t("Try the agent")}
+        </button>
+      )}
       {setup && (
         <button type="button" onClick={setup}>
           {t("Agent and number setup")}

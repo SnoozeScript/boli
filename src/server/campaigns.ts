@@ -200,21 +200,24 @@ export function campaignClient(env: NodeJS.ProcessEnv, send: Send = fetch) {
 
 export function campaignRoutes(
   db: Database,
-  operator?: string,
-  client?: ReturnType<typeof campaignClient>,
-  dispatch?: DispatchConfig,
+  resolve: (
+    uid: string,
+  ) => Promise<{ client?: ReturnType<typeof campaignClient>; dispatch?: DispatchConfig }>,
 ) {
-  const api = new Hono<{ Variables: { userId: string; survey: Survey } }>();
+  const api = new Hono<{
+    Variables: { userId: string; survey: Survey; route: Awaited<ReturnType<typeof resolve>> };
+  }>();
   const path = "/workspace/surveys/:id/campaigns";
   api.use(path, async (c, next) => {
-    if (!client || operator !== c.get("userId"))
-      return c.json({ error: "Campaigns are disabled." }, 403);
+    const route = await resolve(c.get("userId"));
+    c.set("route", route);
+    if (!route.client) return c.json({ error: "Campaigns are disabled." }, 403);
     const id = z.uuid().safeParse(c.req.param("id"));
     if (!id.success) return c.json({ error: "Invalid survey." }, 400);
     const [survey] = await db
       .select()
       .from(surveysTable)
-      .where(and(eq(surveysTable.id, id.data), eq(surveysTable.ownerId, operator)));
+      .where(and(eq(surveysTable.id, id.data), eq(surveysTable.ownerId, c.get("userId"))));
     if (!survey) return c.json({ error: "Survey not found." }, 404);
     c.set("survey", survey);
     await next();
@@ -273,10 +276,12 @@ export function campaignRoutes(
       .where(and(eq(table.surveyId, c.get("survey").id), eq(surveysTable.ownerId, c.get("userId"))))
       .groupBy(table.id, dispatchJobs.id)
       .orderBy(desc(table.createdAt));
-    if (c.req.query("details") === "true") return c.json({ agent: client?.agent, campaigns: list });
+    if (c.req.query("details") === "true")
+      return c.json({ agent: c.get("route").client?.agent, campaigns: list });
     return c.json(list);
   });
   api.post(path, async (c) => {
+    const { client, dispatch } = c.get("route");
     if (!client) return c.json({ error: "Campaigns disabled." }, 403);
     const body = await c.req.json().catch(() => null);
     const original = c.get("survey");

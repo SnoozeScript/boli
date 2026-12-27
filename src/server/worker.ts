@@ -17,18 +17,21 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { and, eq, gt, inArray, lte, ne, or } from "drizzle-orm";
 import { campaignClient } from "./campaigns";
 import { database, migrate } from "./db";
 import { dispatchConfig } from "./dispatch";
 import { expireDispatch, runDispatch } from "./dispatch-worker";
 import { cleanup, reconcile } from "./reconcile";
 import { sarvam } from "./sarvam";
-import { syncState } from "./schema";
+import { dispatchJobs as jobs, syncState, voiceProfiles } from "./schema";
+import { voiceEnvironment } from "./voice-profile";
 
 const env = process.env;
-const config = dispatchConfig(env);
-const dial = sarvam(env);
-const client = campaignClient(env);
+const managed = env.BOLI_OPERATOR_ID ? env : {};
+const config = dispatchConfig(managed);
+const dial = sarvam(managed);
+const client = campaignClient(managed);
 const db = database();
 await migrate(db);
 let stopping = false;
@@ -61,6 +64,58 @@ async function loop(name: string, task: () => Promise<unknown>, ms: number) {
   }
 }
 
+// Load the latest route for the owner of each due job. Personal routes never
+// fall back to the deployment key, even when a profile cannot be decrypted.
+async function personal(task: "outbound" | "dnd" | "analytics") {
+  if (env.LIVE_CALLS !== "true") return;
+  const now = new Date();
+  const profiles = await db
+    .select()
+    .from(voiceProfiles)
+    .where(
+      and(
+        config ? ne(voiceProfiles.userId, config.ownerId) : undefined,
+        task === "outbound"
+          ? inArray(
+              voiceProfiles.userId,
+              db
+                .select({ uid: jobs.ownerId })
+                .from(jobs)
+                .where(
+                  or(
+                    and(eq(jobs.state, "queued"), lte(jobs.dueAt, now)),
+                    and(inArray(jobs.state, ["leased", "sending"]), lte(jobs.leaseUntil, now)),
+                  ),
+                ),
+            )
+          : or(
+              gt(voiceProfiles.updatedAt, new Date(Date.now() - 86400000)),
+              inArray(
+                voiceProfiles.userId,
+                db
+                  .select({ uid: jobs.ownerId })
+                  .from(jobs)
+                  .where(gt(jobs.end, new Date(Date.now() - 3 * 86400000))),
+              ),
+            ),
+      ),
+    );
+  for (const profile of profiles) {
+    if (stopping) return;
+    try {
+      const route = voiceEnvironment(profile, env);
+      const settings = dispatchConfig(route);
+      if (!settings) continue;
+      if (task === "outbound") {
+        const send = sarvam(route),
+          batch = campaignClient(route);
+        if (send && batch) await runDispatch(db, settings, send, batch);
+      } else await reconcile(db, route, task, settings);
+    } catch {
+      console.warn("Personal voice connection unavailable", task);
+    }
+  }
+}
 await heartbeat();
 await Promise.all([
   loop(
@@ -70,6 +125,9 @@ await Promise.all([
     },
     1000,
   ),
+  loop("personal outbound", () => personal("outbound"), 1000),
+  loop("personal dnd", () => personal("dnd"), 15000),
+  loop("personal analytics", () => personal("analytics"), 30000),
   loop("heartbeat", heartbeat, 15000),
   loop("dnd", () => reconcile(db, env, "dnd", config), 15000),
   loop("analytics", () => reconcile(db, env, "analytics", config), 30000),

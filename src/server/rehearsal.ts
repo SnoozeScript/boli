@@ -42,8 +42,14 @@ const start = z.strictObject({
 const grantTTL = 30_000;
 const connectTimeout = 15_000;
 const endpoint = "https://apps.sarvam.ai/api/app-runtime";
-type Grant = { id: string; expires: number; survey: Draft; participationFieldId?: string };
-type Ticket = { id: string; expires: number; target: URL; startFrame: string };
+type Grant = {
+  revision?: string;
+  id: string;
+  expires: number;
+  survey: Draft;
+  participationFieldId?: string;
+};
+type Ticket = { revision?: string; id: string; expires: number; target: URL; startFrame: string };
 type Connect = (target: URL) => WebSocket;
 type Stream = {
   ticket: Ticket;
@@ -211,42 +217,62 @@ export function rehearsalRoutes(
     request?: typeof fetch;
     connect?: Connect;
     prepare?: typeof createTurnSession;
+    personal?: (uid: string) => Promise<NodeJS.ProcessEnv | undefined>;
   } = {},
 ) {
-  const routes = new Hono<{ Variables: { userId: string } }>();
-  const config = settings.safeParse(env).data;
-  const turnTools = env.SARVAM_TURN_TOOLS === "true";
-  const consoleTest = (env.SARVAM_TOOL_SECRET?.trim().length ?? 0) >= 32;
-  const enabled =
-    !!operator && !!config && env.SARVAM_REHEARSAL !== "false" && (!turnTools || consoleTest);
-  let grant: Grant | undefined;
-  let ticket: Ticket | undefined;
-  let active = false;
-  let starts: number[] = [];
-  routes.get("/", (c) =>
-    c.json(
-      enabled && operator === c.get("userId")
-        ? { version: config?.SARVAM_APP_VERSION, turnTools, consoleTest: consoleTest || undefined }
-        : {},
-    ),
-  );
+  function prepareRoute(source?: NodeJS.ProcessEnv) {
+    if (!source || source.SARVAM_REHEARSAL === "false") return;
+    const config = settings.safeParse(source).data;
+    const turnTools = source.SARVAM_TURN_TOOLS === "true";
+    const consoleTest = (source.SARVAM_TOOL_SECRET?.trim().length ?? 0) >= 32;
+    if (!config || (turnTools && !consoleTest)) return;
+    const {
+      SARVAM_ORG_ID: org_id,
+      SARVAM_WORKSPACE_ID: workspace_id,
+      SARVAM_APP_ID: app_id,
+      SARVAM_APP_VERSION: version,
+    } = config;
+    const path = `/orgs/${org_id}/workspaces/${workspace_id}/apps/${app_id}/url`;
+    return {
+      config,
+      turnTools,
+      consoleTest,
+      org_id,
+      workspace_id,
+      app_id,
+      version,
+      path,
+      revision: source.BOLI_VOICE_REVISION,
+    };
+  }
+  const routes = new Hono<{
+    Variables: { userId: string; route: NonNullable<ReturnType<typeof prepareRoute>> };
+  }>();
+  const grants = new Map<string, Grant>();
+  const tickets = new Map<string, Ticket>();
+  const active = new Set<string>();
+  const starts = new Map<string, number[]>();
   routes.use("*", async (c, next) => {
-    if (!enabled || operator !== c.get("userId"))
+    const uid = c.get("userId");
+    const route = prepareRoute(uid === operator ? env : await services.personal?.(uid));
+    if (!route) {
+      if (c.req.method === "GET" && c.req.path.replace(/\/$/, "").endsWith("/rehearsal"))
+        return c.json({});
       return c.json({ error: "Agent rehearsals are unavailable." }, 403);
+    }
+    c.set("route", route);
     await next();
   });
-  if (!config) return routes;
-  const {
-    SARVAM_ORG_ID: org_id,
-    SARVAM_WORKSPACE_ID: workspace_id,
-    SARVAM_APP_ID: app_id,
-    SARVAM_APP_VERSION: version,
-  } = config;
-  const path = `/orgs/${org_id}/workspaces/${workspace_id}/apps/${app_id}/url`;
-
+  routes.get("/", (c) => {
+    const { version, turnTools, consoleTest } = c.get("route");
+    return c.json({ version, turnTools, consoleTest: consoleTest || undefined });
+  });
   routes.on("POST", ["/sessions", "/console"], async (c) => {
+    const { version, turnTools, consoleTest, org_id, workspace_id, app_id, revision } =
+      c.get("route");
     const consoleOnly = c.req.path.endsWith("/console");
-    if (consoleOnly && !consoleTest)
+    const uid = c.get("userId");
+    if (consoleOnly && (!consoleTest || uid !== operator))
       return c.json({ error: "Console tests are unavailable." }, 403);
     const input = start.safeParse(await c.req.json().catch(() => null));
     if (!input.success || !hasCalling(input.data.form.language))
@@ -262,10 +288,14 @@ export function rehearsalRoutes(
     )
       return c.json({ error: "Choose an eligible first question for consent." }, 400);
     const now = Date.now();
-    starts = starts.filter((time) => time > now - 60_000);
-    if (active) return c.json({ error: "End your other rehearsal first." }, 409);
-    if (starts.length >= 5) return c.json({ error: "Try again in a minute." }, 429);
-    starts.push(now);
+    const recent = (starts.get(uid) ?? []).filter((time) => time > now - 60_000);
+    if (active.has(uid)) return c.json({ error: "End your other rehearsal first." }, 409);
+    if (recent.length >= 5) return c.json({ error: "Try again in a minute." }, 429);
+    recent.push(now);
+    starts.set(uid, recent);
+    setTimeout(() => {
+      if (starts.get(uid) === recent) starts.delete(uid);
+    }, 60000).unref();
     const survey = toDraft(input.data.form);
     const { participationFieldId } = input.data;
     if (consoleOnly) {
@@ -279,31 +309,37 @@ export function rehearsalRoutes(
       });
       return c.json({ runId });
     }
-    grant = {
+    const grant: Grant = {
+      revision,
       id: crypto.randomUUID(),
       expires: now + grantTTL,
       survey,
       participationFieldId,
     };
+    grants.set(uid, grant);
     const grantId = grant.id;
     setTimeout(() => {
-      if (grant?.id === grantId) grant = undefined;
+      if (grants.get(uid)?.id === grantId) grants.delete(uid);
     }, grantTTL).unref();
     return c.json({ grant: grantId, version, org_id, workspace_id, app_id });
   });
 
-  routes.get(path, async (c) => {
-    const current = grant;
+  routes.get("/orgs/:org/workspaces/:workspace/apps/:app/url", async (c) => {
+    const { config, path, version, turnTools, revision } = c.get("route");
+    if (!c.req.path.endsWith(path)) return c.notFound();
+    const uid = c.get("userId");
+    const current = grants.get(uid);
     if (
       !current ||
+      current.revision !== revision ||
       current.id !== c.req.header("X-Boli-Rehearsal") ||
       current.expires <= Date.now() ||
-      active ||
+      active.has(uid) ||
       c.req.query("version") !== String(version) ||
       c.req.query("interaction_type") !== "call"
     )
       return c.json({ error: "Invalid session." }, 403);
-    grant = undefined;
+    grants.delete(uid);
     const runId = crypto.randomUUID();
     const { survey, participationFieldId } = current;
     try {
@@ -328,7 +364,8 @@ export function rehearsalRoutes(
           participationFieldId,
           expiresAt: new Date(Date.now() + (rehearsalLimit + 120) * 1000),
         });
-      ticket = {
+      const ticket: Ticket = {
+        revision,
         id: crypto.randomUUID(),
         expires: Date.now() + grantTTL,
         target,
@@ -344,9 +381,10 @@ export function rehearsalRoutes(
           },
         }),
       };
+      tickets.set(uid, ticket);
       const ticketId = ticket.id;
       setTimeout(() => {
-        if (ticket?.id === ticketId) ticket = undefined;
+        if (tickets.get(uid)?.id === ticketId) tickets.delete(uid);
       }, grantTTL).unref();
       const url = new URL(`${rehearsalBase}/stream/${ticketId}`, origin);
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
@@ -357,11 +395,14 @@ export function rehearsalRoutes(
   });
 
   routes.get("/stream/:id", (c) => {
+    const uid = c.get("userId");
+    const ticket = tickets.get(uid);
     if (
       !ticket ||
+      ticket.revision !== c.get("route").revision ||
       ticket.id !== c.req.param("id") ||
       ticket.expires <= Date.now() ||
-      active ||
+      active.has(uid) ||
       c.req.header("Origin") !== origin ||
       c.req.header("Upgrade")?.toLowerCase() !== "websocket"
     )
@@ -371,13 +412,13 @@ export function rehearsalRoutes(
       ticket,
       connect: services.connect ?? ((target) => new WebSocket(target)),
       release: () => {
-        active = false;
+        active.delete(uid);
       },
     };
-    ticket = undefined;
-    active = true;
+    tickets.delete(uid);
+    active.add(uid);
     if (!server?.upgrade?.(c.req.raw, { data })) {
-      active = false;
+      active.delete(uid);
       return c.json({ error: "Could not connect." }, 400);
     }
     return c.body(null);

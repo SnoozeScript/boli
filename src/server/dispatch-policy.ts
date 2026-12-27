@@ -51,6 +51,7 @@ export function routeBinding(config: Route, env: NodeJS.ProcessEnv) {
         config.PUBLIC_URL,
         env.SARVAM_CAMPAIGN_WEBHOOK_ID?.trim() || null,
         env.SARVAM_TURN_TOOLS === "true",
+        ...(env.BOLI_VOICE_REVISION ? [env.BOLI_VOICE_REVISION] : []),
       ]),
     )
     .digest("hex");
@@ -98,9 +99,8 @@ export function digest(key: string, purpose: string, value: unknown) {
     .digest("hex");
 }
 
-// Tie every encrypted number to its own invitation. A copied or corrupt
-// envelope fails closed. Only the one-way lookup survives delivery.
-export function sealPhone(key: string, runId: string, phone: string) {
+// Bind ciphertext to its record. Voice profiles use a separately derived key.
+export function sealValue(key: string, runId: string, value: string) {
   const iv = randomBytes(12);
   const cipher = createCipheriv(
     "aes-256-gcm",
@@ -108,10 +108,10 @@ export function sealPhone(key: string, runId: string, phone: string) {
     iv,
   );
   cipher.setAAD(Buffer.from(runId));
-  const bytes = Buffer.concat([cipher.update(phone, "utf8"), cipher.final()]);
+  const bytes = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), bytes]).toString("base64url");
 }
-export function openPhone(key: string, runId: string, sealed: string) {
+export function openValue(key: string, runId: string, sealed: string) {
   const bytes = Buffer.from(sealed, "base64url");
   const cipher = createDecipheriv(
     "aes-256-gcm",
@@ -122,3 +122,5 @@ export function openPhone(key: string, runId: string, sealed: string) {
   cipher.setAuthTag(bytes.subarray(12, 28));
   return Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]).toString("utf8");
 }
+
+export { openValue as openPhone, sealValue as sealPhone };

@@ -58,6 +58,7 @@ function App() {
     !responseRoute(page) &&
     page !== "#account" &&
     page !== "#models" &&
+    page !== "#voice" &&
     !studio;
   useEffect(() => {
     const route = (e: HashChangeEvent) => {

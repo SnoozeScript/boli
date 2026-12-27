@@ -109,7 +109,8 @@ type Event = {
   at?: Date;
   language?: string | null;
 };
-type Source = { kind: "analytics" } | { kind: "signed" } | { kind: "inline"; token: string };
+type Source =
+  { kind: "analytics"; ownerId?: string } | { kind: "signed" } | { kind: "inline"; token: string };
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Row = typeof calls.$inferSelect;
 
@@ -132,6 +133,7 @@ async function match(tx: Tx, event: Event, src: Source) {
     )
       return;
     const [job] = await tx.select().from(dispatchJobs).where(eq(dispatchJobs.id, campaign.id));
+    if (src.kind === "analytics" && src.ownerId && job && src.ownerId !== job.ownerId) return;
     if (job) {
       if (!claimed) return;
       const [match] = await tx
@@ -205,6 +207,8 @@ export async function ingestResult(db: Database, ev: Event, source: Source) {
     const { campaign, job, runId, surveyId } = target;
     if (job && (job.appId !== ev.app || job.agentVersion !== ev.version)) return "unmatched";
     const [original] = await tx.select().from(surveysTable).where(eq(surveysTable.id, surveyId));
+    if (source.kind === "analytics" && source.ownerId && source.ownerId !== original?.ownerId)
+      return "unmatched";
     if (!original || (job && job.ownerId !== original.ownerId)) return "unmatched";
     const survey = surveyVersion(original, campaign?.surveyLanguage ?? target.row?.surveyLanguage);
     if (!survey) return "unmatched";

@@ -25,6 +25,7 @@ import { Dashboard } from "./Dashboard";
 import { useTranslation } from "./Language";
 import { ResponsesPage, responseRoute } from "./ResponsesPage";
 import { preloadStudio, Studio, StudioLoader } from "./StudioLoader";
+import { VoiceConnection } from "./VoiceConnection";
 
 // Keep data across the sidebar / full-screen editor switch, scoped to the signed-in user.
 const Data = createContext<ReturnType<typeof useState<Workspace>> | null>(null);
@@ -142,6 +143,7 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
       </main>
     );
   }
+  if (page === "#voice") return <VoiceConnection request={request} refresh={refresh} />;
   const responses = responseRoute(page);
   if (responses)
     return (

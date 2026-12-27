@@ -20,7 +20,7 @@
 import { and, eq, lt, lte } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "./db";
-import { addSuppression, type DispatchConfig, phoneHash } from "./dispatch";
+import { addSuppression, type DispatchConfig, phoneHash, syncScope } from "./dispatch";
 import { ingestResult } from "./results";
 import { phone, settings } from "./sarvam";
 import { dispatchSuppressions, resultsInbox, syncState, turnSessions } from "./schema";
@@ -81,7 +81,7 @@ function instant(date: string) {
   if (!Number.isFinite(time)) throw new Error("Invalid attempt time");
   return new Date(time);
 }
-async function importAttempt(db: Database, app: string, p: z.infer<typeof item>) {
+async function importAttempt(db: Database, app: string, p: z.infer<typeof item>, ownerId?: string) {
   if (
     p.channel_direction !== "outbound" ||
     p.channel_type !== "v2v" ||
@@ -106,14 +106,14 @@ async function importAttempt(db: Database, app: string, p: z.infer<typeof item>)
     const state = await ingestResult(
       db,
       { ...common, campaign: p.campaign_id, cohort: p.cohort_id, invitation: p.user_identifier },
-      { kind: "analytics" },
+      { kind: "analytics", ownerId },
     );
     if (state !== "unmatched") return;
   }
   // Instant calls can also have provider-internal campaign IDs. Match direct
   // records only by the exact returned attempt or the private invitation UUID.
   const run = z.uuid().safeParse(p.agent_variables?.boli_run_id).data;
-  await ingestResult(db, { ...common, invitation: run }, { kind: "analytics" });
+  await ingestResult(db, { ...common, invitation: run }, { kind: "analytics", ownerId });
 }
 
 export async function readAttempts(
@@ -122,6 +122,7 @@ export async function readAttempts(
   start: Date,
   end: Date,
   request: Read = fetch,
+  ownerId?: string,
 ) {
   const path =
     "analytics/v1/" +
@@ -144,7 +145,7 @@ export async function readAttempts(
     const data = page.parse(await response.json());
     if (data.offset !== offset || (!data.items.length && data.total > offset))
       throw new Error("Missing analytics page");
-    for (const row of data.items) await importAttempt(db, config.SARVAM_APP_ID, row);
+    for (const row of data.items) await importAttempt(db, config.SARVAM_APP_ID, row, ownerId);
     offset += data.items.length;
     if (offset >= data.total) return;
   }
@@ -214,14 +215,15 @@ export async function reconcile(
   if (!config || (scope === "dnd" && !dispatch?.providerDnd)) return;
   const lease = crypto.randomUUID();
   const later = (ms: number) => new Date(now.getTime() + ms);
-  await db.insert(syncState).values({ scope, nextAt: now }).onConflictDoNothing();
+  const scopeId = syncScope(scope, dispatch);
+  await db.insert(syncState).values({ scope: scopeId, nextAt: now }).onConflictDoNothing();
   const [claim] = await db
     .update(syncState)
     .set({ lease, nextAt: later(10 * minute) })
-    .where(and(eq(syncState.scope, scope), lte(syncState.nextAt, now)))
+    .where(and(eq(syncState.scope, scopeId), lte(syncState.nextAt, now)))
     .returning();
   if (!claim) return;
-  const owns = and(eq(syncState.scope, scope), eq(syncState.lease, lease));
+  const owns = and(eq(syncState.scope, scopeId), eq(syncState.lease, lease));
   const deep = !claim.rescan || claim.rescan <= later(-day);
   try {
     let cursor = now;
@@ -234,7 +236,7 @@ export async function reconcile(
         ),
       );
       cursor = new Date(Math.min(start.getTime() + 3 * day, now.getTime()));
-      await readAttempts(db, config, start, cursor, request);
+      await readAttempts(db, config, start, cursor, request, env.BOLI_OPERATOR_ID);
     }
     await db
       .update(syncState)

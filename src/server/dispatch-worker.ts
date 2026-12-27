@@ -116,16 +116,19 @@ export async function expireDispatch(db: Database) {
 
 // Only work abandoned before the sending checkpoint may be leased again.
 // An expired write is a reconciliation task, never an invitation to resend.
-export async function claimDispatch(db: Database) {
+export async function claimDispatch(db: Database, ownerId?: string) {
   return db.transaction(async (tx) => {
     const now = new Date();
     const [job] = await tx
       .select()
       .from(jobs)
       .where(
-        or(
-          and(eq(jobs.state, "queued"), lte(jobs.dueAt, now)),
-          and(inArray(jobs.state, ["leased", "sending"]), lte(jobs.leaseUntil, now)),
+        and(
+          ownerId ? eq(jobs.ownerId, ownerId) : undefined,
+          or(
+            and(eq(jobs.state, "queued"), lte(jobs.dueAt, now)),
+            and(inArray(jobs.state, ["leased", "sending"]), lte(jobs.leaseUntil, now)),
+          ),
         ),
       )
       .orderBy(sql`case when ${jobs.phase} = 'poll' then 1 else 0 end`, asc(jobs.dueAt))
@@ -339,7 +342,7 @@ export async function runDispatch(
   client: Client,
 ) {
   if (client.agent.binding !== config.binding) throw new Error("Dispatch route mismatch");
-  const job = await claimDispatch(db);
+  const job = await claimDispatch(db, config.ownerId);
   if (job === undefined) return false;
   if (job === null) return true;
   if (job.phase === "poll") {

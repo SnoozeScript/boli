@@ -2,6 +2,12 @@
 
 [Project overview](README.md) · [Local development](#local-development) · [Testing](#testing) · [Deployment](#deployment) · [Voice calls](#connect-sarvam-voice-agents) · [Outbound runbook](docs/outbound-architecture.md)
 
+## Choose a starting point
+
+- **Try the hosted app** · [Watch the 39-second recording](https://boli.snoozescript.dev/checkpoint2/walkthrough.mp4), then [reproduce the hand-pump survey without a key](README.md#test-with-a-new-account).
+- **Use your own credentials** · [Connect Models](#personal-models) for drafting, translation and speech. [Connect Voice Agents](#personal-voice-agents) separately for rehearsal and phone calls.
+- **Host Boli** · [Start locally](#local-development) before configuring [HTTPS and the worker](#deployment). The [public guide](https://boli.snoozescript.dev/docs/) is served at `/docs/` on your deployment.
+
 You can build, save and reopen surveys locally without a Sarvam account. Keep `LIVE_CALLS=false` while developing.
 
 ## Local development
@@ -84,7 +90,7 @@ The browser extracts text locally. Only the extracted text accompanies your mess
 
 ### Personal models
 
-Open **AI models** in the sidebar and choose **Add provider**. In **Provider config**, select a provider, enter your own **Display name** and API key, then choose a chat model using **Load models** or enter its **Model ID**. Both the name and model ID start blank. Selecting a model fills only the ID. Choose **Save** to store the connection. Each account can save up to 20 profiles.
+Create a subscription key in [Sarvam Dashboard → API Keys](https://dashboard.sarvam.ai/) and copy it at creation time. See [Sarvam authentication](https://docs.sarvam.ai/api-reference/authentication). Open **AI models** in the sidebar and choose **Add provider**. In **Provider config**, select a provider, enter your own **Display name** and API key, then choose a chat model using **Load models** or enter its **Model ID**. Both the name and model ID start blank. Selecting a model fills only the ID. Choose **Save** to store the connection. Each account can save up to 20 profiles.
 
 For **Sarvam**, Boli supplies the base URL `https://api.sarvam.ai/v2`. Use a Models subscription key. If you select [DeepSeek V4.1 Flash 1214](https://docs.sarvam.ai/api/token-factory/models/deepseek-v4.1-flash-1214), reasoning defaults to **Off**. You can choose **Low**, **High** or **Max** in the assistant.
 
@@ -105,7 +111,7 @@ A task sends its inputs to the selected provider. Practice replies include the q
 
 The assistant follows each mode’s saved assignment. Choosing another profile in the assistant starts a new chat and applies that profile across modes until you select **Task default**. The account settings stay unchanged. In the builder, **AI models** opens in a separate tab so you can keep your unsaved work in place.
 
-Boli stores each key encrypted with AES-256-GCM using a key derived from `BETTER_AUTH_SECRET`. The server decrypts it for provider requests. Keep a secure backup of this secret. Changing it requires users to re-enter saved keys. Save only keys you are authorized to use. The Voice Agents key for paid calls belongs only in server configuration.
+Boli stores each key encrypted with AES-256-GCM using a key derived from `BETTER_AUTH_SECRET`. The server decrypts it for provider requests. Keep a secure backup of this secret. Changing it requires users to re-enter saved keys. Save only keys you are authorized to use. Store a personal Voice Agents workspace key under **Voice Agents**. Keep operator credentials in the deployment environment.
 
 ### Language support
 
@@ -236,6 +242,17 @@ curl -fsS "${PUBLIC_URL}/api/health"
 
 Run the probe with `PUBLIC_URL` set to the deployed origin. Compare the fingerprint with the returned `revision` and check for `"status":"ready"`. In Dokploy, check the worker health and logs separately. Its heartbeat must be less than 90 seconds old for new calls. If a rollback is needed, [freeze dispatch and reconcile accepted work](docs/outbound-architecture.md#retention-and-rollback) before reverting to a schema-compatible release. A code rollback does not undo a database migration.
 
+## Personal Voice Agents
+
+The [Voice Agents page](https://boli.snoozescript.dev/#voice) connects one account to its own Sarvam workspace. A new account starts with no caller line. See [all fields with examples](https://boli.snoozescript.dev/docs/#voice). Use only credentials and numbers you control.
+
+1. Open a saved survey, then **Tools → Agent setup → Agent prompt**. In [Sarvam Voice Agents](https://indus.sarvam.ai/samvaad) configure the greeting, supported languages, automatic switching and two string inputs, `survey_title` and `survey_questions`. Include both inputs in model context, insert them with the @ picker and copy the Boli instructions. Create the string output `survey_answers` and paste the extraction instructions. Personal profiles use extraction and inline callbacks. The turn tool and signed campaign webhooks are for [managed deployments](#connect-sarvam-voice-agents).
+2. Commit the version. Under **Deploy with code → Batch outbound calling**, pick the version, active connection and outbound line. Open **Voice Agents** in Boli and enter the workspace key used for `X-API-Key`. Copy the organization and workspace IDs from the request URL, `app_id`, the numeric `app_version`, `connection_id` and your outbound phone number with country code. The recipient is entered later.
+3. Set the daily recipient limit to one for a first test. Leave paid calling off. **Verify and save** requests a signed agent session URL without starting a call. Confirm the actual outbound connection and number separately in Sarvam. Reopen your survey and choose **Try the agent → Sarvam agent → Start rehearsal**. Rehearsal uses your Sarvam account and may incur charges.
+4. After rehearsal, re-enter the workspace key, enable paid calls, and verify again. Wait for the do-not-call sync under **Call history**. [Review a single call](#verify-a-call) with a consenting recipient. Your own limit and the host’s limit both apply. Resolve outstanding jobs before changing or removing your connection.
+
+**For the host** · Configure a public HTTPS origin in `PUBLIC_URL` and a persistent random `SARVAM_DISPATCH_KEY` of at least 32 characters on web and worker. The key protects stored voice profiles and recipient data. Back it up securely. Keep `LIVE_CALLS=false` through rehearsal. Enable it on both services only when ready for approved calls. Keep `BOLI_OPERATOR_ID` empty for a deployment that only uses personal connections. To also support an operator, configure the variables below. The operator’s account shows **Managed by this deployment**. Personal connections use their own credentials, do-not-call sync and daily budgets.
+
 ## Connect Sarvam Voice Agents
 
 Keep `LIVE_CALLS=false`. Start with a synthetic survey. In [Voice Agents](https://docs.sarvam.ai/voice-agents/overview), create a multilingual agent and enable English, Hindi, Tamil, Telugu, Bengali, Marathi, Gujarati, Kannada, Malayalam, Punjabi and Odia. [Connect an outbound number](https://docs.sarvam.ai/voice-agents/deploy/telephony) and leave inbound answering disabled. Copy the [greeting](#greeting-and-pace) into the greeting field. Define string inputs `survey_title` and `survey_questions` for the survey title and ordered JSON questionnaire.
@@ -298,7 +315,7 @@ Practice tests exercise the builder's validation. SDK rehearsals exercise the pu
 
 ### Verify a call
 
-**The operator performs this check on a real line. Charges apply.** After rehearsal, obtain permission to contact one test recipient. Set low limits, enable `LIVE_CALLS=true` on both services, then redeploy. Check the caller suffix, agent version, worker and DND status under **Call history**. Resolve warnings before proceeding.
+**This check places a real phone call on the configured account. Charges apply.** After rehearsal, obtain permission to contact one test recipient. Set low limits, enable `LIVE_CALLS=true` on both services, then redeploy. Check the caller suffix, agent version, worker and DND status under **Call history**. Resolve warnings before proceeding.
 
 In **Dashboard** or **Surveys**, choose **Call** beside a saved survey. Enter the number with its country code. Review the route and permission question, confirm permission to contact this person and choose **Place paid call** once. The dialog reads that call’s status every five seconds for about five minutes. Closing the dialog does not end the call. Refresh **Call history** later and compare the actual conversation against **Responses → Calls**. Confirm exactly one response with the expected skipped slots. A connected call can still have no answers.
 
@@ -313,7 +330,7 @@ Use [campaign scheduling](https://docs.sarvam.ai/api-reference/campaigns/create)
 1. Open **Call history → Schedule calls** and choose a saved survey. If you filtered by survey, Boli opens it directly. You can also use **Tools → Call campaigns** in the saved survey's builder. You can preview a list with live calling disabled.
 2. Choose **Download template** or use your own Excel file (`.xlsx`, up to 2 MiB). Enter one phone number per cell as text, including the `+` and country code. Names are optional. Choose **Upload Excel or CSV**, check the worksheet and phone column, and confirm whether the first row is a header. Boli reads the workbook locally, skips hidden sheets and rows marked hidden in the saved file, and only sends the reviewed phone numbers from the list. Paste formulas as values first. You can also paste numbers directly or import a CSV, TSV or text file up to 256 KiB. For multiple columns in a text file, use one phone header such as `phone`, `mobile`, `phone_number` or `user_phone_number`.
 3. Check the preview. Boli adds +91 to ten-digit Indian mobiles, removes duplicates and reports invalid rows. Correct any flagged rows and upload the file again. The configured cohort and daily limits apply, with a maximum of 1,000 unique recipients per list.
-4. With one valid number, choose **Direct call** to review without a date or **Schedule calls** for a later window. Accounts without live calling can review the details. Only the designated operator can approve a paid call. For a scheduled call or a list, set one date and calling window in IST or UTC. Start at least two minutes ahead. The window must fit the configured IST hours on one day, last at least two minutes and accommodate one attempt per second. Each campaign reserves the line for its full window.
+4. With one valid number, choose **Direct call** to review without a date or **Schedule calls** for a later window. Accounts without live calling can review the details. Paid calls require an enabled personal connection or the managed operator account. For a scheduled call or a list, set one date and calling window in IST or UTC. Start at least two minutes ahead. The window must fit the configured IST hours on one day, last at least two minutes and accommodate one attempt per second. Each campaign reserves the line for its full window.
 5. Choose **Review calls** and check the list, language, permission mapping, agent version, caller and window. Confirm permission to contact everyone listed. **Schedule paid calls** queues the request. The worker creates the campaign and [uploads recipients](https://docs.sarvam.ai/api-reference/campaigns/cohorts/stream) in separate steps. Sarvam schedules attempts within the window with retries disabled.
 6. Return to **History** for [import status](https://docs.sarvam.ai/api-reference/campaigns/cohorts/get). The worker keeps checking when the builder is closed. Accepted recipients can still receive calls if some rows fail. Review rejected records and uncertain outcomes directly in Sarvam. Manage pauses, cancellations and opt-outs for uploaded lists there.
 7. Follow the response count in **History** for the campaign’s answers. **Call history** shows recent outcomes. The [campaign webhook](https://docs.sarvam.ai/api-reference/campaigns/webhook-payload) posts to `/api/sarvam/campaign`. Boli enforces the campaign's configured [signature or token verification](docs/outbound-architecture.md#verify-callbacks-and-recovery) and deduplicates results.
@@ -325,8 +342,8 @@ Boli sends destinations to Sarvam. The dispatch queue temporarily stores encrypt
 | Symptom | Check |
 | --- | --- |
 | Sign-in works but saving returns `Invalid origin` | Match `PUBLIC_URL` to the exact browser scheme, host and port. Restart after changing it. |
-| The call form is missing | Check the operator ID and live settings, then sign in as that operator and open a saved survey. |
-| The Sarvam agent rehearsal is unavailable | Check the operator ID, HTTPS origin, Voice Agents settings, tool secret if enabled, `SARVAM_REHEARSAL` and WebSocket proxy. Grant microphone access. |
+| The call form is missing | Check [Voice Agents](#personal-voice-agents), the paid calling switch and host settings. Reopen the saved survey after connecting. |
+| The Sarvam agent rehearsal is unavailable | Check the saved personal profile or operator ID, HTTPS origin, committed version, tool secret if enabled, `SARVAM_REHEARSAL` and WebSocket proxy. Grant microphone access. |
 | Calls are paused | Check worker health and DND freshness in **Call history**. Resolve export errors and wait for a successful import. |
 | A call stays submitted or uncertain | Verify the provider attempt, callback and last Analytics check. Never redial an uncertain request or share callback tokens. |
 | Connected but missing from Responses | Check the quality label and recognized speech, participation, valid respondent answers and original slot numbers. |

@@ -19,6 +19,8 @@
 
 import { Tooltip } from "@base-ui/react/tooltip";
 import {
+  AudioLines,
+  BookOpen,
   ChevronUp,
   Cpu,
   Files,
@@ -71,6 +73,7 @@ const items = [
   ["#responses", "Responses", MessageSquareText],
   ["#calls", "Call history", PhoneCall],
   ["#models", "AI models", Cpu],
+  ["#voice", "Voice Agents", AudioLines],
 ] as const;
 
 const CompactRail = createContext<boolean | null>(null);
@@ -239,6 +242,12 @@ export function Sidebar({
             </a>
           </RailTooltip>
         ))}
+        <RailTooltip label="Docs">
+          <a href="/docs/" target="_blank" rel="noreferrer" aria-label="Docs">
+            <BookOpen />
+            <span>Docs</span>
+          </a>
+        </RailTooltip>
       </nav>
       <AccountMenu
         user={user}

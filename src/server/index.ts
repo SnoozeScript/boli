@@ -31,6 +31,7 @@ const db = database();
 await migrate(db);
 const app = createApp(db);
 const origin = process.env.PUBLIC_URL || "http://localhost:5173";
+const managed = process.env.BOLI_OPERATOR_ID ? process.env : {};
 const auth = authentication(db, origin, process.env.BETTER_AUTH_SECRET ?? "");
 app.route(
   "/api",
@@ -38,11 +39,11 @@ app.route(
     db,
     auth,
     origin,
-    sarvam(process.env),
+    sarvam(managed),
     process.env.BOLI_OPERATOR_ID,
     assistant(process.env),
-    campaignClient(process.env),
-    dispatchConfig(process.env),
+    campaignClient(managed),
+    dispatchConfig(managed),
   ),
 );
 const server = Bun.serve({

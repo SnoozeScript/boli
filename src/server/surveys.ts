@@ -38,20 +38,27 @@ import {
   threadRoutes,
 } from "./assistant-threads";
 import type { Auth } from "./auth";
-import { type campaignClient, campaignRoutes } from "./campaigns";
+import { campaignClient, campaignRoutes } from "./campaigns";
 import type { Database } from "./db";
 import { demoRoutes } from "./demo";
-import { type DispatchConfig, dispatchRoutes, queueDirect, suppressRun } from "./dispatch";
+import {
+  type DispatchConfig,
+  dispatchConfig,
+  dispatchRoutes,
+  queueDirect,
+  suppressRun,
+} from "./dispatch";
 import { modelConfig, modelId } from "./model-config";
 import { modelResponse } from "./model-response";
 import { rehearsalRoutes } from "./rehearsal";
 import { responseRoutes } from "./responses";
 import { resultRoutes } from "./results";
-import { type Dial, phone } from "./sarvam";
+import { type Dial, phone, sarvam } from "./sarvam";
 import { calls, dispatchJobs, surveysTable as table } from "./schema";
 import { sameStructure } from "./translate";
 import { savedQuestion } from "./turn-translation";
 import { turnRoutes } from "./turns";
+import { voiceProfilesFor } from "./voice-profile";
 
 const legacy = z.object({
   fields: z.null().optional(),
@@ -91,6 +98,7 @@ export function surveys(
   ai?: ReturnType<typeof assistant>,
   client?: ReturnType<typeof campaignClient>,
   dispatch?: DispatchConfig,
+  profiles = voiceProfilesFor(db, process.env, operator),
 ) {
   const api = new Hono<{ Variables: { userId: string } }>();
   api.on(["POST", "GET"], "/auth/*", (c) => auth.handler(c.req.raw));
@@ -102,10 +110,23 @@ export function surveys(
     c.set("userId", session.user.id);
     await next();
   });
-  api.route("/", campaignRoutes(db, operator, client, dispatch));
-  api.route("/", dispatchRoutes(db, dispatch));
+  api.route("/workspace/voice", profiles.routes);
+  const calling = async (uid: string) => {
+    if (uid === operator) return { dial, client, dispatch };
+    const env = await profiles.environment(uid);
+    if (!env) return {};
+    return { dial: sarvam(env), client: campaignClient(env), dispatch: dispatchConfig(env) };
+  };
+  api.route("/", campaignRoutes(db, calling));
+  api.route(
+    "/",
+    dispatchRoutes(db, async (uid) => (await calling(uid)).dispatch),
+  );
   api.route("/", resultRoutes(db, process.env));
-  api.route("/workspace/rehearsal", rehearsalRoutes(db, operator, process.env, origin));
+  api.route(
+    "/workspace/rehearsal",
+    rehearsalRoutes(db, operator, process.env, origin, { personal: profiles.environment }),
+  );
   const models = modelConfig(db, process.env.BETTER_AUTH_SECRET ?? "", ai);
   api.route(
     "/",
@@ -171,6 +192,7 @@ export function surveys(
   });
   api.get("/workspace/data", async (c) => {
     const id = c.get("userId");
+    const { dial, client, dispatch } = await calling(id);
     const owner = eq(table.ownerId, id);
     const directory = await models.directory(id);
     const profiles = directory.available ? directory.models : [];
@@ -204,8 +226,8 @@ export function surveys(
       draftModel,
       draftDefault:
         !draftModel && ai?.enabled(id) ? `${ai.defaultName} · ${ai.provider}` : undefined,
-      liveAgent: dispatch && operator === id ? client?.agent : undefined,
-      live: !!dial && operator === c.get("userId"),
+      liveAgent: dispatch ? client?.agent : undefined,
+      live: !!dial,
     });
   });
   const chatRequests = new Map<string, number[]>();
@@ -462,8 +484,8 @@ export function surveys(
       return c.json({ error: "Choose a language supported by Sarvam Voice Agents." }, 400);
     if (!phoneCompatible(survey.fields))
       return c.json({ error: "Device inputs cannot be collected over the phone." }, 400);
-    if (!dial || operator !== c.get("userId"))
-      return c.json({ error: "Phone calls are disabled" }, 503);
+    const { dial, dispatch } = await calling(c.get("userId"));
+    if (!dial) return c.json({ error: "Phone calls are disabled" }, 503);
     if (dispatch) return queueDirect(c, db, dispatch, survey, input);
     // Reserve the client-generated request ID before dialing. Never retry an ambiguous delivery.
     const token = randomBytes(32).toString("hex");

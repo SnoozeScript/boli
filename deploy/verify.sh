@@ -36,6 +36,13 @@ cmp THIRD_PARTY_NOTICES.md dist/THIRD_PARTY_NOTICES.md || {
 base="http://127.0.0.1:$WEB_PORT"
 curl -fsS "$base/api/health" | grep -q '"ready"'
 curl -fsS "$base/THIRD_PARTY_NOTICES.md" | cmp - THIRD_PARTY_NOTICES.md
+guide=$(curl -fsSL "$base/docs")
+grep -Fq 'id="voice"' <<< "$guide"
+grep -Fq 'src="/checkpoint2/walkthrough.mp4"' <<< "$guide"
+for asset in guide.css guide.js; do
+  curl -fsS "$base/docs/$asset" -o /dev/null
+done
+test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/workspace/voice")" = 401
 page=$(curl -fsS "$base/")
 # Vite emits an entry script and may preload several shared chunks.
 scripts=$(grep -Eo '/assets/[^"]+\.js' <<< "$page")

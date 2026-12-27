@@ -1,0 +1,128 @@
+/*
+ * Boli is a platform for creating and running multilingual phone surveys.
+ * Copyright (C) 2026 SnoozeScript
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+.workspace.voice-connection {
+  max-width: 850px;
+  margin-inline: auto;
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  padding: clamp(16px, 4vw, 42px);
+  width: 100%;
+  line-height: 1.55;
+}
+.voice-heading,
+.voice-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.voice-connection :is(h1, h2, p, fieldset) {
+  margin: 0;
+}
+.voice-connection h1 {
+  font-size: 26px;
+  letter-spacing: -0.03em;
+}
+.voice-connection h2,
+.voice-connection a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.voice-connection h2 {
+  font-size: 17px;
+}
+.voice-connection :is(p, small) {
+  color: var(--muted);
+}
+.voice-connection p strong {
+  display: inline;
+}
+.voice-connection p {
+  font-size: 14px;
+}
+.voice-connection :is(section, fieldset, .voice-grid, label) {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.voice-connection section {
+  border: 1px solid var(--line);
+  padding: clamp(14px, 3vw, 24px);
+  border-radius: 14px;
+  background: var(--panel);
+}
+.voice-connection fieldset {
+  padding: 0;
+  border: none;
+  gap: 18px;
+}
+.voice-connection .voice-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+  gap: 16px;
+}
+.voice-connection label {
+  gap: 5px;
+  font-weight: 550;
+  font-size: 14px;
+}
+.voice-connection label small {
+  font-weight: 400;
+}
+.voice-connection input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  padding: 10px 12px;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 400;
+}
+.voice-connection .voice-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.voice-connection input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--green);
+}
+.voice-connection svg {
+  width: 18px;
+  height: 18px;
+  color: var(--green);
+}
+.voice-actions .cta {
+  margin-inline-start: auto;
+}
+.voice-connection p[role] {
+  padding: 12px;
+  background: var(--tint);
+  color: var(--green);
+  border-radius: 8px;
+}
+.voice-connection p[role="alert"] {
+  color: var(--red, #a83a20);
+}

@@ -1,0 +1,207 @@
+/*
+ * Boli is a platform for creating and running multilingual phone surveys.
+ * Copyright (C) 2026 SnoozeScript
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+import type { Auth } from "../src/server/auth";
+import { campaignClient } from "../src/server/campaigns";
+import { database, migrate } from "../src/server/db";
+import { dispatchConfig, syncScope } from "../src/server/dispatch";
+import { runDispatch } from "../src/server/dispatch-worker";
+import { dispatchJobs, surveysTable, syncState, user, voiceProfiles } from "../src/server/schema";
+import { surveys } from "../src/server/surveys";
+import { voiceProfilesFor } from "../src/server/voice-profile";
+
+test.skipIf(!process.env.TEST_DATABASE_URL)(
+  "personal agents use private keys, separate call budgets and owner-specific workers",
+  async () => {
+    const db = database(process.env.TEST_DATABASE_URL);
+    const origin = "https://boli.example";
+    const operator = crypto.randomUUID(),
+      alice = crypto.randomUUID(),
+      bob = crypto.randomUUID();
+    const env = {
+      PUBLIC_URL: origin,
+      SARVAM_DISPATCH_KEY: "x".repeat(40),
+      SARVAM_TURN_TOOLS: "true",
+      SARVAM_TOOL_SECRET: "do-not-inherit",
+      SARVAM_API_KEY: "server-only",
+      LIVE_CALLS: "true",
+    };
+    const checks: string[] = [];
+    const send = (async (url, init) => {
+      if (init?.method && init.method !== "GET") throw Error("Unexpected provider write");
+      const key = new Headers(init?.headers).get("X-API-Key");
+      checks.push(String(url));
+      if (key === "bad") return new Response("invalid", { status: 403 });
+      return Response.json({ reference_id: "ref", url: "wss://apps.sarvam.ai/private" });
+    }) as typeof fetch;
+    try {
+      await migrate(db);
+      const service = voiceProfilesFor(db, env, operator, send);
+      const forUser = (uid: string) => {
+        const auth = {
+          api: { getSession: async () => ({ user: { id: uid } }) },
+        } as unknown as Auth;
+        const api = surveys(
+          db,
+          auth,
+          origin,
+          undefined,
+          operator,
+          undefined,
+          undefined,
+          undefined,
+          service,
+        );
+        return (path: string, body?: object) =>
+          api.request(`/workspace/${path}`, {
+            method: body ? "POST" : "GET",
+            headers: { Origin: origin, "Content-Type": "application/json" },
+            body: body && JSON.stringify(body),
+          });
+      };
+      const a = forUser(alice),
+        b = forUser(bob);
+      const profile = {
+        org: "org",
+        workspace: "workspace",
+        agent: "agent-a",
+        version: 3,
+        key: "alice-credential",
+        connection: "line",
+        caller: "+12025550111",
+        dailyLimit: 1,
+        live: true,
+      };
+      await db
+        .insert(user)
+        .values([alice, bob].map((id) => ({ id, name: "QA", email: `${id}@example.test` })));
+      const [formA, formB] = await db
+        .insert(surveysTable)
+        .values(
+          [alice, bob].map((ownerId) => ({
+            ownerId,
+            title: "Water",
+            language: "English" as const,
+            questions: ["Is the pump working?"],
+          })),
+        )
+        .returning();
+      if (!formA || !formB) throw Error();
+      expect((await forUser(operator)("voice", { profile })).status).toBe(403);
+      expect((await a("voice", { profile: { ...profile, agent: "/invalid" } })).status).toBe(400);
+      expect(await (await a("data")).json()).toMatchObject({ live: false });
+      expect((await a("voice", { profile })).status).toBe(200);
+      expect(await (await b("voice")).text()).not.toContain("agent-a");
+      expect(
+        (
+          await b("voice", {
+            profile: {
+              ...profile,
+              key: "bob-credential",
+              agent: "agent-b",
+              caller: "+12025550112",
+            },
+          })
+        ).status,
+      ).toBe(200);
+      expect(checks.length).toBe(2);
+      expect(checks[0]).toContain("/apps/agent-a/url?interaction_type=call&version=3");
+      const settings = (await (await a("voice")).json()) as { revision: string };
+      expect(JSON.stringify(settings)).not.toContain(profile.key);
+      const [row] = await db.select().from(voiceProfiles).where(eq(voiceProfiles.userId, alice));
+      expect(row?.encryptedConfig).toBeTruthy();
+      expect(row?.encryptedConfig).not.toContain(profile.key);
+      const envA = await service.environment(alice),
+        envB = await service.environment(bob);
+      if (!envA || !envB) throw Error();
+      expect(envA.SARVAM_API_KEY).toBe(profile.key);
+      expect(envB.SARVAM_API_KEY).toBe("bob-credential");
+      expect(envB.SARVAM_TOOL_SECRET).toBeUndefined();
+      const configA = dispatchConfig(envA),
+        configB = dispatchConfig(envB);
+      if (!configA || !configB) throw Error();
+      expect(await (await a("data")).json()).toMatchObject({
+        live: true,
+        liveAgent: { binding: configA.binding, phone: profile.caller },
+      });
+      expect(await (await b("rehearsal")).json()).toEqual({ version: 3, turnTools: false });
+      expect((await b(`surveys/${formA.id}/campaigns?details=true`)).status).toBe(404);
+      expect((await b("voice", { revision: settings.revision, profile: null })).status).toBe(409);
+      const req = {
+        phone: "+12025550101",
+        mode: "phone",
+        id: crypto.randomUUID(),
+        agentBinding: configA.binding,
+        consent: true,
+      };
+      const path = `surveys/${formA.id}/calls`;
+      expect((await b(path, req)).status).toBe(404);
+      expect((await a(path, { ...req, agentBinding: configB.binding })).status).toBe(409);
+      const heartbeat = async (scope: string) => {
+        const cursor = new Date();
+        await db
+          .insert(syncState)
+          .values({ scope, cursor })
+          .onConflictDoUpdate({ target: syncState.scope, set: { cursor, lastError: null } });
+      };
+      await heartbeat("worker");
+      await heartbeat(syncScope("dnd", configB));
+      expect((await a(path, req)).status).toBe(503);
+      await heartbeat(syncScope("dnd", configA));
+      expect((await a(path, req)).status).toBe(202);
+      expect((await a("voice", { revision: settings.revision, profile: null })).status).toBe(409);
+      const batchB = campaignClient(envB, send),
+        batchA = campaignClient(envA, send);
+      if (!batchA || !batchB) throw Error();
+      const sent: string[] = [];
+      const dial = async () => {
+        sent.push("a");
+        return crypto.randomUUID();
+      };
+      expect(await runDispatch(db, configB, dial, batchB)).toBe(false);
+      expect(await runDispatch(db, configA, dial, batchA)).toBe(true);
+      expect(sent).toEqual(["a"]);
+      expect((await b(`calls/${req.id}`)).status).toBe(404);
+      expect(
+        (
+          await b(`surveys/${formB.id}/calls`, {
+            ...req,
+            id: crypto.randomUUID(),
+            agentBinding: configB.binding,
+          })
+        ).status,
+      ).toBe(202);
+      expect(
+        (await db.select().from(dispatchJobs).where(eq(dispatchJobs.id, req.id)))[0]?.ownerId,
+      ).toBe(alice);
+      await db.update(dispatchJobs).set({ state: "finished" }).where(eq(dispatchJobs.ownerId, bob));
+      await db
+        .update(dispatchJobs)
+        .set({ state: "finished" })
+        .where(eq(dispatchJobs.ownerId, alice));
+      expect((await a("voice", { revision: settings.revision, profile: null })).status).toBe(200);
+      expect(await (await a("data")).json()).toMatchObject({ live: false });
+      expect(await (await b("data")).json()).toMatchObject({ live: true });
+    } finally {
+      await db.$client.close();
+    }
+  },
+);

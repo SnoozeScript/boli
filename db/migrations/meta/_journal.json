@@ -64,6 +64,13 @@
       "when": 1798374731183,
       "tag": "0008_survey_translations",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798378899954,
+      "tag": "0009_voice_profiles",
+      "breakpoints": true
     }
   ]
 }

@@ -936,6 +936,10 @@ export default function Studio({
             canTranslate={assistant === "Sarvam"}
             onSurvey={onSurvey}
             onUpdate={onUpdate}
+            practice={() => {
+              setDialog(undefined);
+              openRight("test");
+            }}
             setup={() => setDialog("setup")}
             title={form.title}
             language={campaignLanguage}
@@ -952,12 +956,25 @@ export default function Studio({
             </p>
             {!live && (
               <>
-                <h3>{t("Connect Sarvam Voice Agents")}</h3>
+                <h3>{t("Phone calls are disabled for this account.")}</h3>
                 <p>
-                  {t(
-                    "Only the designated calling account can schedule a campaign. The server needs a published agent version, an outbound number and a Voice Agents key.",
-                  )}
+                  <a href="/#voice" target="_blank" rel="noreferrer" className="return-link">
+                    {t("Connect Sarvam Voice Agents")} ↗
+                  </a>{" "}
+                  ·{" "}
+                  <a href="/docs/#voice" target="_blank" rel="noreferrer" className="return-link">
+                    Docs ↗
+                  </a>
                 </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDialog(undefined);
+                    openRight("test");
+                  }}
+                >
+                  {t("Try the agent")}
+                </button>
                 <button type="button" onClick={() => setDialog("setup")}>
                   {t("Agent and number setup")}
                 </button>

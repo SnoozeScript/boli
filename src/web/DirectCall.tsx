@@ -359,6 +359,9 @@ export function DirectCall({
           <>
             <bdi dir="ltr">{phone}</bdi>
             <p role="status">{t("Phone calls are disabled for this account.")}</p>
+            <a className="return-link" href="/#voice" target="_blank" rel="noreferrer">
+              {t("Connect Sarvam Voice Agents")} ↗
+            </a>
             <button type="button" onClick={back ?? close}>
               {t("Back")}
             </button>

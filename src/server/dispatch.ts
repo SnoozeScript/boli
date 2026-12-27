@@ -42,6 +42,7 @@ import {
   dispatchSuppressions as suppressions,
   surveysTable,
   syncState,
+  voiceProfiles,
 } from "./schema";
 
 export type DispatchTx = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -55,6 +56,7 @@ export function dispatchConfig(env: NodeJS.ProcessEnv) {
   if (signed && !env.SARVAM_CAMPAIGN_WEBHOOK_SECRET?.trim())
     throw new Error("Set the campaign webhook signing secret.");
   return {
+    revision: env.BOLI_VOICE_REVISION,
     providerDnd: env.SARVAM_DND_SYNC === "true",
     ownerId: z.string().trim().min(1).parse(env.BOLI_OPERATOR_ID),
     key: z.string().trim().min(32).parse(env.SARVAM_DISPATCH_KEY),
@@ -209,11 +211,15 @@ export function approvalHash(
 }
 
 type Failure = { code: 400 | 403 | 409 | 429 | 503; error: string; lineBusy?: boolean };
+export function syncScope(scope: string, config?: DispatchConfig) {
+  return config?.revision ? `${scope}:${config.ownerId}:${config.revision}` : scope;
+}
 async function pauseReason(db: DispatchTx | Database, config: DispatchConfig) {
+  const dnd = syncScope("dnd", config);
   const rows = await db
     .select()
     .from(syncState)
-    .where(inArray(syncState.scope, ["worker", "dnd"]));
+    .where(inArray(syncState.scope, ["worker", dnd]));
   const fresh = (key: string, age: number) => {
     const row = rows.find((r) => r.scope === key);
     return (
@@ -224,7 +230,7 @@ async function pauseReason(db: DispatchTx | Database, config: DispatchConfig) {
     );
   };
   if (!fresh("worker", 90000)) return "The dispatch worker is offline. Calls are paused.";
-  if (config.providerDnd && !fresh("dnd", 600000))
+  if (config.providerDnd && !fresh(dnd, 600000))
     return "The do-not-call sync is out of date. Calls are paused.";
 }
 
@@ -245,6 +251,14 @@ export async function eligibility(
     return { code: 409, error: "Calling setup changed. Review the agent and caller again." };
   if (job.expiresAt <= now || job.approvedAt > now)
     return { code: 409, error: "The call approval expired. Review the request again." };
+  if (config.revision) {
+    const [current] = await tx
+      .select({ revision: voiceProfiles.revision })
+      .from(voiceProfiles)
+      .where(eq(voiceProfiles.userId, job.ownerId));
+    if (current?.revision !== config.revision)
+      return { code: 409, error: "Calling setup changed. Review the agent and caller again." };
+  }
   const paused = await pauseReason(tx, config);
   if (paused) return { code: 503, error: paused };
   const direct = job.kind === "direct";
@@ -264,7 +278,11 @@ export async function eligibility(
     .limit(1);
   if (stop)
     return { code: 409, error: "A recipient is on the do-not-call list. No calls submitted." };
-  const others = and(ne(jobs.id, job.id), notInArray(jobs.state, ["blocked", "rejected"]));
+  const others = and(
+    eq(jobs.ownerId, job.ownerId),
+    ne(jobs.id, job.id),
+    notInArray(jobs.state, ["blocked", "rejected"]),
+  );
   const active = and(others, ne(jobs.state, "finished"));
   const overlap = and(lt(jobs.start, end), gt(jobs.end, start));
   // An unresolved direct dial and an ambiguous upload keep their recipient hold,
@@ -449,10 +467,14 @@ export function queueCampaign(
   return reserve(c, db, config, survey, input);
 }
 
-export function dispatchRoutes(db: Database, config?: DispatchConfig) {
+export function dispatchRoutes(
+  db: Database,
+  resolve: (uid: string) => Promise<DispatchConfig | undefined>,
+) {
   const api = new Hono<{ Variables: { userId: string } }>();
   const path = "/workspace/dispatch";
   api.get(path, async (c) => {
+    const config = await resolve(c.get("userId"));
     if (!config || c.get("userId") !== config.ownerId)
       return c.json({ error: "Dispatch disabled." }, 403);
     const [num] = await db
@@ -471,7 +493,10 @@ export function dispatchRoutes(db: Database, config?: DispatchConfig) {
           (states.includes(r.state) && (r.phase !== "poll" || r.state === "review") ? r.n : 0),
         0,
       );
-    const [analytics] = await db.select().from(syncState).where(eq(syncState.scope, "analytics"));
+    const [analytics] = await db
+      .select()
+      .from(syncState)
+      .where(eq(syncState.scope, syncScope("analytics", config)));
     const reason = await pauseReason(db, config);
     return c.json({
       lastSync: analytics?.cursor,
@@ -487,6 +512,7 @@ export function dispatchRoutes(db: Database, config?: DispatchConfig) {
     });
   });
   api.post(`${path}/suppress`, async (c) => {
+    const config = await resolve(c.get("userId"));
     if (!config || c.get("userId") !== config.ownerId)
       return c.json({ error: "Dispatch disabled." }, 403);
     const input = z.object({ phone }).safeParse(await c.req.json().catch(() => null));

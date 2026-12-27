@@ -48,6 +48,10 @@ Start from [the example environment](../.env.example). Inject secrets through th
 
 Keep the operator ID and dispatch key stable across releases. Changing either breaks matching against existing suppression hashes. Before rotating, freeze dispatch, reconcile outstanding work and plan a verified migration or rebuild of the suppression list. A digest alone cannot recover a blocked phone number. Preserve webhook and tool credentials while earlier calls still depend on them.
 
+### Personal connections
+
+[Personal Voice Agents](../SETUP.md#personal-voice-agents) use their own key, agent, committed version and outbound connection for extraction-mode calls. Operator environment settings apply to the operator account only. A profile revision binds the review to one saved configuration. Personal sync cursors include the owner and revision. Dispatch workers claim only the current route owner’s jobs. Opt-outs and daily usage stay scoped to that owner. Personal profiles cannot override the deployment’s calling hours or raise its per-account limits. The web and worker processes require the same stable dispatch key.
+
 ### Limits and scheduling
 
 | Limit | Behavior |
@@ -102,7 +106,7 @@ In **Builder → Tools → Participation**, choose **Ask before the survey** or 
 
 1. In an isolated environment with no provider credentials, run `bash deploy/verify.sh`. It starts disposable PostgreSQL, runs checks and simulated integration tests, builds the images and checks HTTP readiness. For `bun run check` alone, database tests require a disposable `TEST_DATABASE_URL`. Never point tests at an operational database. See [dispatch](../tests/dispatch.test.ts), [turn](../tests/turns.test.ts), [result](../tests/results.test.ts), [recovery](../tests/reconcile.test.ts) and [rehearsal](../tests/rehearsal.test.ts) coverage.
 2. Build a synthetic survey with permission, a required question, a conditional follow-up and a numeric answer. In **Test**, use the local conversation to check branches. Explicitly saved local demos appear in **Responses → Test runs**.
-3. With Voice Agents settings and `LIVE_CALLS=false`, select **Test → Sarvam agent → Start rehearsal**. The [SDK proxy](../src/server/rehearsal.ts) uses short-lived 30-second grants, one active rehearsal per web process, up to five starts per minute and a five-minute session limit. No phone number is dialed. Provider charges may apply. Use synthetic data. Rehearsals do not publish phone responses.
+3. With Voice Agents settings and `LIVE_CALLS=false`, select **Test → Sarvam agent → Start rehearsal**. The [SDK proxy](../src/server/rehearsal.ts) uses short-lived 30-second grants, one active rehearsal per account per web process, up to five starts per account per minute and a five-minute session limit. No phone number is dialed. Provider charges may apply. Use synthetic data. Rehearsals do not publish phone responses.
 4. Verify the pinned version, microphone, first recognized turn, language changes, interruption, silence and refusal. Change an earlier answer to reopen a skipped question, answer zero, then withdraw. Verify the agent stops, never invents an answer and never repeats permission. Confirm the tool receives valid IDs and the expected sequence of slots. Resolve failures before enabling dispatch.
 
 ### Verify one paid call

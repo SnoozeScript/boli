@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="https://boli.snoozescript.dev/"><strong>Open Boli</strong></a> ·
+  <a href="https://boli.snoozescript.dev/docs/">Docs</a> ·
   <a href="#try-a-survey">Try a survey</a> ·
   <a href="#run-locally">Run locally</a> ·
   <a href="#how-boli-uses-sarvam">Sarvam integrations</a> ·
@@ -19,13 +20,36 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-0B5B3B" alt="GNU AGPL v3.0 or later"></a>
 </p>
 
+## Watch Boli in action
+
+[![Play the recorded walkthrough of the Boli builder and a Hindi voice interview](src/web/public/checkpoint2/poster.webp)](https://boli.snoozescript.dev/checkpoint2/walkthrough.mp4)
+
+[Watch the 39-second walkthrough](https://boli.snoozescript.dev/checkpoint2/walkthrough.mp4) · [15-second preview and annotated steps](https://boli.snoozescript.dev/checkpoint2/) · [Setup guide](https://boli.snoozescript.dev/docs/)
+
+The recording shows a field worker drafting a Hindi survey, changing a follow-up question, saving the form and testing it by voice. The interview uses sample answers in browser practice.
+
+## Test with a new account
+
+1. [Sign up](https://boli.snoozescript.dev/#signup). Open a blank survey and name it **Village water**. The first test needs no API key, microphone or phone number.
+2. Add **Yes / No** for “Is the hand pump working?” and a whole number field for “How many days has it been broken?” Use **Logic** to show the second question only when the first answer is **No**.
+3. Choose **Save survey → Try the agent → Test with text**. Answer **No**, then **3**. Choose **Save test response** and check [Responses → Test runs](https://boli.snoozescript.dev/#responses/tests).
+4. Repeat with **Yes**. The second question should be skipped. [Follow the illustrated walkthrough](https://boli.snoozescript.dev/checkpoint2/) to compare the two paths.
+
+| To try | Configure in Boli | How to check it |
+| --- | --- | --- |
+| AI drafting, translation and spoken practice | [AI models → Add provider → Sarvam](https://boli.snoozescript.dev/#models) with your own [Models subscription key](https://boli.snoozescript.dev/docs/#models) | Select **Assistant default** and **Voice and translation key**. Translate the saved form, add a language and switch back to English on the same survey. |
+| A committed voice agent | [Voice Agents](https://boli.snoozescript.dev/#voice) with your own workspace API key, agent version and outbound connection. [Field-by-field guide](https://boli.snoozescript.dev/docs/#voice) | Leave paid calls off. **Verify and save**, then choose **Try the agent → Sarvam agent → Start rehearsal**. Sarvam may charge for rehearsal. |
+| A real phone survey | [Enable paid calling on your own line](https://boli.snoozescript.dev/docs/#calls) after rehearsal | Enter one consenting recipient, leave **Auto** selected and choose **Review calls**. Stop at review to avoid dialing. |
+
+Each connection belongs to the account that saved it. Boli keeps the Models key separate from the Voice Agents key. New accounts have no access to someone else’s paid line.
+
+## Try a survey
+
 [![Watch Digital skills for everyone. A farmer, a shopkeeper and a student help plan a village training program.](docs/assets/boli-demo.webp)](https://boli.snoozescript.dev/demo/)
 
 <p align="center">
   <a href="https://boli.snoozescript.dev/demo/">Watch the animated demo</a> · 36 seconds · Hindi with English translations · Original music
 </p>
-
-## Try a survey
 
 A village is planning a digital skills program. Before deciding what to teach, the trainers use Boli to ask residents what they want to do with a phone.
 
@@ -118,7 +142,7 @@ flowchart LR
 - **After the call**, Boli [checks the results](src/server/results.ts) and [recovers missing updates](src/server/reconcile.ts). A connected call with no valid participant answers stays in **Call history**. Saved practice runs stay separate from [phone responses](SETUP.md#responses).
 
 > [!IMPORTANT]
-> Live calls are off by default. Keep `LIVE_CALLS=false` during setup and leave inbound answering disabled. Only the configured operator can [rehearse the published agent](docs/outbound-architecture.md#check-without-dialing). That rehearsal can incur charges and saves no responses. [Verify one consented paid call](docs/outbound-architecture.md#verify-one-paid-call) before scheduling a list.
+> Live calls are off by default. Keep `LIVE_CALLS=false` during setup and leave inbound answering disabled. Use [your own connection](SETUP.md#personal-voice-agents) or the deployment operator’s managed route to [rehearse the published agent](docs/outbound-architecture.md#check-without-dialing). That rehearsal can incur charges and saves no responses. [Verify one consented paid call](docs/outbound-architecture.md#verify-one-paid-call) before scheduling a list.
 
 ## Contributing
 
