@@ -47,6 +47,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         );
         const body = JSON.parse(String(init?.body));
         expect(body.app_config.app_overrides.initial_language_name).toBe("Hindi");
+        expect(body.app_config.app_overrides.initial_bot_message).toContain("किस भाषा");
         expect(JSON.parse(body.app_config.agent_variables.survey_questions)).toEqual(
           draft.questions,
         );

@@ -1,6 +1,6 @@
 import { type Answer, arrayAnswer, choices, type Field, numeric, temporal } from "../builder";
 import { decimalDigits, languageDetails, languageFromCode, nativeName } from "../language";
-import { type Language, templateLanguages } from "../shared";
+import { callingLanguages, type Language, templateLanguages } from "../shared";
 
 function clean(text: string) {
   return text
@@ -14,7 +14,7 @@ function clean(text: string) {
 export function callingLanguage(text: string): Language | undefined {
   const name = clean(text);
   const code = languageFromCode(name);
-  return templateLanguages.find(
+  return callingLanguages.find(
     (l) => code === l || clean(l) === name || clean(nativeName(l)) === name,
   );
 }
@@ -61,6 +61,7 @@ export function binary(value: string, field?: Field) {
   )
     return "No";
   if (/^(?:yes|yes please|yes i do|(?:yes )?i (?:consent|agree)|haan|हां)$/u.test(v)) return "Yes";
+  // Continue to recognize replies from older calls, especially a refusal.
   for (const language of templateLanguages) {
     const [, yes, no] = languageDetails[language];
     if (clean(yes) === v) return "Yes";

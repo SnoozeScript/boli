@@ -12,6 +12,7 @@ import {
   visible,
   walk,
 } from "../builder";
+import { callOverrides } from "../call-languages";
 import type { Survey } from "../shared";
 import { DispatchRejected, isDispatchRejection } from "./dispatch-policy";
 import { canonicalAnswer } from "./turns-values";
@@ -172,7 +173,7 @@ export function sarvam(env: NodeJS.ProcessEnv, request: typeof fetch = fetch): D
               connection_id: config.SARVAM_CONNECTION_ID,
               agent_phone_number: config.SARVAM_AGENT_PHONE,
             },
-            app_overrides: { initial_language_name: survey.language },
+            app_overrides: callOverrides(survey.language),
             agent_variables: {
               ...(runId && env.SARVAM_TURN_TOOLS === "true" ? { boli_run_id: runId } : {}),
               survey_title: survey.title,

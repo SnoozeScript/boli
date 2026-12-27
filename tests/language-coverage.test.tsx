@@ -15,6 +15,7 @@ import { pinForm } from "../src/server/turns-engine";
 import { callingLanguage, canonicalAnswer } from "../src/server/turns-values";
 import {
   bulbulLanguages,
+  callingLanguages,
   hasCalling,
   hasVoice,
   languages,
@@ -43,6 +44,8 @@ test("all survey languages round-trip from the browser and Sarvam while calling 
   expect(languages).toHaveLength(23);
   expect(templateLanguages).toHaveLength(12);
   expect(bulbulLanguages).toHaveLength(11);
+  expect(callingLanguages).toEqual(bulbulLanguages);
+  expect(hasCalling("Assamese")).toBe(false);
   expect(languageFromCode("unknown")).toBeUndefined();
   expect(languageFromCode("OD_in")).toBe("Odia");
   expect(languageFromCode("or-IN")).toBe("Odia");

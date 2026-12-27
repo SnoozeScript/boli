@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { callGreetings } from "../src/call-languages";
 import {
   callingWindow,
   importLimit,
@@ -8,6 +9,8 @@ import {
   windowMinutes,
 } from "../src/campaign-plan";
 import { campaignClient } from "../src/server/campaigns";
+import { sarvam } from "../src/server/sarvam";
+import { callingLanguages } from "../src/shared";
 import { CampaignStats, Campaigns } from "../src/web/builder/Campaigns";
 import { CampaignTranslation } from "../src/web/builder/CampaignTranslation";
 import { importRecipients, recipients, selectSheet } from "../src/web/builder/recipient-import";
@@ -102,6 +105,37 @@ const env = {
   SARVAM_CONNECTION_ID: "tel",
   SARVAM_API_KEY: "test",
 };
+test("direct and campaign calls send the same localized opening for all eleven languages", async () => {
+  const config = { ...env, SARVAM_APP_VERSION: "5", SARVAM_TURN_TOOLS: "true" };
+  const phone = "+12025550101";
+  const run = crypto.randomUUID();
+  expect(new Set(Object.values(callGreetings)).size).toBe(11);
+  for (const language of callingLanguages) {
+    const survey = { id: "test", language, title: "Water", questions: ["Water?"] };
+    const expected = {
+      initial_language_name: language,
+      initial_bot_message: callGreetings[language],
+    };
+    const dial = sarvam(config, (async (_url, init) => {
+      const { app_config: agent } = JSON.parse(String(init?.body));
+      expect(agent.app_version).toBe(5);
+      expect(agent.app_overrides).toEqual(expected);
+      expect(agent.agent_variables.boli_run_id).toBe(run);
+      return Response.json({ attempt_id: "example" });
+    }) as typeof fetch);
+    const campaign = campaignClient(config, async (_url, init) => {
+      const [user] = JSON.parse(String(init?.body)).users;
+      expect(user.app_overrides).toEqual(expected);
+      expect(user.app_variables.boli_run_id).toBe(run);
+      return Response.json({ cohort_id: "example", status: "processing" });
+    });
+    if (!dial || !campaign) throw new Error("Missing mock transport.");
+    expect(campaign.agent.version).toBe(5);
+    await dial(survey, phone, "test", run);
+    await campaign.upload("campaign", survey, [phone], [run]);
+  }
+});
+
 test("campaign requests pin an agent and caller, disable independent error retries and track the cohort", async () => {
   const survey = {
     id: "test",
@@ -126,6 +160,7 @@ test("campaign requests pin an agent and caller, disable independent error retri
       for (const [i, user] of body.users.entries()) {
         expect(user.user_phone_number).toBe(phones[i]);
         expect(user.app_overrides.initial_language_name).toBe(survey.language);
+        expect(user.app_overrides.initial_bot_message).toEndWith("?");
         expect(JSON.parse(user.app_variables.survey_questions)).toEqual(survey.questions);
       }
       return Response.json({ cohort_id: "group", status: "processing" });

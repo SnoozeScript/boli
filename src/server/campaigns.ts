@@ -3,6 +3,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { phoneCompatible } from "../builder";
+import { callOverrides } from "../call-languages";
 import { attemptsPerSecond, callingWindow, recipientLimit, windowError } from "../campaign-plan";
 import { hasCalling, type Survey } from "../shared";
 import type { Database } from "./db";
@@ -166,7 +167,7 @@ export function campaignClient(env: NodeJS.ProcessEnv, send: Send = fetch) {
               env.SARVAM_TURN_TOOLS === "true" && runs?.[i]
                 ? { ...app_variables, boli_run_id: runs[i] }
                 : app_variables,
-            app_overrides: { initial_language_name: survey.language },
+            app_overrides: callOverrides(survey.language),
           })),
         }),
       );

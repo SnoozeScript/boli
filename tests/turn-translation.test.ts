@@ -7,7 +7,7 @@ import { turnTranslation } from "../src/server/turn-translation";
 import { createTurnSession, loadTurnResult, turnRoutes } from "../src/server/turns";
 import { advance, initialTurn, type TurnDecision } from "../src/server/turns-engine";
 import { turnResult } from "../src/server/turns-result";
-import { speechLocales, templateLanguages } from "../src/shared";
+import { callingLanguages, speechLocales } from "../src/shared";
 
 const question: TurnDecision = {
   source_language: "English",
@@ -77,7 +77,7 @@ test("an unavailable translator or changed question number leaves the agent the 
   expect(requests).toBe(2);
 });
 
-for (const language of templateLanguages) {
+for (const language of callingLanguages) {
   const locale = speechLocales[language];
   test(`switching to ${locale} renders the next question and finishes in ${language}`, async () => {
     const source = language === "English" ? "Hindi" : "English";
@@ -140,7 +140,7 @@ for (const language of templateLanguages) {
         input: next.prompt,
         source_language_code: speechLocales[source],
         target_language_code: language === "Odia" ? "od-IN" : locale,
-        model: language === "Assamese" ? "sarvam-translate:v1" : "mayura:v1",
+        model: "mayura:v1",
       }),
     ]);
   });

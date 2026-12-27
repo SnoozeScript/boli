@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import { direction, nativeName } from "../language";
-import { hasCalling, hasVoice, type Language, languages, speechLocales } from "../shared";
+import { hasCalling, type Language, languages, speechLocales } from "../shared";
 import { ActionTip } from "./ActionTip";
 import {
   applyLanguage,
@@ -174,8 +174,7 @@ export function surveyOptions(t: (text: string) => string, exclude?: Language) {
       .map((l) => ({ value: l, label: name(l, t), group: label }));
   }
   return [
-    ...group(t("Calls and audio"), hasVoice),
-    ...group(t("Calls and browser playback"), (l) => hasCalling(l) && !hasVoice(l)),
+    ...group(t("Calls and audio"), hasCalling),
     ...group(t("Translation and transcription"), (l) => !hasCalling(l)),
   ];
 }

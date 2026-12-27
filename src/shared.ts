@@ -13,6 +13,8 @@ export const bulbulLanguages = [
   "Punjabi",
   "Odia",
 ] as const;
+export const callingLanguages = bulbulLanguages;
+export type CallingLanguage = (typeof callingLanguages)[number];
 export const templateLanguages = [...bulbulLanguages, "Assamese"] as const;
 export const languages = [
   ...templateLanguages,
@@ -29,8 +31,8 @@ export const languages = [
   "Urdu",
 ] as const;
 export type Language = (typeof languages)[number];
-export function hasCalling(language: Language) {
-  return templateLanguages.some((l) => l === language);
+export function hasCalling(language: Language): language is CallingLanguage {
+  return callingLanguages.some((l) => l === language);
 }
 export function hasVoice(language: Language): language is (typeof bulbulLanguages)[number] {
   return bulbulLanguages.some((l) => l === language);

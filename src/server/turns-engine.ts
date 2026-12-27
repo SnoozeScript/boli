@@ -163,7 +163,7 @@ function question(form: Form, state: TurnState, notes: string[] = []): TurnDecis
       kind: "language",
       slot: "language",
       required: true,
-      prompt: "Which language would you prefer?",
+      prompt: "Which language are you most comfortable speaking?",
     };
   const consent = state.participation === "pending";
   const intro = `This survey is about ${form.title}. Taking part is optional. Your answers will be saved.`;
@@ -265,7 +265,7 @@ export function advance(form: Form, state: TurnState, input: TurnInput) {
   if (revision !== state.revision && !(choosing && revision === undefined)) return hold("stale");
   if (action === "language" || choosing) {
     if (slot && slot !== active.slot) return hold("stale");
-    const selected = callingLanguage(hint || value || "");
+    const selected = callingLanguage(value ?? "") ?? callingLanguage(hint ?? "");
     if (!selected) return clarify("Please choose a supported language.");
     if (state.selected && selected === state.language) return hold("repeat");
     return commit({ selected: true, language: selected });

@@ -131,7 +131,6 @@ test("the opening language choice never agrees to participate in any supported c
     ["Malayalam", "അതെ", "ഇല്ല"],
     ["Punjabi", "ਹਾਂ", "ਨਹੀਂ"],
     ["Odia", "ହଁ", "ନା"],
-    ["Assamese", "হয়", "নহয়"],
   ] as const) {
     const run = interview();
     expect(run.send("answer", "answer_1", yes).revision).toBe(0);
@@ -144,6 +143,14 @@ test("the opening language choice never agrees to participate in any supported c
     expect(run.send("answer", "answer_2", no).slot).toBe("answer_4");
     expect(run.result()).toMatchObject({ language, answers: [null, "No", null, null] });
   }
+});
+
+test("the opening language preference takes priority over detection and stays separate from consent", () => {
+  const run = interview();
+  expect(run.send("start").prompt).toContain("most comfortable");
+  expect(run.send("language", "language", "Assamese").outcome).toBe("clarify");
+  expect(run.send("language", "language", "Hindi", 0, "en-IN").language).toBe("Hindi");
+  expect(run.result().participation).toBe("pending");
 });
 
 test("an answer changes the speaking language and saves the current slot in a single revision", () => {
