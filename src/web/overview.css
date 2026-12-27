@@ -280,7 +280,7 @@
   font-size: 15px;
   font-weight: 520;
 }
-/* Keep native link behavior across the entire row, with Call above the link. */
+/* Keep native link behavior across the entire row, below the action buttons. */
 .survey-list a::after {
   content: "";
   position: absolute;
@@ -313,22 +313,116 @@
   padding-inline: 24px 18px;
   white-space: nowrap;
 }
-.survey-list .survey-action > svg {
-  display: block;
-  width: 16px;
-  height: 16px;
-  color: var(--quiet);
-  stroke-width: 1.7;
-}
 .survey-action button {
+  display: inline-flex;
   position: relative;
   z-index: 1;
+  vertical-align: middle;
 }
-.dashboard .survey-action button {
+.dashboard .survey-action button:where(:not(.survey-delete)) {
   border: 1px solid var(--line);
   color: var(--ink);
   background: var(--panel);
   gap: 6px;
+}
+.dashboard .survey-action .survey-delete {
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+}
+.dashboard .survey-action button + .survey-delete {
+  margin-inline-start: 8px;
+}
+.survey-trash {
+  margin-top: 24px;
+}
+.survey-trash summary,
+.trash-item,
+.trash-notice,
+.trash-confirmation > div:last-child {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.survey-trash summary {
+  width: fit-content;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--muted);
+  font-weight: 500;
+}
+.survey-trash summary::-webkit-details-marker {
+  display: none;
+}
+.survey-trash summary svg {
+  width: 16px;
+  height: 16px;
+}
+.survey-trash:where([open]) summary svg:where(:first-child) {
+  transform: rotate(90deg);
+}
+.trash-item {
+  padding: 14px 8px;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+}
+.trash-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 550;
+}
+.trash-name small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.trash-confirmation {
+  display: grid;
+  gap: 18px;
+  margin-top: 16px;
+}
+.trash-confirmation p {
+  margin: 0;
+  font-size: 15px;
+}
+.trash-confirmation > div:last-child {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.dashboard .confirm-delete {
+  background: var(--danger);
+  color: var(--panel);
+  border: 0;
+}
+.trash-notice {
+  position: sticky;
+  bottom: 12px;
+  z-index: 2;
+  width: fit-content;
+  margin: 16px auto 0;
+  border-radius: 14px;
+  padding: 6px 8px 6px 18px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 20px #15292514;
+  font-size: 14px;
+}
+.trash-notice [role="status"] {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--green);
+}
+.dashboard .trash-notice button {
+  flex-shrink: 0;
+}
+.trash-notice .plain,
+.trash-item .plain {
+  color: var(--green);
+  font-weight: 550;
+  padding-inline: 10px;
 }
 .dashboard .survey-list th button {
   width: 100%;
@@ -364,12 +458,13 @@
   .survey-list tbody tr:has(a:hover) {
     background: var(--hover);
   }
-  .survey-list tr:has(a:hover) .survey-action > svg {
-    color: var(--ink);
-  }
-  .dashboard .survey-action button:hover:not(:disabled) {
+  .dashboard .survey-action button:not(.survey-delete):hover:not(:disabled) {
     color: var(--green);
     background: var(--tint);
+  }
+  .dashboard .survey-action .survey-delete:hover:not(:disabled) {
+    color: var(--danger);
+    background: var(--danger-bg);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -474,6 +569,9 @@
   }
 }
 @container workspace (max-width: 540px) {
+  .survey-action button span {
+    display: none;
+  }
   .dashboard-top > section {
     padding: 16px;
   }
@@ -513,6 +611,10 @@
   }
 }
 @media (pointer: coarse) {
+  .dashboard .survey-action button {
+    min-width: 44px;
+    min-height: 44px;
+  }
   .survey-order .dropdown {
     min-height: 44px;
     font-size: 16px;

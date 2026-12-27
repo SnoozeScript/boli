@@ -104,6 +104,7 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
   const voiceChannel = session?.user.id && `boli:voice:${session.user.id}`;
   const voiceEvents = useRef<BroadcastChannel | null>(null);
   const [voiceChanges, setVoiceChanges] = useState(0);
+  const [surveyChanges, setSurveyChanges] = useState(0);
   // Setup links open a separate tab. Refresh calling state without replacing
   // the editor's draft, and never put credentials or agent details on the channel.
   useEffect(() => {
@@ -111,7 +112,11 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
     const channel = new BroadcastChannel(voiceChannel);
     voiceEvents.current = channel;
     let pending: AbortController | undefined;
-    channel.onmessage = async () => {
+    channel.onmessage = async (event) => {
+      if (event.data === "survey-list") {
+        setSurveyChanges((count) => count + 1);
+        return;
+      }
       setVoiceChanges((count) => count + 1);
       pending?.abort();
       pending = new AbortController();
@@ -147,7 +152,7 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
         }
       });
     return () => controller.abort();
-  }, [needsData, studio, refetch, setWorkspace, missingId]);
+  }, [needsData, studio, refetch, setWorkspace, missingId, surveyChanges]);
   async function refresh() {
     setBusy(true);
     setMessage("");
@@ -194,7 +199,12 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
   const responses = responseRoute(page);
   if (responses)
     return (
-      <ResponsesPage key={page} {...responses} surveys={workspace.surveys} request={request} />
+      <ResponsesPage
+        key={page}
+        {...responses}
+        surveys={workspace.surveys.concat(workspace.deletedSurveys ?? [])}
+        request={request}
+      />
     );
   if (id && !existing)
     return (
@@ -218,6 +228,10 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
           request={request}
           onUpdate={updateCall}
           onSurvey={upsertSurvey}
+          onTrashChange={() => {
+            voiceEvents.current?.postMessage("survey-list");
+            return refresh();
+          }}
         />
       ) : (
         <Studio

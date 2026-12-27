@@ -36,13 +36,8 @@ import {
 } from "./dispatch";
 import { DispatchRejected, localTime, openPhone } from "./dispatch-policy";
 import type { Dial } from "./sarvam";
-import {
-  calls,
-  campaigns,
-  dispatchInvitations as invites,
-  dispatchJobs as jobs,
-  surveysTable,
-} from "./schema";
+import { calls, campaigns, dispatchInvitations as invites, dispatchJobs as jobs } from "./schema";
+import { lockActiveSurvey } from "./survey-access";
 import { createTurnSessions } from "./turns";
 
 type Client = NonNullable<ReturnType<typeof campaignClient>>;
@@ -165,11 +160,7 @@ async function checkpoint(db: Database, config: DispatchConfig, job: Lease) {
     await dispatchLock(tx);
     const [current] = await tx.select().from(jobs).where(owns(job, "leased")).for("update");
     if (!current?.leaseUntil || current.leaseUntil <= new Date()) return;
-    const [original] = await tx
-      .select()
-      .from(surveysTable)
-      .where(and(eq(surveysTable.id, current.surveyId), eq(surveysTable.ownerId, current.ownerId)))
-      .for("share");
+    const original = await lockActiveSurvey(tx, current.ownerId, current.surveyId);
     const [campaign] =
       job.kind === "campaign"
         ? await tx.select().from(campaigns).where(eq(campaigns.id, job.id))

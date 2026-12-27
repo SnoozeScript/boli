@@ -35,6 +35,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Trash2,
 } from "lucide-react";
 import { lazy, Suspense, useContext, useLayoutEffect, useRef, useState } from "react";
 import { toForm } from "../builder";
@@ -48,6 +49,7 @@ import {
   surveyVersion,
   type Workspace,
 } from "../shared";
+import { ActionButton } from "./ActionTip";
 import {
   CallPreviewNotice,
   type CallRequest,
@@ -61,6 +63,7 @@ import { surveyOptions, useInterfaceLocale, useTranslation } from "./Language";
 import { AnswerList, Records, SurveyFilter, surveyAnswers } from "./Records";
 import { SetAssistantView, StartSurvey, Toolbar } from "./Sidebar";
 import { preloadStudio } from "./StudioLoader";
+import { SurveyTrash } from "./SurveyTrash";
 
 const ScheduleCalls = lazy(() => import("./builder/ScheduleCalls"));
 
@@ -178,6 +181,7 @@ export function Dashboard({
   request,
   onUpdate,
   onSurvey,
+  onTrashChange = refresh,
 }: {
   workspace: Workspace;
   page: string;
@@ -186,20 +190,23 @@ export function Dashboard({
   request: CallRequest;
   onUpdate: (call: Call) => void;
   onSurvey?: (survey: Survey) => void;
+  onTrashChange?: () => void | Promise<void>;
 }) {
   const t = useTranslation();
 
   const uiLocale = useInterfaceLocale();
   const overview = page === "#dashboard";
-  const { surveys, calls } = workspace;
+  const { surveys, calls, deletedSurveys = [] } = workspace;
+  const [removing, setRemoving] = useState<string>();
   const showStarter = overview || (page === "#surveys" && !surveys.length);
   const [sort, setSort] = useState<SurveySort>();
   const [search, setSearch] = useState("");
   const setView = useContext(SetAssistantView);
   const searchInput = useRef<HTMLInputElement>(null);
   const [callFilter, setCallFilter] = useState("");
-  const byId = new Map(surveys.map((s) => [s.id, s]));
-  const callSurvey = surveys.length > 1 && byId.has(callFilter) ? callFilter : "";
+  const historySurveys = surveys.concat(deletedSurveys);
+  const byId = new Map(historySurveys.map((s) => [s.id, s]));
+  const callSurvey = historySurveys.length > 1 && byId.has(callFilter) ? callFilter : "";
   useLayoutEffect(() => {
     if (callSurvey) setView?.({ page: "Call history", surveyId: callSurvey });
     else if (search.trim())
@@ -246,7 +253,7 @@ export function Dashboard({
       }
     });
   }
-  const selected = workspace.live && calling && byId.get(calling);
+  const selected = workspace.live && calling && surveys.find((s) => s.id === calling);
   const create = (
     <a
       href="#studio"
@@ -276,12 +283,12 @@ export function Dashboard({
           create
         )}
       </Toolbar>
-      {scheduling && (
+      {scheduling && surveys.length > 0 && (
         <Suspense fallback={<p role="status">{t("Loading…")}</p>}>
           <ScheduleCalls
             key={workspace.liveAgent?.binding ?? "preview"}
             surveys={surveys}
-            initial={callSurvey}
+            initial={surveys.some((s) => s.id === callSurvey) ? callSurvey : ""}
             live={workspace.live}
             callPause={workspace.callPause}
             canTranslate={workspace.assistant === "Sarvam"}
@@ -294,7 +301,7 @@ export function Dashboard({
       )}
       {showStarter && (
         <div className="dashboard-top">
-          <SurveyStarter first={!surveys.length} />
+          <SurveyStarter first={!historySurveys.length} />
           {!surveys.length && !workspace.live && !workspace.callPause && (
             <div className="starter-voice">
               <a href="#voice" className="return-link">
@@ -443,7 +450,7 @@ export function Dashboard({
                         </span>
                       </td>
                       <td className="survey-action">
-                        {workspace.live ? (
+                        {workspace.live && (
                           <button
                             type="button"
                             aria-label={`${t("Call with")} ${s.title} ${t("in")} ${t(s.language)}`}
@@ -452,11 +459,19 @@ export function Dashboard({
                             onClick={() => setCalling(s.id)}
                           >
                             <PhoneOutgoing aria-hidden="true" />
-                            {t("Call")}
+                            <span>{t("Call")}</span>
                           </button>
-                        ) : (
-                          <ChevronRight aria-hidden="true" />
                         )}
+                        <ActionButton
+                          className="icon survey-delete"
+                          aria-label={`${t("Delete survey")} ${s.title}`}
+                          title={t("Delete survey")}
+                          aria-haspopup="dialog"
+                          disabled={busy}
+                          onClick={() => setRemoving(s.id)}
+                        >
+                          <Trash2 aria-hidden="true" />
+                        </ActionButton>
                       </td>
                     </tr>
                   );
@@ -489,6 +504,17 @@ export function Dashboard({
           )}
         </section>
       )}
+      {page !== "#calls" && (
+        <SurveyTrash
+          surveys={deletedSurveys}
+          showList={!overview}
+          removing={surveys.find((s) => s.id === removing)}
+          close={() => setRemoving(undefined)}
+          request={request}
+          onChange={onTrashChange}
+          busy={busy}
+        />
+      )}
       {page === "#calls" && workspace.liveAgent && (
         <DispatchPanel agent={workspace.liveAgent} request={request} />
       )}
@@ -500,8 +526,12 @@ export function Dashboard({
           <div className="row">
             <h2>{overview ? t("Recent calls") : t("Latest 100 calls")}</h2>
             <div className="call-filters">
-              {!overview && surveys.length > 1 && (
-                <SurveyFilter surveys={surveys} value={callSurvey} onChange={setCallFilter} />
+              {!overview && historySurveys.length > 1 && (
+                <SurveyFilter
+                  surveys={historySurveys}
+                  value={callSurvey}
+                  onChange={setCallFilter}
+                />
               )}
               <button type="button" onClick={refresh} disabled={busy}>
                 <RefreshCw />
@@ -559,7 +589,7 @@ export function Dashboard({
                       ) : (
                         !call.quality && <p>{t("No answers recorded.")}</p>
                       )}
-                      {survey && (
+                      {survey && !survey.deletedAt && (
                         <a className="view-all" href={`#studio/${survey.id}`}>
                           {t("Open survey")}
                         </a>

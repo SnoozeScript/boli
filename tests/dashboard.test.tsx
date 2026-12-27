@@ -20,7 +20,7 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { blank, toForm } from "../src/builder";
-import type { Workspace } from "../src/shared";
+import { surveyVersion, type Workspace } from "../src/shared";
 import { AgentSetup } from "../src/web/builder/AgentSetup";
 import { Dashboard } from "../src/web/Dashboard";
 import { CallResult, DirectCall, prepareCall } from "../src/web/DirectCall";
@@ -117,6 +117,62 @@ test("one saved survey keeps creation and counts available without an empty call
   const translationOnly = render({ ...data, assistant: "Sarvam" }, "#calls");
   expect(translationOnly).toContain("Schedule calls");
   expect(translationOnly).not.toContain("Schedule paid calls");
+});
+
+test("delete is available beside each saved survey and the last survey can be restored", () => {
+  const survey = { ...example("English"), id: "sample", translations: [toForm(example("Hindi"))] };
+  const data = { surveys: [survey], calls: [], live: false };
+  for (const live of [true, false]) {
+    for (const page of ["#dashboard", "#surveys"]) {
+      const html = render({ ...data, live }, page);
+      expect(html).toContain(`aria-label="Delete survey ${survey.title}"`);
+      expect(html).not.toContain("Restore ");
+    }
+  }
+  expect(render(data, "#calls")).not.toContain("Delete survey");
+  const deleted = { ...survey, deletedAt: "2026-12-27T12:00:00Z" };
+  const after = { surveys: [], calls: [], deletedSurveys: [deleted], live: true };
+  const list = render(after, "#surveys");
+  expect(list).toContain("Trash");
+  expect(list).toContain("English · Hindi");
+  expect(list).toContain(`aria-label="Restore ${survey.title}"`);
+  expect(list).not.toContain("Delete survey");
+  expect(list).not.toContain('href="#studio/sample"');
+  expect(list).not.toContain("Call with");
+  expect(render(after, "#calls")).not.toContain("Schedule calls");
+  expect(render(after)).not.toContain(survey.title);
+});
+
+test("history still shows translated answers without linking to a trashed survey", () => {
+  const translation = toForm({ title: "अनुभव", language: "Hindi", questions: ["कैसा था?"] });
+  const survey = {
+    ...example("English"),
+    id: "sample",
+    translations: [translation],
+    deletedAt: "2026-12-27T12:00:00Z",
+  };
+  const call = {
+    id: "response",
+    surveyId: survey.id,
+    surveyLanguage: "Hindi" as const,
+    createdAt: "2026-12-02T04:30:00Z",
+    mode: "phone" as const,
+    status: "connected",
+    answers: ["अच्छा"],
+    finishedAt: null,
+    campaignName: null,
+  };
+  const version = surveyVersion(survey, "Hindi");
+  if (!version) throw new Error("Missing translated survey");
+  for (const html of [
+    render({ surveys: [], deletedSurveys: [survey], calls: [call], live: true }, "#calls"),
+    renderToStaticMarkup(<ResponseRow survey={version} item={call} />),
+  ]) {
+    expect(html).toContain(translation.title);
+    expect(html).toContain("कैसा था?");
+    expect(html).toContain("अच्छा");
+    expect(html).not.toContain('href="#studio/sample"');
+  }
 });
 
 test("the full list offers sorting and the same starter as the dashboard when empty", () => {

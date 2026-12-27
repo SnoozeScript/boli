@@ -87,8 +87,8 @@ export function EmptyResponses({
             ? `${t("Answers to")} ${survey?.title ?? t("this survey")} ${t("from this campaign will appear here.")}`
             : t("Answers from connected calls and campaigns will appear here.")}
       </p>
-      <a className="cta" href={survey ? `#studio/${survey.id}` : "#surveys"}>
-        {survey ? t("Open survey") : t("View surveys")}
+      <a className="cta" href={survey && !survey.deletedAt ? `#studio/${survey.id}` : "#surveys"}>
+        {survey && !survey.deletedAt ? t("Open survey") : t("View surveys")}
       </a>
     </div>
   );
@@ -136,9 +136,11 @@ export function ResponseRow({
       <div className="response-detail">
         <AnswerList questions={questions} />
         <div className="response-actions">
-          <a className="view-all" href={`#studio/${survey.id}`}>
-            {t("Open survey")}
-          </a>
+          {!survey.deletedAt && (
+            <a className="view-all" href={`#studio/${survey.id}`}>
+              {t("Open survey")}
+            </a>
+          )}
           {item.campaignId && !filtered && (
             <a className="view-all" href={campaignResponsesHref(item.campaignId)}>
               {t("View campaign responses")}

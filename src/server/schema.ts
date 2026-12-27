@@ -119,6 +119,7 @@ export const surveysTable = pgTable(
     translations: jsonb("translations").$type<Form[]>().notNull().default([]),
     questions: text("questions").array().notNull(),
     createdAt: created(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "string" }),
   },
   (table) => [check("question_count", sql`cardinality(${table.questions}) between 1 and 10`)],
 );

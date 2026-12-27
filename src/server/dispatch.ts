@@ -40,10 +40,10 @@ import {
   dispatchInvitations as invites,
   dispatchJobs as jobs,
   dispatchSuppressions as suppressions,
-  surveysTable,
   syncState,
   voiceProfiles,
 } from "./schema";
+import { lockActiveSurvey } from "./survey-access";
 
 export type DispatchTx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 export type DispatchJob = typeof jobs.$inferSelect;
@@ -354,11 +354,7 @@ async function reserve(
   const result = await db.transaction(async (tx) => {
     await dispatchLock(tx);
     const now = new Date();
-    const [original] = await tx
-      .select()
-      .from(surveysTable)
-      .where(and(eq(surveysTable.id, survey.id), eq(surveysTable.ownerId, config.ownerId)))
-      .for("share");
+    const original = await lockActiveSurvey(tx, config.ownerId, survey.id);
     const saved = surveyVersion(original, survey.language);
     if (!saved) return { code: 403, error: "This survey is unavailable." } as const;
     const [previous] = await tx.select().from(jobs).where(eq(jobs.id, id));

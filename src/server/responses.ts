@@ -32,6 +32,7 @@ import {
 import { languages, type Survey, surveyVersion } from "../shared";
 import type { Database } from "./db";
 import { calls, campaigns, surveysTable as surveys } from "./schema";
+import { lockActiveSurvey } from "./survey-access";
 
 const query = z
   .object({
@@ -159,48 +160,49 @@ export function responseRoutes(db: Database) {
     const id = z.uuid().safeParse(c.req.param("id"));
     const body = sample.safeParse(await c.req.json().catch(() => null));
     if (!id.success || !body.success) return c.json({ error: "Invalid test response." }, 400);
-    const [original] = await db
-      .select()
-      .from(surveys)
-      .where(and(eq(surveys.id, id.data), eq(surveys.ownerId, c.get("userId"))));
-    if (!original) return c.json({ error: "Survey not found." }, 404);
-    const survey = surveyVersion(original, body.data.language);
-    if (!survey) return c.json({ error: "Invalid test response." }, 400);
-    const answers = testAnswers(survey, body.data.answers);
-    if (!answers)
-      return c.json({ error: "Complete the demo with at least one valid answer." }, 400);
-    const rows = await db
-      .insert(calls)
-      .values({
-        id: body.data.id,
-        surveyId: survey.id,
-        surveyLanguage: survey.language,
-        mode: "practice",
-        status: "connected",
-        answers,
-        finishedAt: new Date(),
-      })
-      .onConflictDoNothing()
-      .returning({ id: calls.id });
-    if (!rows.length) {
-      const [prior] = await db
-        .select({ answers: calls.answers, language: calls.surveyLanguage })
-        .from(calls)
-        .where(
-          and(
-            eq(calls.id, body.data.id),
-            eq(calls.surveyId, survey.id),
-            eq(calls.mode, "practice"),
-          ),
-        );
-      if (
-        !prior ||
-        (prior.language ?? original.language) !== survey.language ||
-        JSON.stringify(answers) !== JSON.stringify(prior.answers)
-      )
-        return c.json({ error: "Restart the demo to save a new test." }, 409);
-    }
-    return c.json({ id: body.data.id }, rows.length ? 201 : 200);
+    // Keep the survey active until the test response commits. History remains
+    // readable if the owner moves the survey to Trash afterwards.
+    return db.transaction(async (tx) => {
+      const original = await lockActiveSurvey(tx, c.get("userId"), id.data);
+      if (!original) return c.json({ error: "Survey not found." }, 404);
+      const survey = surveyVersion(original, body.data.language);
+      if (!survey) return c.json({ error: "Invalid test response." }, 400);
+      const answers = testAnswers(survey, body.data.answers);
+      if (!answers)
+        return c.json({ error: "Complete the demo with at least one valid answer." }, 400);
+      const rows = await tx
+        .insert(calls)
+        .values({
+          id: body.data.id,
+          surveyId: survey.id,
+          surveyLanguage: survey.language,
+          mode: "practice",
+          status: "connected",
+          answers,
+          finishedAt: new Date(),
+        })
+        .onConflictDoNothing()
+        .returning({ id: calls.id });
+      if (!rows.length) {
+        const [prior] = await tx
+          .select({ answers: calls.answers, language: calls.surveyLanguage })
+          .from(calls)
+          .where(
+            and(
+              eq(calls.id, body.data.id),
+              eq(calls.surveyId, survey.id),
+              eq(calls.mode, "practice"),
+            ),
+          );
+        if (
+          !prior ||
+          (prior.language ?? original.language) !== survey.language ||
+          JSON.stringify(answers) !== JSON.stringify(prior.answers)
+        )
+          return c.json({ error: "Restart the demo to save a new test." }, 409);
+      }
+      return c.json({ id: body.data.id }, rows.length ? 201 : 200);
+    });
   });
   return router;
 }

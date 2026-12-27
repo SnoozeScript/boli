@@ -26,6 +26,7 @@ import { toForm } from "../builder";
 import { safeText, surveyContext, type WorkspaceScope } from "./assistant-tools";
 import type { Database } from "./db";
 import { campaigns, surveysTable as surveys } from "./schema";
+import { activeSurvey } from "./survey-access";
 
 // Resolve references with the same owner constraint as the lookup tools. Never
 // substitute the latest saved survey if navigation or filters have gone stale.
@@ -51,7 +52,7 @@ export async function assistantContext(
         .select({ surveyId: surveys.id, name: campaigns.name })
         .from(campaigns)
         .innerJoin(surveys, eq(campaigns.surveyId, surveys.id))
-        .where(and(eq(campaigns.id, view.campaignId), eq(surveys.ownerId, uid)));
+        .where(and(eq(campaigns.id, view.campaignId), activeSurvey(uid)));
       if (!row || (scope.surveyId && row.surveyId !== scope.surveyId)) return;
       scope.surveyId = row.surveyId;
       scope.campaignId = view.campaignId;
@@ -63,10 +64,7 @@ export async function assistantContext(
     | { surveyId: string; title: string; language: string; unsavedChanges?: boolean }
     | undefined;
   if (scope.surveyId) {
-    const [row] = await db
-      .select()
-      .from(surveys)
-      .where(and(eq(surveys.id, scope.surveyId), eq(surveys.ownerId, uid)));
+    const [row] = await db.select().from(surveys).where(activeSurvey(uid, scope.surveyId));
     if (!row) return;
     savedSurvey = {
       surveyId: row.id,

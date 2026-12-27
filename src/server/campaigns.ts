@@ -18,7 +18,7 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { phoneCompatible } from "../builder";
@@ -32,6 +32,7 @@ import { hasResponse } from "./responses";
 import { agentQuestions, phone, settings } from "./sarvam";
 import type { Send } from "./sarvam-models";
 import { calls, dispatchJobs, surveysTable, campaigns as table } from "./schema";
+import { lockActiveSurvey } from "./survey-access";
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const schedule = z
@@ -217,7 +218,13 @@ export function campaignRoutes(
     const [survey] = await db
       .select()
       .from(surveysTable)
-      .where(and(eq(surveysTable.id, id.data), eq(surveysTable.ownerId, c.get("userId"))));
+      .where(
+        and(
+          eq(surveysTable.id, id.data),
+          eq(surveysTable.ownerId, c.get("userId")),
+          c.req.method === "POST" ? isNull(surveysTable.deletedAt) : undefined,
+        ),
+      );
     if (!survey) return c.json({ error: "Survey not found." }, 404);
     c.set("survey", survey);
     await next();
@@ -348,23 +355,27 @@ export function campaignRoutes(
     const timingError = windowError(start, end, phones.length);
     if (timingError) return c.json({ error: timingError }, 400);
     const token = randomBytes(32).toString("hex");
-    const reserved = await db
-      .insert(table)
-      .values({
-        id,
-        name,
-        start,
-        end,
-        surveyId: survey.id,
-        surveyLanguage: survey.language,
-        recipients: phones.length,
-        agentVersion: client.agent.version,
-        signed: client.signed,
-        status: "pending",
-        callbackHash: digest(token),
-      })
-      .onConflictDoNothing()
-      .returning({ id: table.id });
+    const reserved = await db.transaction(async (tx) => {
+      if (!(await lockActiveSurvey(tx, c.get("userId"), survey.id))) return;
+      return tx
+        .insert(table)
+        .values({
+          id,
+          name,
+          start,
+          end,
+          surveyId: survey.id,
+          surveyLanguage: survey.language,
+          recipients: phones.length,
+          agentVersion: client.agent.version,
+          signed: client.signed,
+          status: "pending",
+          callbackHash: digest(token),
+        })
+        .onConflictDoNothing()
+        .returning({ id: table.id });
+    });
+    if (!reserved) return c.json({ error: "Survey not found." }, 404);
     if (!reserved.length) return c.json({ error: "Campaign already submitted." }, 409);
     const where = eq(table.id, id);
     try {

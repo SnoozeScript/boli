@@ -19,7 +19,6 @@
 
 import { isDeepStrictEqual } from "node:util";
 import { jsonSchema, type ToolSet, tool, zodSchema } from "ai";
-import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { AssistantProposal, Discussion } from "../assistant";
 import { proposedField, validatedProposal } from "../assistant-schema";
@@ -29,6 +28,7 @@ import { examples, inspectSurvey, testSurvey } from "./assistant-inspect";
 import { type WorkspaceScope, workspaceTools } from "./assistant-tools";
 import type { Database } from "./db";
 import { surveysTable } from "./schema";
+import { activeSurvey } from "./survey-access";
 
 // Zod applies defaults even inside .partial(). Strip them before making the
 // properties optional, so a wording edit never clears rules or answer options.
@@ -262,10 +262,7 @@ export function assistantTurn(
       id = scope.surveyId;
     }
     if (!id || input.document) return;
-    const [row] = await db
-      .select()
-      .from(surveysTable)
-      .where(and(eq(surveysTable.ownerId, uid), eq(surveysTable.id, id)));
+    const [row] = await db.select().from(surveysTable).where(activeSurvey(uid, id));
     return row && toForm(row);
   }
 

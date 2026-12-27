@@ -44,7 +44,9 @@ export function SurveyFilter({
           { value: "", label: t("All surveys") },
           ...surveys.map((survey) => ({
             value: survey.id,
-            label: `${survey.title} · ${t(survey.language)}`,
+            label: [survey.title, t(survey.language), survey.deletedAt && t("Trash")]
+              .filter(Boolean)
+              .join(" · "),
           })),
         ]}
       />

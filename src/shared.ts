@@ -87,7 +87,7 @@ export const speechLocales: Record<Draft["language"], string> = {
   Sindhi: "sd-IN",
   Urdu: "ur-IN",
 };
-export type Survey = Draft & { id: string; translations?: Form[] };
+export type Survey = Draft & { id: string; translations?: Form[]; deletedAt?: string | null };
 
 export function surveyVersion(
   survey: Survey | undefined,
@@ -96,7 +96,12 @@ export function surveyVersion(
   if (!survey || !language || language === survey.language) return survey;
   const version = survey.translations?.find((item) => item.language === language);
   if (version)
-    return { id: survey.id, ...version, questions: version.fields.map((field) => field.text) };
+    return {
+      id: survey.id,
+      deletedAt: survey.deletedAt,
+      ...version,
+      questions: version.fields.map((field) => field.text),
+    };
 }
 
 export function surveyLanguages(survey: Survey) {
@@ -127,6 +132,7 @@ export type CallPause = "account" | "deployment" | "managed";
 export type Workspace = {
   analysis?: { report?: AnalysisModel; turn?: AnalysisModel };
   surveys: Survey[];
+  deletedSurveys?: Survey[];
   calls: Call[];
   live: boolean;
   callPause?: CallPause;

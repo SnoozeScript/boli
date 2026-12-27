@@ -19,7 +19,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { discussion, proposalRequest } from "../assistant";
@@ -55,6 +55,7 @@ import { responseRoutes } from "./responses";
 import { resultRoutes } from "./results";
 import { type Dial, phone, sarvam } from "./sarvam";
 import { calls, dispatchJobs, surveysTable as table } from "./schema";
+import { activeSurvey, hasPendingCalls, lockActiveSurvey } from "./survey-access";
 import { sameStructure } from "./translate";
 import { savedQuestion } from "./turn-translation";
 import { turnRoutes } from "./turns";
@@ -147,10 +148,7 @@ export function surveys(
       },
       async (surveyId, decision) => {
         if (!operator) return;
-        const [owned] = await db
-          .select()
-          .from(table)
-          .where(and(eq(table.id, surveyId), eq(table.ownerId, operator)));
+        const [owned] = await db.select().from(table).where(activeSurvey(operator, surveyId));
         if (!owned) return;
         const prompt = savedQuestion(owned, decision);
         if (prompt) return prompt;
@@ -210,7 +208,8 @@ export function surveys(
     };
     const report = analysisModel("report");
     const turn = analysisModel("turn");
-    const surveys = await db.select().from(table).where(owner).orderBy(desc(table.createdAt));
+    const all = await db.select().from(table).where(owner).orderBy(desc(table.createdAt));
+    const deletedSurveys = all.filter((s) => s.deletedAt);
     const history = await db
       .select(summary)
       .from(calls)
@@ -220,7 +219,8 @@ export function surveys(
       .orderBy(desc(calls.createdAt))
       .limit(100);
     return c.json({
-      surveys,
+      surveys: all.filter((s) => !s.deletedAt),
+      deletedSurveys: deletedSurveys.length ? deletedSurveys : undefined,
       calls: history,
       analysis: report || turn ? { report, turn } : undefined,
       assistant: profiles.some((profile) => profile.speech)
@@ -449,11 +449,41 @@ export function surveys(
       .returning();
     return c.json(survey, 201);
   });
+  for (const action of ["delete", "restore"] as const) {
+    api.post(`/workspace/surveys/:id/${action}`, async (c) => {
+      const id = z.uuid().safeParse(c.req.param("id"));
+      if (!id.success) return c.json({ error: "Invalid survey." }, 400);
+      const deleting = action === "delete";
+      const scope = and(
+        eq(table.id, id.data),
+        eq(table.ownerId, c.get("userId")),
+        deleting ? isNull(table.deletedAt) : isNotNull(table.deletedAt),
+      );
+      return db.transaction(async (tx) => {
+        // Serialize with translation saves and every path that reserves a call.
+        const [row] = await tx.select({ id: table.id }).from(table).where(scope).for("update");
+        if (!row) return c.json({ error: "Survey not found." }, 404);
+        if (deleting && (await hasPendingCalls(tx, row.id)))
+          return c.json(
+            {
+              error:
+                "Resolve pending calls or campaigns in Call history before deleting this survey.",
+            },
+            409,
+          );
+        await tx
+          .update(table)
+          .set({ deletedAt: deleting ? sql`now()` : null })
+          .where(scope);
+        return c.json({ ok: true });
+      });
+    });
+  }
   api.post("/workspace/surveys/:id/translations", async (c) => {
     const id = z.uuid().safeParse(c.req.param("id"));
     const batch = additions.safeParse(await c.req.json().catch(() => null));
     if (!id.success || !batch.success) return c.json(invalidTranslation, 400);
-    const owner = and(eq(table.id, id.data), eq(table.ownerId, c.get("userId")));
+    const owner = activeSurvey(c.get("userId"), id.data);
     return db.transaction(async (tx) => {
       // Serialize concurrent additions without replacing a version already used by a call.
       const [survey] = await tx.select().from(table).where(owner).for("update");
@@ -482,7 +512,7 @@ export function surveys(
     const [original] = await db
       .select()
       .from(table)
-      .where(and(eq(table.id, surveyId.data), eq(table.ownerId, c.get("userId"))));
+      .where(activeSurvey(c.get("userId"), surveyId.data));
     if (!original) return c.json({ error: "Survey not found" }, 404);
     const survey = surveyVersion(original, input.language);
     if (!survey) return c.json(invalidTranslation, 400);
@@ -495,18 +525,22 @@ export function surveys(
     if (dispatch) return queueDirect(c, db, dispatch, survey, input);
     // Reserve the client-generated request ID before dialing. Never retry an ambiguous delivery.
     const token = randomBytes(32).toString("hex");
-    const reserved = await db
-      .insert(calls)
-      .values({
-        id: input.id,
-        surveyId: survey.id,
-        surveyLanguage: survey.language,
-        mode: input.mode,
-        status: "pending",
-        callbackHash: digest(token).toString("hex"),
-      })
-      .onConflictDoNothing()
-      .returning({ id: calls.id });
+    const reserved = await db.transaction(async (tx) => {
+      if (!(await lockActiveSurvey(tx, c.get("userId"), survey.id))) return;
+      return tx
+        .insert(calls)
+        .values({
+          id: input.id,
+          surveyId: survey.id,
+          surveyLanguage: survey.language,
+          mode: input.mode,
+          status: "pending",
+          callbackHash: digest(token).toString("hex"),
+        })
+        .onConflictDoNothing()
+        .returning({ id: calls.id });
+    });
+    if (!reserved) return c.json({ error: "Survey not found." }, 404);
     const pending = and(eq(calls.id, input.id), eq(calls.status, "pending"));
     if (!reserved.length) return c.json({ error: "Call already submitted" }, 409);
     try {

@@ -33,6 +33,7 @@ import {
 import type { Database } from "./db";
 import { hasResponse } from "./responses";
 import { calls, campaigns, modelProfiles, surveysTable as surveys } from "./schema";
+import { activeSurvey } from "./survey-access";
 
 const page = z.number().int().min(1).max(1000000).optional();
 const surveyId = z.uuid();
@@ -184,7 +185,7 @@ export function workspaceTools(
   { includeAnswers }: { includeAnswers: boolean },
   scope: WorkspaceScope = {},
 ) {
-  const owned = (id?: string) => and(eq(surveys.ownerId, uid), id ? eq(surveys.id, id) : undefined);
+  const owned = (id?: string) => activeSurvey(uid, id);
   const label = { surveyId: surveys.id, title: surveys.title, language: surveys.language };
   const connected = eq(calls.surveyId, surveys.id);
   const scopedSurvey = surveyId
@@ -225,7 +226,7 @@ export function workspaceTools(
 
   return {
     workspaceSummary: readTool(
-      "Get all-time account totals, phone outcomes, language counts, saved tests, campaigns and recent dates.",
+      "Get totals for active surveys, phone outcomes, language counts, saved tests, campaigns and recent dates. Workspace tools exclude surveys in Trash.",
       {},
       async () => {
         const [languages, outcomes, [campaignSummary], models] = await Promise.all([
