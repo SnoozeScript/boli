@@ -64,11 +64,40 @@ function columns(line: string, separator: string) {
   if (!quoted) return [...cells, value.trim()];
 }
 
-export function parseRecipients(input: string, file = false) {
+export function isPhoneHeader(value: string | null) {
+  return /^(?:userphone|phone|mobile)(?:number)?$/.test(
+    (value ?? "").trim().toLowerCase().replace(/[ _-]/g, ""),
+  );
+}
+
+// A spreadsheet cell is one destination. Keep the original row number for
+// corrections and never reinterpret a cell's contents as delimited input.
+type PhoneCell = { row: number; value: string | null | undefined };
+export function parsePhoneCells(cells: PhoneCell[], error = "") {
   const phones = new Set<string>();
   const invalid: number[] = [];
   let duplicates = 0;
   let local = 0;
+  for (const { row, value } of cells) {
+    const digits = decimalDigits(value?.trim() ?? "").replace(/[ ()-]/g, "");
+    const indianMobile = /^[6-9]\d{9}$/.test(digits);
+    const phone = indianMobile ? `+91${digits}` : digits;
+    if (!internationalNumber.test(phone)) {
+      if (invalid.at(-1) !== row) invalid.push(row);
+    } else if (phones.has(phone)) duplicates++;
+    else {
+      phones.add(phone);
+      if (indianMobile) local++;
+    }
+  }
+  if (invalid.length)
+    error = `Check row${invalid.length === 1 ? "" : "s"} ${invalid.slice(0, 5).join(", ")}${invalid.length > 5 ? "…" : ""}. Use a phone column for lists with other data.`;
+  if (phones.size > recipientLimit) error = "Split this list into groups of up to 1,000 numbers.";
+  return { phones: Array.from(phones), duplicates, local, error };
+}
+
+export function parseRecipients(input: string, file = false) {
+  const numbers: PhoneCell[] = [];
   let header: { index: number; width: number } | undefined;
   let separator = "";
   let error = "";
@@ -79,11 +108,7 @@ export function parseRecipients(input: string, file = false) {
       if (!separator) {
         separator = line.includes("\t") ? "\t" : line.includes(";") ? ";" : ",";
         const first = columns(line, separator);
-        const matches = first?.flatMap((cell, i) =>
-          /^(?:userphone|phone|mobile)(?:number)?$/.test(cell.toLowerCase().replace(/[ _-]/g, ""))
-            ? [i]
-            : [],
-        );
+        const matches = first?.flatMap((cell, i) => (isPhoneHeader(cell) ? [i] : []));
         if (first && matches && matches[0] !== undefined) {
           if (matches.length !== 1) {
             error = "Use just one phone column.";
@@ -99,28 +124,14 @@ export function parseRecipients(input: string, file = false) {
         break;
       }
       if (!cells || (header && cells.length !== header.width)) {
-        invalid.push(index + 1);
+        numbers.push({ row: index + 1, value: null });
         continue;
       }
-      const numbers = header
+      const values = header
         ? [cells[header.index]]
         : cells.flatMap((cell) => cell.split(/\s+(?=\+)/));
-      for (const source of numbers) {
-        const digits = decimalDigits(source ?? "").replace(/[ ()-]/g, "");
-        const indianMobile = /^[6-9]\d{9}$/.test(digits);
-        const phone = indianMobile ? `+91${digits}` : digits;
-        if (!internationalNumber.test(phone)) {
-          if (invalid.at(-1) !== index + 1) invalid.push(index + 1);
-        } else if (phones.has(phone)) duplicates++;
-        else {
-          phones.add(phone);
-          if (indianMobile) local++;
-        }
-      }
+      for (const value of values) numbers.push({ row: index + 1, value });
     }
   }
-  if (invalid.length)
-    error = `Check row${invalid.length === 1 ? "" : "s"} ${invalid.slice(0, 5).join(", ")}${invalid.length > 5 ? "…" : ""}. Use a phone column for lists with other data.`;
-  if (phones.size > recipientLimit) error = "Split this list into groups of up to 1,000 numbers.";
-  return { phones: Array.from(phones), duplicates, local, error };
+  return parsePhoneCells(numbers, error);
 }

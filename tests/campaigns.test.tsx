@@ -9,6 +9,9 @@ import {
 } from "../src/campaign-plan";
 import { campaignClient } from "../src/server/campaigns";
 import { CampaignStats, Campaigns } from "../src/web/builder/Campaigns";
+import { CampaignTranslation } from "../src/web/builder/CampaignTranslation";
+import { importRecipients, recipients, selectSheet } from "../src/web/builder/recipient-import";
+import ScheduleCalls from "../src/web/builder/ScheduleCalls";
 
 test("campaign history distinguishes connections from responses and links empty campaigns", () => {
   const campaign = {
@@ -173,6 +176,7 @@ test("the initial campaign form requires a review step before paid submission", 
   const html = renderToStaticMarkup(
     <Campaigns
       id="id"
+      live
       title="Water"
       language="Hindi"
       close={() => {}}
@@ -181,8 +185,181 @@ test("the initial campaign form requires a review step before paid submission", 
       }}
     />,
   );
-  expect(html).toContain("Import CSV");
+  expect(html).toContain("Upload Excel or CSV");
+  expect(html).toContain('accept=".xlsx,.csv,.txt,.tsv"');
+  expect(html).toContain('download="boli-recipients.xlsx"');
   expect(html).toContain("Review calls");
   expect(html).toContain("Hindi");
+  expect(html).toMatch(/Starting language<button[^>]*disabled/);
   expect(html).not.toContain("Schedule paid calls");
+});
+
+test("campaign translation requires a provider, explicit translation and a saved survey copy", () => {
+  const original = { title: "Workshop", language: "English" as const, questions: ["What worked?"] };
+  const props = {
+    original,
+    target: "Hindi" as const,
+    busy: false,
+    setBusy: () => {},
+    request: async (): Promise<never> => {
+      throw new Error("No request before explicit translation and save");
+    },
+    onCopy: () => {},
+  };
+  const missing = renderToStaticMarkup(<CampaignTranslation {...props} enabled={false} />);
+  expect(missing).toContain('href="#models"');
+  expect(missing).not.toContain("<button");
+  const ready = renderToStaticMarkup(<CampaignTranslation {...props} enabled />);
+  expect(ready).toContain("Model charges may apply.");
+  expect(ready).toContain("Translate</button>");
+  expect(ready).not.toContain("Save copy");
+  const saved = renderToStaticMarkup(
+    <CampaignTranslation
+      {...props}
+      enabled
+      copy={{
+        id: "translated",
+        title: "कार्यशाला",
+        language: "Hindi",
+        questions: ["क्या अच्छा रहा?"],
+      }}
+    />,
+  );
+  expect(saved).toContain("Saved a separate survey.");
+  expect(saved).toContain("कार्यशाला");
+  expect(saved).not.toContain("<button");
+  expect(renderToStaticMarkup(<CampaignTranslation {...props} target="English" enabled />)).toBe(
+    "",
+  );
+});
+
+test("workbook phone selection follows the chosen sheet and ignores other contact data", () => {
+  const sheets = [
+    {
+      name: "List",
+      rows: [
+        { number: 2, cells: ["Name", "ID", "Mobile number"] },
+        { number: 4, cells: ["A", "9876543211", "९८७६५४३२१०"] },
+        { number: 5, cells: ["B", "9876543212", "+91 9876543210"] },
+        { number: 8, cells: ["C", "9876543213", "+1 (202) 555-0101"] },
+      ],
+    },
+    {
+      name: "Extra",
+      rows: [
+        { number: 1, cells: ["", "+12025550102"] },
+        { number: 7, cells: ["", "+12025550103"] },
+      ],
+    },
+  ];
+  const first = selectSheet("contacts.xlsx", sheets, 0);
+  expect(first).toMatchObject({ header: true, column: 2 });
+  expect(recipients(first)).toEqual({
+    phones: ["+919876543210", "+12025550101"],
+    duplicates: 1,
+    local: 1,
+    error: "",
+  });
+  const second = selectSheet("contacts.xlsx", sheets, 1);
+  expect(second).toMatchObject({ header: false, column: 1 });
+  expect(recipients(second).phones).toEqual(["+12025550102", "+12025550103"]);
+});
+
+test("ambiguous and unrecognized headers require an explicit column choice", () => {
+  for (const [cells, header] of [
+    [["Phone", "Mobile"], true],
+    [["ID", "Contact"], false],
+  ] as const) {
+    const source = selectSheet(
+      "list.xlsx",
+      [
+        {
+          name: "A",
+          rows: [
+            { number: 1, cells: [...cells] },
+            { number: 2, cells: ["9876543210", "+12025550102"] },
+          ],
+        },
+      ],
+      0,
+    );
+    expect(source).toMatchObject({ column: -1, header });
+    expect(recipients(source).phones).toEqual([]);
+    expect(recipients({ ...source, column: 1, header: true }).phones).toEqual(["+12025550102"]);
+  }
+});
+
+test("invalid Excel cells retain original row numbers and cannot inject extra recipients", () => {
+  const source = selectSheet(
+    "list.xlsx",
+    [
+      {
+        name: "Test",
+        rows: [
+          { number: 2, cells: ["Name", "Phone"] },
+          { number: 5, cells: ["A"] },
+          { number: 8, cells: ["B", null] },
+          { number: 17, cells: ["C", "+12025550102,+12025550103"] },
+          { number: 18, cells: ["D", "+12025550102\n+12025550103"] },
+          { number: 29, cells: ["E", "+12025550104"] },
+        ],
+      },
+    ],
+    0,
+  );
+  expect(recipients(source).error).toContain("5, 8, 17, 18");
+  expect(recipients(source).phones).toEqual(["+12025550104"]);
+  const rows = Array.from({ length: 1001 }, (_, n) => ({
+    number: n + 1,
+    cells: [`+1202555${1000 + n}`],
+  }));
+  expect(recipients(selectSheet("list.xlsx", [{ name: "List", rows }], 0)).error).toContain(
+    "1,000",
+  );
+});
+
+test("file import keeps text formats and checks size and type before reading", async () => {
+  for (const extension of ["CSV", "tsv", "txt"]) {
+    const input = new File(["phone\n+12025550101"], `list.${extension}`);
+    expect(recipients(await importRecipients(input)).phones).toEqual(["+12025550101"]);
+  }
+  for (const [name, size, reason] of [
+    ["list.XLSX", 2 * 1024 * 1024 + 1, "2 MB"],
+    ["list.csv", importLimit + 1, "256 KB"],
+    ["empty.xlsx", 0, "empty"],
+    ["book.xls", 1, "Excel, CSV"],
+  ] as const) {
+    await expect(importRecipients(new File([new Uint8Array(size)], name))).rejects.toThrow(reason);
+  }
+});
+
+test("call history can preview lists offline and only opens the scheduler for a phone survey", () => {
+  const survey = { id: "one", title: "Water", language: "Hindi", questions: ["Water?"] } as const;
+  const surveys = [{ ...survey, questions: [...survey.questions] }];
+  const props = {
+    request: async (): Promise<never> => {
+      throw new Error("unexpected");
+    },
+    close: () => {},
+    initial: "",
+  };
+  const preview = renderToStaticMarkup(<ScheduleCalls {...props} surveys={surveys} live={false} />);
+  expect(preview).toContain("Upload Excel or CSV");
+  expect(preview).toContain('aria-label="Starting language"');
+  expect(preview).toContain('data-value="Hindi"');
+  expect(preview).toContain("Calls start in this language and can switch when the person replies.");
+  expect(preview).not.toContain("Model charges may apply.");
+  expect(preview).toContain("Connect Sarvam Voice Agents");
+  expect(preview).not.toContain("Schedule paid calls");
+  expect(preview).not.toContain("Loading caller");
+  const choose = renderToStaticMarkup(
+    <ScheduleCalls
+      {...props}
+      live
+      surveys={[...surveys, { ...survey, questions: [], id: "two", language: "Bodo" }]}
+    />,
+  );
+  expect(choose).toContain("Choose a survey");
+  expect(choose).toContain("Translate the survey");
+  expect(choose).not.toContain("Review calls");
 });

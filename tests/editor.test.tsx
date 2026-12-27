@@ -6,6 +6,7 @@ import { LogicEditor } from "../src/web/builder/Logic";
 import { Panel } from "../src/web/builder/Panel";
 import { FieldPicker, Question, withType } from "../src/web/builder/Question";
 import { Translation } from "../src/web/builder/SurveyTools";
+import { TranslatedSurvey } from "../src/web/builder/TranslatedSurvey";
 
 test("the field picker offers every type and clears incompatible settings", () => {
   const html = renderToStaticMarkup(<FieldPicker insert={() => {}} disabled={false} />);
@@ -116,15 +117,51 @@ test("language changes on completed forms offer Sarvam review or require confirm
     manual: () => {},
   };
   const disabled = renderToStaticMarkup(<Translation {...props} enabled={false} />);
-  expect(disabled).toContain("Sarvam translation is unavailable");
-  expect(disabled).toContain("Already written in Hindi");
+  expect(disabled).toContain("Questions and choices will stay as written.");
+  expect(disabled).toContain("Change language only");
+  expect(disabled).not.toContain("Already written in");
   expect(disabled).not.toContain("Translate survey");
   const ready = renderToStaticMarkup(<Translation {...props} enabled />);
   expect(ready).toContain("Translate survey");
   expect(ready).toContain("Translate to");
   expect(ready).not.toContain("Add languages");
-  const multiple = renderToStaticMarkup(<Translation {...props} manual={undefined} enabled />);
-  expect(multiple).toContain("Add languages");
+  expect(ready).toContain("Change language only");
+  expect(ready).not.toContain("Already written in");
+  const multiple = renderToStaticMarkup(
+    <Translation {...props} initialTarget={undefined} manual={undefined} enabled />,
+  );
+  expect(multiple).toContain("Select all");
+  expect(multiple.match(/type="checkbox"/g)).toHaveLength(22);
+  expect(multiple).not.toContain("Change language only");
   expect(multiple).toContain("Voice Agents");
   expect(multiple).toContain("Translation and transcription");
+});
+
+test("review shows translated choices and flags unchanged text but accepts numeric ratings", () => {
+  const choice = {
+    ...blank("Which activity?", "activity"),
+    kind: "single" as const,
+    options: ["Presentation", "Group discussion"],
+  };
+  const rating = { ...blank("Rate it", "rating"), kind: "rating" as const, max: 5 };
+  const source = { language: "English" as const, title: "Workshop", fields: [choice, rating] };
+  const render = (label: string) =>
+    renderToStaticMarkup(
+      <TranslatedSurvey
+        source={source}
+        result={{
+          language: "Hindi",
+          title: "कार्यशाला",
+          fields: [
+            { ...choice, text: "कौन सी गतिविधि?", options: ["प्रस्तुति", label] },
+            { ...rating, text: "अंक दें" },
+          ],
+        }}
+      />,
+    );
+  const translated = render("समूह चर्चा");
+  expect(translated).toContain("प्रस्तुति · समूह चर्चा");
+  expect(translated).toContain("1 · 2 · 3 · 4 · 5");
+  expect(translated).not.toContain("Check the translated choices.");
+  expect(render("Group discussion")).toContain("Check the translated choices.");
 });

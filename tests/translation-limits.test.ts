@@ -1,0 +1,85 @@
+import { expect, test } from "bun:test";
+import { blank } from "../src/builder";
+import { assistant } from "../src/server/assistant";
+import type { Auth } from "../src/server/auth";
+import type { Database } from "../src/server/db";
+import type { sarvamModels } from "../src/server/sarvam-models";
+import { surveys } from "../src/server/surveys";
+import { languages } from "../src/shared";
+
+const form = { title: "Travel", language: "English", fields: [blank("Where?", "q1")] };
+const targets = languages.filter((language) => language !== form.language);
+
+function workspace(translate: ReturnType<typeof sarvamModels>["translate"]) {
+  const origin = "http://localhost:5173";
+  const auth = {
+    api: { getSession: async () => ({ user: { id: "owner" } }) },
+  } as unknown as Auth;
+  const db = {
+    select: () => ({ from: () => ({ where: async () => [] }) }),
+    insert: () => ({ values: (row: object) => ({ returning: async () => [row] }) }),
+  } as unknown as Database;
+  const ai = assistant({ SARVAM_MODELS_API_KEY: "fixture", BOLI_AI_USER_IDS: "owner" }, async () =>
+    Response.json({ audios: ["SUQz"] }),
+  );
+  if (!ai?.speech) throw new Error("Missing mock speech client");
+  ai.speech.translate = translate;
+  const api = surveys(db, auth, origin, undefined, undefined, ai);
+  const post = (route: string, body: unknown) =>
+    api.request(`/workspace/${route}`, {
+      method: "POST",
+      headers: { origin, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  return { post, translate: (target: string) => post("demo/translate", { form, target }) };
+}
+
+test("translation of every target, four retries and sequential saves fit after voice previews", async () => {
+  const failed = targets.slice(0, 4);
+  const pending = new Set(failed);
+  const { post, translate } = workspace(async (input, language) => {
+    if (pending.delete(language)) throw new Error("temporary failure");
+    return { ...input, language };
+  });
+  const preview = () => post("demo/speak", { language: "English", text: "Preview" });
+  for (let i = 0; i < 30; i++) expect((await preview()).status).toBe(200);
+  expect((await preview()).status).toBe(429);
+  const copies = [];
+  for (const target of [...targets, ...failed]) {
+    const retry = pending.has(target);
+    const response = await translate(target);
+    expect(response.status).toBe(retry ? 502 : 200);
+    if (!retry) copies.push(await response.json());
+  }
+  const saved = [];
+  for (const copy of copies) {
+    const response = await post("surveys", copy);
+    expect(response.status).toBe(201);
+    saved.push(((await response.json()) as { language: string }).language);
+  }
+  expect(saved.sort()).toEqual([...targets].sort());
+});
+
+test("unsuccessful translations release the target immediately but still consume the minute budget", async () => {
+  const { translate } = workspace(async () => {
+    throw new Error("unavailable");
+  });
+  for (let i = 0; i < targets.length + 4; i++) expect((await translate("Hindi")).status).toBe(502);
+  expect((await translate("Tamil")).status).toBe(429);
+});
+
+test("duplicate targets are blocked both during a translation and after it succeeds", async () => {
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  const { translate } = workspace(async (input, language) => {
+    started.resolve();
+    await finish.promise;
+    return { ...input, language };
+  });
+  const first = translate("Hindi");
+  await started.promise;
+  expect((await translate("Hindi")).status).toBe(429);
+  finish.resolve();
+  expect((await first).status).toBe(200);
+  expect((await translate("Hindi")).status).toBe(429);
+});

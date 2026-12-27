@@ -3,6 +3,7 @@ import {
   ArrowRight,
   ArrowUp,
   ArrowUpDown,
+  CalendarClock,
   ChevronDown,
   ChevronRight,
   Files,
@@ -15,10 +16,10 @@ import {
   RefreshCw,
   Search,
 } from "lucide-react";
-import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useContext, useLayoutEffect, useRef, useState } from "react";
 import { toForm } from "../builder";
 import { nativeName } from "../language";
-import { type Call, hasCalling, type Language, type Workspace } from "../shared";
+import { type Call, hasCalling, type Language, type Survey, type Workspace } from "../shared";
 import { type CallRequest, DirectCall, evidence, hasResponse } from "./DirectCall";
 import { DispatchPanel } from "./DispatchPanel";
 import { Dropdown } from "./Dropdown";
@@ -26,6 +27,8 @@ import { surveyOptions, useInterfaceLocale, useTranslation } from "./Language";
 import { AnswerList, Records, SurveyFilter, surveyAnswers } from "./Records";
 import { SetAssistantView, StartSurvey, Toolbar } from "./Sidebar";
 import { preloadStudio } from "./StudioLoader";
+
+const ScheduleCalls = lazy(() => import("./builder/ScheduleCalls"));
 
 function SurveyStarter({ first }: { first: boolean }) {
   const t = useTranslation();
@@ -140,6 +143,7 @@ export function Dashboard({
   refresh,
   request,
   onUpdate,
+  onCopy,
 }: {
   workspace: Workspace;
   page: string;
@@ -147,6 +151,7 @@ export function Dashboard({
   refresh: () => void;
   request: CallRequest;
   onUpdate: (call: Call) => void;
+  onCopy?: (survey: Survey) => void;
 }) {
   const t = useTranslation();
 
@@ -174,6 +179,7 @@ export function Dashboard({
       ? calls.filter((call) => call.surveyId === callSurvey)
       : calls;
   const [calling, setCalling] = useState<string>();
+  const [scheduling, setScheduling] = useState(false);
   const query = search.trim().toLowerCase();
   const filtered = surveys.filter((s) =>
     [s.title, s.language, nativeName(s.language), t(s.language)].some((text) =>
@@ -218,7 +224,35 @@ export function Dashboard({
   );
   return (
     <main className="workspace dashboard" data-overview={overview}>
-      <Toolbar>{create}</Toolbar>
+      <Toolbar>
+        {page === "#calls" && surveys.length > 0 ? (
+          <button
+            type="button"
+            className="cta"
+            aria-haspopup="dialog"
+            disabled={busy}
+            onClick={() => setScheduling(true)}
+          >
+            <CalendarClock aria-hidden="true" />
+            {t("Schedule calls")}
+          </button>
+        ) : (
+          create
+        )}
+      </Toolbar>
+      {scheduling && (
+        <Suspense fallback={<p role="status">{t("Loading…")}</p>}>
+          <ScheduleCalls
+            surveys={surveys}
+            initial={callSurvey}
+            live={workspace.live}
+            canTranslate={workspace.assistant === "Sarvam"}
+            onCopy={onCopy}
+            request={request}
+            close={() => setScheduling(false)}
+          />
+        </Suspense>
+      )}
       {showStarter && (
         <div className="dashboard-top">
           <SurveyStarter first={!surveys.length} />

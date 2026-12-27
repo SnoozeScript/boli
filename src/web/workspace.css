@@ -213,7 +213,7 @@ fieldset [role="status"] {
 .response-row b {
   font-weight: 500;
 }
-.dashboard .history button {
+.dashboard .history button:where(:not(.dropdown)) {
   border: 0;
   background: transparent;
   color: var(--muted);

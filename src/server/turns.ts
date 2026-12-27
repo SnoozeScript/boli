@@ -6,6 +6,7 @@ import { bodyLimit } from "hono/body-limit";
 import type { Draft, Survey } from "../shared";
 import type { Database } from "./db";
 import { turnEvents, turnSessions } from "./turn-schema";
+import { type ResolveSpeech, turnTranslation } from "./turn-translation";
 import { advance, initialTurn, pinForm, stopping, toolInput } from "./turns-engine";
 import { type TurnResult, turnResult } from "./turns-result";
 
@@ -68,9 +69,10 @@ export async function loadTurnResult(
   return turnResult(row.form, row.state, variables);
 }
 
-export function turnRoutes(db: Database, secret?: string, onStop?: Stop) {
+export function turnRoutes(db: Database, secret?: string, onStop?: Stop, speech?: ResolveSpeech) {
   const api = new Hono();
   if (!secret?.trim()) return api;
+  const localize = speech && turnTranslation(speech);
   api.post(
     "/sarvam/turn",
     bearerAuth({ token: secret }),
@@ -91,7 +93,7 @@ export function turnRoutes(db: Database, secret?: string, onStop?: Stop) {
             (row.interactionId && row.interactionId !== interaction)
           )
             return;
-          const { state, form } = row;
+          const { state, form, surveyId } = row;
           const prior = revision ?? 0;
           const terminal =
             state.participation === "withdrawn" || state.participation === "declined";
@@ -100,7 +102,7 @@ export function turnRoutes(db: Database, secret?: string, onStop?: Stop) {
               .select()
               .from(turnEvents)
               .where(and(eq(turnEvents.runId, runId), eq(turnEvents.revision, prior)));
-            if (event?.digest === digest) return event.decision;
+            if (event?.digest === digest) return { surveyId, decision: event.decision };
           }
           const next = advance(form, state, input.data);
           if (!row.interactionId || next.state !== state)
@@ -112,7 +114,7 @@ export function turnRoutes(db: Database, secret?: string, onStop?: Stop) {
                 updatedAt: new Date(),
               })
               .where(byRun);
-          if (next.state === state) return next.decision;
+          if (next.state === state) return { surveyId, decision: next.decision };
           const { participation, optOut } = next.state;
           if (participation === "declined" || participation === "withdrawn") {
             await tx.delete(turnEvents).where(eq(turnEvents.runId, runId));
@@ -122,13 +124,17 @@ export function turnRoutes(db: Database, secret?: string, onStop?: Stop) {
               .insert(turnEvents)
               .values({ runId, revision: state.revision, digest, decision: next.decision });
           }
-          return next.decision;
+          return { surveyId, decision: next.decision };
         });
+        if (!result) return c.json({ error: "Survey session unavailable." }, 404);
+        // Keep network work outside the session lock. The pinned questionnaire
+        // and recorded options remain in their canonical language.
+        const decision = localize
+          ? await localize(result.surveyId, result.decision)
+          : result.decision;
         // Sarvam's response picker binds array members by index. A single
         // JSON string also carries empty lists and options added by later questions.
-        return result
-          ? c.json({ ...result, next_turn: JSON.stringify(result) })
-          : c.json({ error: "Survey session unavailable." }, 404);
+        return c.json({ ...decision, next_turn: JSON.stringify(decision) });
       } catch {
         return c.json({ error: "Survey temporarily unavailable." }, 503);
       }

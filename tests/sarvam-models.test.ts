@@ -235,7 +235,8 @@ test("translation preserves choice references and switches model for extended la
       expect(String(url)).toBe("https://api.sarvam.ai/translate");
       const body = JSON.parse(String(init?.body));
       expect(body.model).toBe(target === "Hindi" ? "mayura:v1" : "sarvam-translate:v1");
-      expect(body.mode).toBe(target === "Hindi" ? "modern-colloquial" : "formal");
+      expect(body.mode).toBe("formal");
+      expect(body.output_script).toBe(target === "Hindi" ? "fully-native" : undefined);
       sent.push(body.input);
       return Response.json({ translated_text: `T ${body.input}` });
     });

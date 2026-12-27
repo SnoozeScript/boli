@@ -11,7 +11,7 @@ import {
   type turnInput,
   turnOutput,
 } from "../voice-survey";
-import { translateForm } from "./translate";
+import { translateForm, translateText } from "./translate";
 
 export type Send = (url: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 const api = "https://api.sarvam.ai";
@@ -75,6 +75,15 @@ export function sarvamModels(key: string, send: Send, tasks: TaskModels = {}) {
         form,
         target,
         (body) => post("/translate", body, deadline),
+        tasks.translate,
+      );
+    },
+    translatePrompt(input: string, source: Language, target: Language, signal: AbortSignal) {
+      return translateText(
+        input,
+        source,
+        target,
+        (body) => post("/translate", body, signal),
         tasks.translate,
       );
     },

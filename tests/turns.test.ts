@@ -46,8 +46,9 @@ function interview(f = form) {
     slot?: string,
     value?: string,
     revision = state.revision,
+    language?: string,
   ) {
-    const next = advance(f, state, { ...context, action, slot, value, revision });
+    const next = advance(f, state, { ...context, action, slot, value, revision, language });
     state = next.state;
     return next.decision;
   }
@@ -142,6 +143,159 @@ test("the opening language choice never agrees to participate in any supported c
     expect(run.send("answer", "answer_1", yes).slot).toBe("answer_2");
     expect(run.send("answer", "answer_2", no).slot).toBe("answer_4");
     expect(run.result()).toMatchObject({ language, answers: [null, "No", null, null] });
+  }
+});
+
+test("an answer changes the speaking language and saves the current slot in a single revision", () => {
+  const run = interview();
+  run.send("language", "language", "English");
+  const next = run.send("answer", "answer_1", "ஆம்", 1, "ta_IN");
+  expect(next).toMatchObject({
+    revision: 2,
+    language: "Tamil",
+    source_language: "English",
+    slot: "answer_2",
+  });
+  expect(next.prompt).toContain("ஆம், இல்லை");
+  expect(run.result()).toMatchObject({ participation: "agreed", language: "Tamil" });
+  expect(run.send("answer", "answer_2", "Yes", 2, "Telugu")).toMatchObject({
+    revision: 3,
+    language: "Telugu",
+    slot: "answer_3",
+  });
+  expect(run.send("answer", "answer_3", "౨", 3, "ur-IN")).toMatchObject({
+    revision: 4,
+    language: "Telugu",
+    slot: "answer_4",
+  });
+  expect(run.send("answer", "answer_4", "5", 4, "मराठी")).toMatchObject({
+    revision: 5,
+    language: "Marathi",
+    done: true,
+  });
+  expect(run.result()).toMatchObject({ language: "Marathi", answers: [null, "Yes", "2", "5"] });
+  expect(run.send("language", undefined, "Tamil")).toMatchObject({
+    revision: 5,
+    language: "Marathi",
+    done: true,
+  });
+  expect(run.send("correct", "answer_4", "invalid", 5, "Tamil")).toMatchObject({
+    revision: 5,
+    language: "Marathi",
+    outcome: "complete",
+    done: true,
+  });
+});
+
+test("a language change alone never gives consent or consumes a question", () => {
+  const run = interview({ ...form, fields: [bus] });
+  run.send("language", "language", "English");
+  expect(run.send("answer", "permission", "Tamil", 1, "ta-IN")).toMatchObject({
+    revision: 2,
+    language: "Tamil",
+    outcome: "clarify",
+    slot: "permission",
+  });
+  expect(run.send("answer", "permission", "Yes", 1, "Hindi").outcome).toBe("stale");
+  expect(run.send("answer", "answer_1", "Yes", 2, "Hindi").outcome).toBe("stale");
+  expect(run.send("answer", "permission", undefined, 2, "Tamil").revision).toBe(2);
+  expect(run.state()).toMatchObject({ language: "Tamil", participation: "pending", entries: [] });
+  expect(run.send("answer", "permission", "हाँ", 2, "hi")).toMatchObject({
+    revision: 3,
+    language: "Hindi",
+    slot: "answer_1",
+  });
+  expect(run.send("language", "answer_1", "Yes", 3, "Tamil")).toMatchObject({
+    revision: 4,
+    language: "Tamil",
+    slot: "answer_1",
+  });
+  const clarify = run.send("answer", "answer_1", "maybe", 4, "te-IN");
+  expect(clarify).toMatchObject({
+    revision: 5,
+    language: "Telugu",
+    slot: "answer_1",
+    outcome: "clarify",
+  });
+  expect(clarify.prompt).toContain("అవును, కాదు");
+  expect(run.send("repeat")).toMatchObject({ revision: 5, language: "Telugu" });
+  expect(run.state().entries).toEqual([]);
+  run.send("answer", "answer_1", "No");
+  expect(run.result()).toMatchObject({ language: "Telugu", answers: ["No"] });
+});
+
+test("decline and withdrawal still win over language changes", () => {
+  const run = interview();
+  run.send("language", "language", "Hindi");
+  expect(run.send("answer", "answer_1", "இல்லை", 1, "Tamil")).toMatchObject({
+    outcome: "declined",
+    revision: 2,
+    language: "Tamil",
+    done: true,
+  });
+  expect(run.send("answer", "answer_1", "Yes", 2, "English")).toMatchObject({
+    outcome: "declined",
+    revision: 2,
+    language: "Tamil",
+    done: true,
+  });
+  const withdrawal = interview();
+  withdrawal.send("language", "language", "English");
+  withdrawal.send("answer", "answer_1", "Yes", 1, "hi-IN");
+  withdrawal.send("answer", "answer_2", "No", 2, "Tamil");
+  withdrawal.send("withdraw", "answer_1", undefined, 0, "Telugu");
+  expect(withdrawal.send("answer", "answer_4", "5", 4, "English")).toMatchObject({
+    language: "Tamil",
+    revision: 4,
+    outcome: "withdrawn",
+    done: true,
+  });
+  expect(withdrawal.state().entries).toEqual([]);
+});
+
+test("sustained speech in a distinct script switches language without changing the answer", () => {
+  const tamil = "நான் தினமும் பேருந்தில் வேலைக்கு செல்கிறேன்";
+  const telugu = "నేను ప్రతిరోజూ బస్సులో పనికి వెళ్తాను";
+  const fields = [consent, ...["first", "second", "third"].map((id) => blank("Comment?", id))];
+  const run = interview({ ...form, fields });
+  run.send("language", "language", "English");
+  run.send("answer", "answer_1", "Yes");
+  expect(run.send("answer", "answer_2", tamil)).toMatchObject({
+    revision: 3,
+    language: "Tamil",
+    slot: "answer_3",
+  });
+  expect(run.send("answer", "answer_3", telugu, 3, "unsupported")).toMatchObject({
+    revision: 4,
+    language: "Telugu",
+    slot: "answer_4",
+  });
+  expect(run.send("answer", "answer_4", tamil, 4, "hi-IN").language).toBe("Hindi");
+  expect(run.result().answers).toEqual([null, tamil, telugu, tamil]);
+});
+
+test("short replies, names, code switches, shared scripts and choice labels cannot infer language", () => {
+  const option = "நான் தினமும் பேருந்தில் வேலைக்கு செல்கிறேன்";
+  const fields: Field[] = [
+    consent,
+    blank("Comment?", "comment"),
+    { ...blank("Pick one", "choice"), kind: "single", options: [option, "Other"] },
+  ];
+  for (const value of [
+    "தமிழ்",
+    "சரவணன் முத்துக்குமார்",
+    "௧௨ ௩௪ ௫௬ ௭௮",
+    "நான் தினமும் bus வேலைக்கு செல்கிறேன்",
+    "मैं हर सुबह बस से आता हूँ",
+    "আমি প্রতিদিন বাসে করে কাজে যাই",
+    "I travel to work every day",
+  ]) {
+    const run = interview({ ...form, fields });
+    run.send("language", "language", "Gujarati");
+    run.send("answer", "answer_1", "ஆம்");
+    expect(run.send("answer", "answer_2", value).language).toBe("Gujarati");
+    expect(run.send("answer", "answer_3", option).language).toBe("Gujarati");
+    expect(run.result().answers).toEqual([null, value, option]);
   }
 });
 
@@ -347,15 +501,43 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       const start = await turn({});
       expect(start.slot).toBe("answer_1");
       expect((await post({ interaction_id: "session-B" })).status).toBe(404);
-      const confirm = { action: "answer", slot: "answer_1", revision: "1", value: "Yes" };
+      const confirm = {
+        action: "answer",
+        slot: "answer_1",
+        revision: "1",
+        value: "Yes",
+        language: "ta-IN",
+      };
       const [first, again] = await Promise.all([turn(confirm), turn(confirm)]);
       expect(first).toEqual(again);
-      expect(first.revision).toBe(2);
+      expect(first).toMatchObject({ revision: 2, language: "Tamil", slot: "answer_2" });
       expect((await turn({ ...confirm, value: "No" })).outcome).toBe("stale");
-      await turn({ action: "answer", slot: "answer_2", revision: "2", value: "No" });
+      const unclear = {
+        action: "answer",
+        slot: "answer_2",
+        revision: "2",
+        value: "maybe",
+        language: "Telugu",
+      };
+      const retry = await turn(unclear);
+      expect(retry).toMatchObject({
+        revision: 3,
+        language: "Telugu",
+        slot: "answer_2",
+        outcome: "clarify",
+      });
+      expect(await turn(unclear)).toEqual(retry);
+      await turn({
+        action: "answer",
+        slot: "answer_2",
+        revision: "3",
+        value: "No",
+        language: undefined,
+      });
       expect(await loadTurnResult(db, runId, undefined, "session-B")).toBeUndefined();
       expect(await loadTurnResult(db, runId, undefined, "session-A")).toMatchObject({
         quality: "partial",
+        language: "Telugu",
         answers: [null, "No", null, null],
       });
       expect(await loadTurnResult(db, practice)).toBeUndefined();

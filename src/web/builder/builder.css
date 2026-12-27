@@ -1477,44 +1477,159 @@ body:has(.builder-dialog[open]) {
   background: var(--panel);
   box-shadow: 0 1px 3px #122b1a18;
 }
-.language-tabs {
+.builder-dialog[open]:has(.translation-picker, .translation-review) {
   display: flex;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
+  flex-direction: column;
+  width: min(94%, 610px);
 }
-.more-languages {
-  margin-top: 14px;
-  font-size: 13px;
+.translation-picker,
+.translation-review {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  margin-top: 5px;
 }
-.more-languages summary {
-  cursor: pointer;
-  color: var(--green);
+.translation-manual {
+  margin-block: 16px;
+}
+.translation-manual p:first-child {
+  color: var(--ink);
   font-weight: 600;
 }
-.more-languages fieldset {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 5px;
-  border: 0;
-  padding: 8px 0;
-}
-.more-languages legend {
-  color: var(--green);
-  font-weight: 600;
-}
-.more-languages fieldset label {
-  margin: 0;
+.translation-toolbar {
   display: flex;
-  gap: 6px;
   align-items: center;
-  font-weight: 450;
-  font-size: 13px;
-  padding-block: 3px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
 }
-.more-languages input[type="checkbox"] {
+.translation-toolbar b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.translation-toolbar .plain {
+  color: var(--green);
+  padding-inline: 6px;
+}
+.translation-toolbar .dropdown {
+  width: min(100%, 220px);
+  margin-top: 0;
+}
+.translation-languages,
+:where(.translation-review) .translated-survey {
+  min-height: 100px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 3px;
+  margin: -3px;
+}
+.translation-languages fieldset {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: none;
+  padding: 0;
+  gap: 4px;
+}
+.translation-languages fieldset + fieldset {
+  margin-block-start: 18px;
+}
+.translation-languages legend {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+  margin-bottom: 6px;
+}
+.translation-languages label {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  padding: 8px 9px;
+  border-radius: 8px;
+  gap: 9px;
+  min-height: 38px;
+  font-weight: 450;
+  font-size: 14px;
+}
+.translation-languages label:hover {
+  background: var(--hover);
+}
+.translation-languages label:has(:checked) {
+  background: var(--tint);
+  color: var(--green);
+  font-weight: 550;
+}
+.translation-languages input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  flex: none;
   margin: 0;
-  width: 15px;
-  height: 15px;
+  accent-color: var(--green);
+  cursor: pointer;
+}
+:is(.translation-picker, .translation-review) .dialog-actions {
+  margin-block: 2px 0;
+}
+.translation-picker .dialog-actions .plain {
+  margin-inline-end: auto;
+}
+.translated-survey {
+  font-size: 15px;
+  line-height: 1.55;
+}
+.translated-survey h3 {
+  margin: 0 0 14px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.translated-survey ol {
+  margin: 0;
+  padding-inline-start: 24px;
+}
+.translated-survey li + li {
+  margin-top: 16px;
+}
+.translated-survey li::marker {
+  color: var(--muted);
+  font-size: 13px;
+}
+.translated-survey small {
+  display: block;
+}
+.translated-choices {
+  color: var(--green);
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.translated-survey .translation-warning {
+  color: var(--ink);
+  font-weight: 600;
+}
+@media (max-width: 520px) {
+  .translation-languages fieldset {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .translation-languages label {
+    min-height: 42px;
+    padding-inline: 6px;
+  }
+  .translation-toolbar .dropdown {
+    width: min(48%, 180px);
+  }
+  :is(.translation-picker, .translation-review) button {
+    white-space: normal;
+  }
+  :is(.translation-picker, .translation-review) .dialog-actions {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .translation-picker .dialog-actions .plain,
+  .translation-review .dialog-actions > button:only-child,
+  .translation-review .dialog-actions > button:last-child:nth-child(3) {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
 }
 .builder-dialog .agent-setup details {
   border-top: 1px solid var(--line);

@@ -4,9 +4,10 @@ import type { AnalysisModel } from "../../shared";
 import { hasCalling, type Language, languages } from "../../shared";
 import { previewParts, type Report } from "../../voice-survey";
 import { Dropdown } from "../Dropdown";
-import { surveyOptions, useInterfaceLanguage, useTranslation } from "../Language";
+import { useInterfaceLanguage, useTranslation } from "../Language";
 import { Dialog } from "./Dialog";
 import { spokenLabels } from "./labels";
+import { TranslatedSurvey, translateSurvey } from "./TranslatedSurvey";
 import { demo } from "./voice";
 
 function useJob() {
@@ -52,241 +53,248 @@ export function Translation({
   const t = useTranslation();
 
   const choices = languages.filter((l) => l !== form.language);
-  const [target, setTarget] = useState<Language>(
-    initialTarget ?? (form.language === "Hindi" ? "English" : "Hindi"),
+  const [targets, setTargets] = useState<Language[]>(
+    initialTarget && initialTarget !== form.language ? [initialTarget] : [],
   );
-  const [extras, setExtras] = useState<Language[]>([]);
+  const [confirm, setConfirm] = useState(false);
   const [review, setReview] = useState<Language>();
   const [progress, setProgress] = useState<Language>();
   const [results, setResults] = useState<Partial<Record<Language, Form>>>({});
   const [failures, setFailures] = useState<Partial<Record<Language, string>>>({});
   const [saved, setSaved] = useState<Partial<Record<Language, string>>>({});
-  const targets = [target, ...extras];
-  const selected = review ?? target;
-  const result = results[selected];
-  const remaining = targets.filter((l) => !results[l]);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<Language>();
   const { busy, run, alert } = useJob();
-  if (!enabled)
+  const single = targets.length === 1 ? targets[0] : undefined;
+  const result = review && results[review];
+  const remaining = targets.filter((l) => !results[l]);
+  const unsaved = targets.filter((l) => results[l] && !saved[l]);
+  const all = choices.length === targets.length;
+
+  // Always translate from the original. Going back to the picker, retrying
+  // failures and saving more copies reuse the previews in this dialog.
+  function translate() {
+    const first = remaining[0] ?? targets[0];
+    if (!first || busy) return;
+    setReview(first);
+    if (!remaining.length) return;
+    run(async (signal) => {
+      setFailures({});
+      for (const language of remaining) {
+        if (signal.aborted) return;
+        setProgress(language);
+        try {
+          const translated = await translateSurvey(form, language, signal);
+          if (signal.aborted) return;
+          setResults((prev) => ({ ...prev, [language]: translated }));
+        } catch (e) {
+          if (signal.aborted) return;
+          setFailures((prev) => ({
+            ...prev,
+            [language]: e instanceof Error ? e.message : "Could not translate this version.",
+          }));
+        }
+      }
+      setProgress(undefined);
+    });
+  }
+
+  function save(batch: Language[]) {
+    run(async (signal) => {
+      try {
+        for (const language of batch) {
+          const preview = results[language];
+          if (!preview || saved[language] || signal.aborted) continue;
+          setSaving(language);
+          const id = await saveCopy(preview);
+          if (!id) throw new Error("Could not complete request.");
+          setSaved((prev) => ({ ...prev, [language]: id }));
+        }
+      } finally {
+        setSaving(undefined);
+      }
+    });
+  }
+
+  if (!enabled || confirm)
     return (
       <Dialog title={t("Change survey language")} close={close}>
-        <p>
-          {t(
-            "Sarvam translation is unavailable for this account. Only change the survey language if your questions are already written in",
-          )}{" "}
-          {t(target)}.
-        </p>
+        <div className="translation-manual">
+          <p>
+            {t(form.language)} → {single && t(single)}
+          </p>
+          <p>{t("Questions and choices will stay as written.")}</p>
+          {!enabled && <p>{t("Add a Sarvam model to enable voice and translation.")}</p>}
+        </div>
         <div className="dialog-actions">
-          <button type="button" onClick={close}>
-            {t("Cancel")}
+          <button type="button" onClick={enabled ? () => setConfirm(false) : close}>
+            {enabled ? t("Back") : t("Cancel")}
           </button>
-          {manual && (
-            <button type="button" className="cta" onClick={() => manual(target)}>
-              {t("Already written in")} {t(target)}
+          {manual && single && (
+            <button type="button" className="cta" onClick={() => manual(single)}>
+              {t("Change language only")}
             </button>
           )}
         </div>
       </Dialog>
     );
   return (
-    <Dialog title={t("Translate survey")} close={close} pending={saving}>
-      <p>
-        {t("Sarvam translates each language directly from")} {t(form.language)}
-        {t(
-          ", including choices, sections, hints and messages. Review each version before saving. Model charges may apply.",
-        )}
-      </p>
+    <Dialog
+      title={t(review ? "Review translations" : "Translate survey")}
+      close={close}
+      pending={!!saving}
+    >
       {!review ? (
-        <>
-          <label>
-            {t("Translate to")}
-            <Dropdown
-              aria-label={t("Translate to")}
-              disabled={busy}
-              value={target}
-              onValueChange={(selectedValue) => {
-                const language = selectedValue as Language;
-                setTarget(language);
-                setExtras((current) => current.filter((l) => l !== language));
-              }}
-              options={surveyOptions(t, form.language)}
-            />
-          </label>
-          {!manual && (
-            <details className="more-languages">
-              <summary>
-                {t("Add languages")} {extras.length > 0 && `(${extras.length})`}
-              </summary>
-              <p>{t("Choose up to three more. Only Voice Agent languages can be scheduled.")}</p>
-              {[true, false].map((callable) => (
-                <fieldset key={String(callable)}>
-                  <legend>
-                    {callable ? t("Voice Agents") : t("Translation and transcription")}
-                  </legend>
-                  {choices
-                    .filter((l) => l !== target && hasCalling(l) === callable)
-                    .map((l) => (
-                      <label key={l}>
-                        <input
-                          type="checkbox"
-                          disabled={busy || (extras.length >= 3 && !extras.includes(l))}
-                          checked={extras.includes(l)}
-                          onChange={() =>
-                            setExtras(
-                              extras.includes(l)
-                                ? extras.filter((item) => item !== l)
-                                : [...extras, l],
-                            )
-                          }
-                        />
-                        {t(l)}
-                      </label>
-                    ))}
-                </fieldset>
-              ))}
-            </details>
-          )}
-        </>
-      ) : (
-        <>
-          <div className="assist-modes language-tabs">
-            {targets.map((l) => (
-              <button
-                type="button"
-                key={l}
-                aria-pressed={l === selected}
-                onClick={() => setReview(l)}
-                disabled={saving}
-              >
-                {t(l)}
-                {saved[l] ? " ✓" : failures[l] ? " !" : ""}
-              </button>
+        <div className="translation-picker">
+          <small>
+            {t("Survey language")} · {t(form.language)}
+          </small>
+          <div className="translation-toolbar">
+            <b aria-live="polite">
+              {t("Translate to")} · {targets.length}/{choices.length}
+            </b>
+            <button className="plain" type="button" onClick={() => setTargets(all ? [] : choices)}>
+              {t(all ? "Clear all" : "Select all")}
+            </button>
+          </div>
+          <div className="translation-languages">
+            {[true, false].map((callable) => (
+              <fieldset key={String(callable)}>
+                <legend>{t(callable ? "Voice Agents" : "Translation and transcription")}</legend>
+                {choices
+                  .filter((l) => hasCalling(l) === callable)
+                  .map((l) => (
+                    <label key={l}>
+                      <input
+                        type="checkbox"
+                        checked={targets.includes(l)}
+                        onChange={() =>
+                          setTargets((previous) =>
+                            previous.includes(l)
+                              ? previous.filter((item) => item !== l)
+                              : [...previous, l],
+                          )
+                        }
+                      />
+                      {t(l)}
+                    </label>
+                  ))}
+              </fieldset>
             ))}
           </div>
+          <small>{t("Model charges may apply.")}</small>
+          <div className="dialog-actions">
+            {manual && single && (
+              <button type="button" className="plain" onClick={() => setConfirm(true)}>
+                {t("Change language only")}
+              </button>
+            )}
+            <button type="button" onClick={close}>
+              {t("Cancel")}
+            </button>
+            <button type="button" className="cta" disabled={!targets.length} onClick={translate}>
+              {targets.length && !remaining.length ? t("Review translations") : t("Translate")}
+              {remaining.length > 1 && ` · ${remaining.length}`}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="translation-review">
+          <div className="translation-toolbar">
+            {single ? (
+              <b>
+                {t(form.language)} → {t(single)}
+              </b>
+            ) : (
+              <Dropdown
+                aria-label={t("Languages")}
+                disabled={!!saving}
+                options={targets.map((l) => ({
+                  value: l,
+                  label: t(l) + (saved[l] ? " ✓" : failures[l] ? " !" : !results[l] ? " …" : ""),
+                }))}
+                value={review}
+                onValueChange={(l) => setReview(l as Language)}
+              />
+            )}
+            <button
+              type="button"
+              className="plain"
+              disabled={busy}
+              onClick={() => setReview(undefined)}
+            >
+              {t("Choose languages")}
+            </button>
+          </div>
           {progress && (
-            <p role="status">
-              {t("Translating into")} {t(progress)}…
-            </p>
+            <small role="status">
+              {t("Translating into")} {t(progress)}… · {targets.length - remaining.length}/
+              {targets.length}
+            </small>
           )}
-          {failures[selected] && <p role="alert">{t(failures[selected])}</p>}
-          {!hasCalling(selected) && (
-            <p>{t("Voice Agents does not support calls in this language.")}</p>
+          {saving && (
+            <small role="status">
+              {t("Saving…")} {t(saving)} · {targets.length - unsaved.length}/{targets.length}
+            </small>
           )}
-        </>
-      )}
-      {result && (
-        <>
-          <h3 dir="auto">{result.title}</h3>
-          <ol className="review" dir="auto">
-            {result.fields.map((f) => (
-              <li key={f.id}>
-                {f.section && <small>{f.section}</small>}
-                {f.text}
-                {[f.hint, f.guidance, f.requiredMessage, f.invalidMessage, ...(f.rows ?? [])].map(
-                  (v, i) => v && <small key={String(i + 1)}>{v}</small>,
-                )}
-                <strong>{spokenLabels(f, selected).join(" · ")}</strong>
-              </li>
-            ))}
-          </ol>
-          {saved[selected] && (
-            <p role="status">
+          {failures[review] && <p role="alert">{t(failures[review])}</p>}
+          {result && <TranslatedSurvey key={review} source={form} result={result} />}
+          {saved[review] ? (
+            <small role="status">
               {t("Saved a separate survey.")}{" "}
-              <a className="return-link" href={`#studio/${saved[selected]}`}>
-                {t("Open")} {t(selected)} {t("survey")}
+              <a className="return-link" href={`#studio/${saved[review]}`}>
+                {t("Open")} {t(review)} {t("survey")}
               </a>
-            </p>
+            </small>
+          ) : (
+            result && (
+              <small>
+                {t("Save a separate copy to keep the original and its responses together.")}
+              </small>
+            )
           )}
-          {!manual && !saved[selected] && (
-            <p>{t("Save a separate copy to keep the original and its responses together.")}</p>
+          {!hasCalling(review) && (
+            <small>{t("Voice Agents does not support calls in this language.")}</small>
           )}
-        </>
+          {alert}
+          <div className="dialog-actions">
+            {!busy && (
+              <button type="button" className="plain" onClick={close}>
+                {t("Done")}
+              </button>
+            )}
+            {result && !saved[review] && !progress && (
+              <>
+                {single && (
+                  <button type="button" disabled={busy} onClick={() => apply(result)}>
+                    {t("Apply translation")}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={single || unsaved.length === 1 ? "cta" : ""}
+                  disabled={busy}
+                  onClick={() => save([review])}
+                >
+                  {t("Save copy")} · {t(review)}
+                </button>
+              </>
+            )}
+            {!single &&
+              !remaining.length &&
+              unsaved.length > 0 &&
+              (unsaved.length > 1 || saved[review]) && (
+                <button type="button" className="cta" disabled={busy} onClick={() => save(unsaved)}>
+                  {t("Save all copies")} · {unsaved.length}
+                </button>
+              )}
+            {!!remaining.length && !progress && (
+              <button type="button" className="cta" disabled={busy} onClick={translate}>
+                {t("Retry failed")} · {remaining.length}
+              </button>
+            )}
+          </div>
+        </div>
       )}
-      {alert}
-      <div className="dialog-actions">
-        {manual && !result && (
-          <button type="button" className="plain" disabled={busy} onClick={() => manual(target)}>
-            {t("Already written in")} {t(target)}
-          </button>
-        )}
-        {result && !saved[selected] && (
-          <>
-            {targets.length === 1 && (
-              <button
-                type="button"
-                disabled={busy}
-                className={manual ? "cta" : "plain"}
-                onClick={() => apply(result)}
-              >
-                {t("Apply translation")}
-              </button>
-            )}
-            {!manual && (
-              <button
-                type="button"
-                className="cta"
-                disabled={busy}
-                onClick={() =>
-                  run(async () => {
-                    setSaving(true);
-                    try {
-                      const id = await saveCopy(result);
-                      setSaved((prev) => ({ ...prev, [selected]: id }));
-                    } finally {
-                      setSaving(false);
-                    }
-                  })
-                }
-              >
-                {saving ? t("Saving…") : `${t("Save copy")} · ${t(selected)}`}
-              </button>
-            )}
-          </>
-        )}
-        {!!remaining.length && (
-          <button
-            className="cta"
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              run(async (signal) => {
-                setReview(remaining[0]);
-                setFailures({});
-                for (const language of remaining) {
-                  setProgress(language);
-                  try {
-                    const translated = await (
-                      await demo("translate", JSON.stringify({ form, target: language }), signal)
-                    ).json();
-                    setResults((prev) => ({ ...prev, [language]: translated }));
-                  } catch (e) {
-                    if (signal.aborted) return;
-                    setFailures((prev) => ({
-                      ...prev,
-                      [language]:
-                        e instanceof Error ? e.message : "Could not translate this version.",
-                    }));
-                  }
-                }
-                setProgress(undefined);
-              })
-            }
-          >
-            {progress
-              ? t("Translating…")
-              : review
-                ? t("Retry failed")
-                : extras.length
-                  ? `${t("Translate")} · ${targets.length}`
-                  : t("Translate")}
-          </button>
-        )}
-        {review && !busy && (
-          <button type="button" onClick={close}>
-            {t("Done")}
-          </button>
-        )}
-      </div>
     </Dialog>
   );
 }

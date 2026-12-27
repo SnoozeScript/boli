@@ -1,20 +1,15 @@
-import { FileUp, PhoneOutgoing, RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  callingWindow,
-  importLimit,
-  parseRecipients,
-  windowError,
-  windowMinutes,
-  type Zone,
-  zones,
-} from "../../campaign-plan";
-import type { Draft, Language } from "../../shared";
+import { PhoneOutgoing, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { callingWindow, windowError, windowMinutes, type Zone, zones } from "../../campaign-plan";
+import { type Draft, hasCalling, type Language, type Survey } from "../../shared";
 import { Dropdown } from "../Dropdown";
-import { useInterfaceLocale, useTranslation } from "../Language";
+import { surveyOptions, useInterfaceLocale, useTranslation } from "../Language";
 import { Participation } from "../Participation";
 import { campaignResponsesHref } from "../ResponsesPage";
+import { CampaignTranslation } from "./CampaignTranslation";
 import { Dialog } from "./Dialog";
+import { RecipientList } from "./RecipientList";
+import { type RecipientSource, recipients } from "./recipient-import";
 import "./campaigns.css";
 
 type Campaign = {
@@ -40,7 +35,6 @@ type Details = {
   agent: { phone: string; version: number; binding: string; turnTools?: boolean };
   campaigns: Campaign[];
 };
-type Source = { text: string; file?: string };
 const message = (e: unknown) =>
   e instanceof Error ? e.message : "Check campaign status in Sarvam.";
 
@@ -110,23 +104,37 @@ export function campaignPollDelay(c: Campaign) {
 export function Campaigns({
   id,
   title,
-  language,
-  survey,
+  language: initialLanguage,
+  live,
+  setup,
+  survey: original,
+  canTranslate = false,
+  onCopy,
   close,
   request,
 }: {
   id: string;
   title: string;
   language: Language;
+  live: boolean;
+  setup?: () => void;
   survey?: Draft;
+  canTranslate?: boolean;
+  onCopy?: (survey: Survey) => void;
   close: () => void;
   request: <T>(path: string, body?: unknown) => Promise<T>;
 }) {
   const t = useTranslation();
 
   const uiLocale = useInterfaceLocale();
-  const path = `surveys/${id}/campaigns`;
-  const details = `${path}?details=true`;
+  const sourceLanguage = original?.language ?? initialLanguage;
+  const [language, setLanguage] = useState(sourceLanguage);
+  const [copies, setCopies] = useState<Partial<Record<Language, Survey>>>({});
+  const copy = copies[language];
+  const survey = language === sourceLanguage ? original : copy;
+  const surveyId = language === sourceLanguage ? id : copy?.id;
+  const path = surveyId && `surveys/${surveyId}/campaigns`;
+  const details = path && `${path}?details=true`;
   const [key] = useState(() => crypto.randomUUID());
   const [data, setData] = useState<Details>();
   const [error, setError] = useState("");
@@ -135,7 +143,7 @@ export function Campaigns({
   const [participation, setParticipation] = useState<string>();
   const [submitted, setSubmitted] = useState(false);
   const [view, setView] = useState<"edit" | "review" | "history">("edit");
-  const [source, setSource] = useState<Source>({ text: "" });
+  const [source, setSource] = useState<RecipientSource>({ text: "" });
   const [fields, setFields] = useState({
     name: title.slice(0, 80),
     date: "",
@@ -143,8 +151,7 @@ export function Campaigns({
     to: "",
     timezone: "Asia/Kolkata" as Zone,
   });
-  const file = useRef<HTMLInputElement>(null);
-  const list = useMemo(() => parseRecipients(source.text, !!source.file), [source]);
+  const list = useMemo(() => recipients(source), [source]);
   const count = list.phones.length;
   const { start, end } = callingWindow(fields);
   const timing = fields.date && fields.from && fields.to && windowError(start, end, count);
@@ -153,8 +160,9 @@ export function Campaigns({
     (timing.startsWith("Allow at least ")
       ? `${t("Allow at least")} ${windowMinutes(count)} ${t("minutes on the same day for this list.")}`
       : t(timing));
-  const invalidRows = list.error?.match(/^Check (rows?) ([0-9, …]+)\./);
   const disabled =
+    !live ||
+    !surveyId ||
     busy ||
     !data ||
     !fields.date ||
@@ -166,6 +174,7 @@ export function Campaigns({
     !!timing;
 
   useEffect(() => {
+    if (!live || !details) return;
     let active = true;
     request<Details>(details)
       .then((data) => {
@@ -177,25 +186,11 @@ export function Campaigns({
     return () => {
       active = false;
     };
-  }, [request, details]);
-
-  async function loadFile(input: File) {
-    setBusy(true);
-    setError("");
-    try {
-      if (input.size > importLimit) throw new Error("Choose a list up to 256 KB.");
-      const text = await input.text();
-      if (!text.trim()) throw new Error("The selected file is empty.");
-      setSource({ file: input.name, text });
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+  }, [live, request, details]);
 
   const refresh = useCallback(
     async (check?: string) => {
+      if (!path || !details) return;
       setBusy(true);
       setError("");
       try {
@@ -219,6 +214,7 @@ export function Campaigns({
   }, [data, busy, error, view, refresh]);
 
   async function submit() {
+    if (!path || !details) return;
     if (!data?.agent.binding) return setError("Reopen Call campaigns to review the agent.");
     setBusy(true);
     setError("");
@@ -243,30 +239,36 @@ export function Campaigns({
   }
 
   return (
-    <Dialog title={t("Call campaigns")} close={close} pending={busy && view === "review"}>
+    <Dialog
+      title={t("Call campaigns")}
+      close={close}
+      pending={busy && (view === "review" || !surveyId)}
+    >
       <div className="campaign-panel">
-        <div className="campaign-nav">
-          {!submitted && (
+        {live && (
+          <div className="campaign-nav">
+            {!submitted && (
+              <button
+                type="button"
+                className="plain"
+                disabled={busy}
+                aria-pressed={view !== "history"}
+                onClick={() => setView("edit")}
+              >
+                {t("New campaign")}
+              </button>
+            )}
             <button
               type="button"
               className="plain"
-              disabled={busy}
-              aria-pressed={view !== "history"}
-              onClick={() => setView("edit")}
+              disabled={busy || !surveyId}
+              aria-pressed={view === "history"}
+              onClick={() => setView("history")}
             >
-              {t("New campaign")}
+              {t("History")} {data && `(${data.campaigns.length})`}
             </button>
-          )}
-          <button
-            type="button"
-            className="plain"
-            disabled={busy}
-            aria-pressed={view === "history"}
-            onClick={() => setView("history")}
-          >
-            {t("History")} {data && `(${data.campaigns.length})`}
-          </button>
-        </div>
+          </div>
+        )}
         {error && <p role="alert">{t(error)}</p>}
         {view === "history" ? (
           <div className="campaign-history">
@@ -337,20 +339,29 @@ export function Campaigns({
             }}
           >
             <div className="campaign-summary">
-              <strong>{fields.name}</strong>
-              <p>
-                {title} · {t(language)}
-              </p>
+              <strong>
+                {fields.name} · {t(language)}
+              </strong>
+              {(survey?.title ?? title) !== fields.name && (
+                <p dir="auto">{survey?.title ?? title}</p>
+              )}
               <p>
                 <PhoneOutgoing /> {data.agent.phone} {t("· Agent v")}
                 {data.agent.version}
               </p>
               <p>{scheduleLabel(start, end, fields.timezone, uiLocale)}</p>
+              {source.file && (
+                <small>
+                  <bdi>{source.file}</bdi>
+                  {"sheets" in source &&
+                    ` · ${source.sheets[source.sheet]?.name} · ${source.columns.find((c) => c.value === source.column)?.label}`}
+                </small>
+              )}
               <details>
                 <summary>
                   {count} {t("unique")} {count === 1 ? t("recipient") : t("recipients")}
                 </summary>
-                <pre>{list.phones.join("\n")}</pre>
+                <pre dir="ltr">{list.phones.join("\n")}</pre>
               </details>
             </div>
             <p>
@@ -358,6 +369,9 @@ export function Campaigns({
                 "Boli queues your request for Sarvam to dial during this window, up to one number per second with no retries. If Sarvam rejects some numbers, it can still call the rest. Manage scheduled calls in Sarvam.",
               )}
             </p>
+            {data.agent.turnTools && (
+              <small>{t("Language switches may incur Sarvam translation charges.")}</small>
+            )}
             {timing && <p role="alert">{timingLabel}</p>}
             {data.agent.turnTools && survey && (
               <Participation
@@ -410,6 +424,54 @@ export function Campaigns({
                 maxLength={80}
               />
             </label>
+            <div className="campaign-language">
+              <label>
+                {t("Starting language")}
+                <Dropdown
+                  aria-label={t("Starting language")}
+                  value={language}
+                  disabled={busy || !original}
+                  options={
+                    original
+                      ? surveyOptions(t).filter((option) => hasCalling(option.value))
+                      : [{ value: language, label: t(language) }]
+                  }
+                  onValueChange={(next) => {
+                    if (next === language) return;
+                    setLanguage(next as Language);
+                    setConsented(false);
+                    setParticipation(undefined);
+                    setData(undefined);
+                    setError("");
+                  }}
+                />
+              </label>
+              <small>
+                {t("Calls start in this language and can switch when the person replies.")}
+              </small>
+              {original && (
+                <CampaignTranslation
+                  original={original}
+                  target={language}
+                  copy={copy}
+                  enabled={canTranslate}
+                  busy={busy}
+                  setBusy={setBusy}
+                  request={request}
+                  onCopy={(saved) => {
+                    setCopies((previous) => ({ ...previous, [saved.language]: saved }));
+                    onCopy?.(saved);
+                  }}
+                />
+              )}
+            </div>
+            <RecipientList
+              source={source}
+              change={setSource}
+              list={list}
+              busy={busy}
+              setBusy={setBusy}
+            />
             <div className="row">
               <label>
                 {t("Date")}
@@ -461,65 +523,23 @@ export function Campaigns({
                 {t("Allow at least")} {windowMinutes(count)} {t("minutes on the same day.")}
               </small>
             )}
-            <div>
-              <div className="row">
-                <label htmlFor="campaign-numbers">{t("Phone numbers")}</label>
-                <input
-                  hidden
-                  type="file"
-                  accept=".csv,.txt,.tsv"
-                  ref={file}
-                  onChange={(e) => {
-                    const input = e.target.files?.[0];
-                    e.target.value = "";
-                    if (input) loadFile(input);
-                  }}
-                />
-                <button
-                  className="plain"
-                  disabled={busy}
-                  type="button"
-                  onClick={() => file.current?.click()}
-                >
-                  <FileUp /> {source.text ? t("Replace with CSV") : t("Import CSV")}
-                </button>
-              </div>
-              <textarea
-                id="campaign-numbers"
-                rows={4}
-                disabled={busy}
-                required
-                placeholder={t("Paste one number per line or import a CSV with a phone column")}
-                value={source.text}
-                onChange={(e) => setSource({ text: e.target.value, file: source.file })}
-              />
-              <small>
-                {t("Include the country code with +. Ten-digit Indian mobiles get +91.")}
-              </small>
-              {source.file && (
+            {!live && (
+              <div className="campaign-setup">
+                <strong>{t("Connect Sarvam Voice Agents")}</strong>
                 <small>
-                  {source.file} {t("· Only phone numbers will be sent.")}
+                  {t(
+                    "Only the designated calling account can schedule a campaign. The server needs a published agent version, an outbound number and a Voice Agents key.",
+                  )}
                 </small>
-              )}
-              {list.error && (
-                <p role="alert">
-                  {invalidRows
-                    ? `${invalidRows[1] === "row" ? t("Check row") : t("Check rows")} ${invalidRows[2]}. ${t("Use a phone column for lists with other data.")}`
-                    : t(list.error)}
-                </p>
-              )}
-              <p aria-live="polite">
-                {count} {t("/ 1,000 unique")}
-                {list.duplicates
-                  ? ` · ${list.duplicates} ${list.duplicates === 1 ? t("duplicate removed") : t("duplicates removed")}`
-                  : ""}
-                {list.local ? ` · ${list.local} ${t("with +91 added")}` : ""}
-              </p>
-            </div>
+                {setup && (
+                  <button type="button" onClick={setup}>
+                    {t("Agent and number setup")}
+                  </button>
+                )}
+              </div>
+            )}
             <div className="row">
-              <small>
-                {t(language)} · {data?.agent.phone ?? t("Loading caller…")}
-              </small>
+              <small>{live && surveyId && (data?.agent.phone ?? t("Loading caller…"))}</small>
               <button className="cta" type="submit" disabled={disabled}>
                 {t("Review calls")}
               </button>

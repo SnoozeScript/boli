@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import type { Form } from "../builder";
-import type { Call, Workspace } from "../shared";
+import type { Call, Survey, Workspace } from "../shared";
 import { authClient } from "./auth";
 import { Dashboard } from "./Dashboard";
 import { useTranslation } from "./Language";
@@ -40,6 +40,9 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
   const data = useContext(Data);
   if (!data) throw new Error("Workspace data unavailable.");
   const [workspace, setWorkspace] = data;
+  function addSurvey(survey: Survey) {
+    setWorkspace((current) => current && { ...current, surveys: [survey, ...current.surveys] });
+  }
   const studio = page.startsWith("#studio");
   const id = page.split("/")[1];
   const existing = workspace?.surveys.find((s) => s.id === id);
@@ -139,6 +142,7 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
           busy={busy}
           request={request}
           onUpdate={updateCall}
+          onCopy={addSurvey}
         />
       ) : (
         <Studio
@@ -146,11 +150,7 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
           assistant={workspace.assistant}
           analysis={workspace.analysis}
           seed={seed}
-          onCopy={(survey) =>
-            setWorkspace(
-              (current) => current && { ...current, surveys: [survey, ...current.surveys] },
-            )
-          }
+          onCopy={addSurvey}
           key={page}
           existing={existing}
           rows={workspace.calls
@@ -158,10 +158,9 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
             .slice(0, 10)
             .flatMap((c) => (c.answers ? [c.answers] : []))}
           live={workspace.live}
+          turnTools={workspace.liveAgent?.turnTools}
           onSave={(survey) => {
-            setWorkspace(
-              (current) => current && { ...current, surveys: [survey, ...current.surveys] },
-            );
+            addSurvey(survey);
             location.replace(`#studio/${survey.id}`);
           }}
           refresh={refresh}

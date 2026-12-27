@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { blank, type Form } from "../src/builder";
 import { SarvamTest } from "../src/web/builder/Agent";
+import { AgentSetup } from "../src/web/builder/AgentSetup";
 import { CampaignStats, campaignPollDelay, campaignStatus } from "../src/web/builder/Campaigns";
 
 const form: Form = {
@@ -9,6 +10,20 @@ const form: Form = {
   language: "Hindi",
   fields: [{ ...blank("Do you agree?", "q1"), kind: "yesno" }, blank("How was your ride?", "q2")],
 };
+
+test("agent setup distinguishes answering in another language from requesting a switch", () => {
+  const setup = (turnTools: boolean) =>
+    renderToStaticMarkup(<AgentSetup live form={form} turnTools={turnTools} close={() => {}} />);
+  const agent = setup(false);
+  expect(agent).toContain("record it once and ask the next eligible question");
+  expect(agent).toContain("survey_answers");
+  const tools = setup(true);
+  expect(tools).toContain("enable language switching and automatic detection");
+  expect(tools).toContain("detected language in language");
+  expect(tools).toContain("survey_turn");
+  expect(tools).toContain("prompt_language");
+  expect(tools).not.toContain("survey_answers");
+});
 
 test("rehearsal identifies the published agent, consent mode, mic use, cost and session limit", () => {
   const render = (turnTools: boolean, current = form) =>

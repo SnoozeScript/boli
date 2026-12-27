@@ -15,7 +15,7 @@ import {
 } from "../builder";
 import { fixedOptions } from "../language";
 import { type Draft, hasCalling, type Language } from "../shared";
-import { binary, callingLanguage, canonicalAnswer } from "./turns-values";
+import { answerLanguage, binary, callingLanguage, canonicalAnswer } from "./turns-values";
 
 const optional = (max: number) =>
   z
@@ -220,24 +220,32 @@ export function stopping(action: TurnInput["action"]) {
 }
 
 export function advance(form: Form, state: TurnState, input: TurnInput) {
-  const { action, revision, slot, value, language } = toolInput.parse(input);
+  const { action, revision, slot, value, language: hint } = toolInput.parse(input);
   const active = question(form, state);
-  function hold(outcome: "repeat" | "clarify" | "stale", reason?: string) {
-    const decision: TurnDecision = {
-      ...active,
-      outcome: active.done ? active.outcome : outcome,
-      prompt: reason && !active.done ? `${reason} ${active.prompt}` : active.prompt,
-    };
-    return { state, decision };
-  }
   function commit(patch: Partial<TurnState>, notes?: string[]) {
     const next = { ...state, ...patch, revision: state.revision + 1 };
     return { state: next, decision: question(form, next, notes) };
   }
-  function stop() {
+  function hold(outcome: "repeat" | "stale") {
+    const decision: TurnDecision = { ...active, outcome: active.done ? active.outcome : outcome };
+    return { state, decision };
+  }
+  function clarify(reason: string, language = state.language) {
+    if (active.done) return hold("repeat");
+    // Persist a new speaking language once, even when the answer needs another try.
+    const next = language === state.language ? { state, decision: active } : commit({ language });
+    const decision: TurnDecision = {
+      ...next.decision,
+      outcome: "clarify",
+      prompt: `${reason} ${next.decision.prompt}`,
+    };
+    return { state: next.state, decision };
+  }
+  function stop(language = state.language) {
     const optOut = state.optOut || action === "opt_out";
     if (stopped(state) && optOut === state.optOut) return hold("repeat");
     return commit({
+      language,
       participation:
         state.participation === "agreed" ||
         state.participation === "withdrawn" ||
@@ -251,13 +259,14 @@ export function advance(form: Form, state: TurnState, input: TurnInput) {
   // Withdrawal wins even if a preceding answer or callback arrived out of order.
   if (stopping(action)) return stop();
   if (stopped(state) || action === "start" || action === "repeat") return hold("repeat");
+  if (active.done && action !== "correct") return hold("repeat");
   const choosing =
     !state.selected && (action === "language" || (action === "answer" && slot === "language"));
   if (revision !== state.revision && !(choosing && revision === undefined)) return hold("stale");
   if (action === "language" || choosing) {
     if (slot && slot !== active.slot) return hold("stale");
-    const selected = callingLanguage(language || value || "");
-    if (!selected) return hold("clarify", "Please choose a supported language.");
+    const selected = callingLanguage(hint || value || "");
+    if (!selected) return clarify("Please choose a supported language.");
     if (state.selected && selected === state.language) return hold("repeat");
     return commit({ selected: true, language: selected });
   }
@@ -266,16 +275,18 @@ export function advance(form: Form, state: TurnState, input: TurnInput) {
   const fields = form.fields;
   const entries = new Map(state.entries);
   const field = fields.find((f) => slotOf(form, f) === slot);
+  const language =
+    action === "answer" ? (answerLanguage(hint, value, field) ?? state.language) : state.language;
   const permission = slot === "permission" || field?.participation;
   if (permission) {
     const response = value && binary(value, field);
-    if (response === "No") return stop();
+    if (response === "No") return stop(language);
     if (action === "correct" || state.participation !== "pending") return hold("stale");
     if (action !== "answer" || response !== "Yes")
-      return hold("clarify", "Please answer yes or no.");
+      return clarify("Please answer yes or no.", language);
     if (field) entries.set(field.id, "Yes");
     const { kept, notes } = replay(form, entries);
-    return commit({ participation: "agreed", entries: [...kept] }, notes);
+    return commit({ language, participation: "agreed", entries: [...kept] }, notes);
   }
   if (!field || state.participation !== "agreed") return hold("stale");
   if (action === "correct" && (!entries.has(field.id) || field.kind === "note"))
@@ -285,10 +296,10 @@ export function advance(form: Form, state: TurnState, input: TurnInput) {
   const { current, answers } = walk(fields, prefix);
   if (current !== field) return hold("stale");
   const candidate = action === "skip" ? "" : canonicalAnswer(field, value ?? "");
-  if (action !== "skip" && !candidate.length) return hold("clarify", "Could you repeat that?");
+  if (action !== "skip" && !candidate.length) return clarify("Could you repeat that?", language);
   const error = answerError(field, candidate, answers, fields);
-  if (error) return hold("clarify", error);
+  if (error) return clarify(error, language);
   entries.set(field.id, candidate);
   const { kept, notes } = replay(form, entries);
-  return commit({ entries: [...kept] }, notes);
+  return commit({ language, entries: [...kept] }, notes);
 }

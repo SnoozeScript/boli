@@ -36,13 +36,16 @@ export function hasResponse(call: Call, survey?: Survey) {
   );
 }
 
+export function callBlockedReason(survey: Survey) {
+  if (!hasCalling(survey.language))
+    return "Translate the survey to a supported language before calling.";
+  if (!phoneCompatible(survey.fields))
+    return "Replace device inputs with questions that can be answered by phone.";
+}
+
 // A dialog owns one request ID. Even if the POST times out, only GETs may follow it.
 export function prepareCall(survey: Survey, request: CallRequest, agent?: Workspace["liveAgent"]) {
-  const blocked = !hasCalling(survey.language)
-    ? "Translate the survey to a supported language before calling."
-    : !phoneCompatible(survey.fields)
-      ? "Replace device inputs with questions that can be answered by phone."
-      : undefined;
+  const blocked = callBlockedReason(survey);
   const id = crypto.randomUUID();
   let submitted = false;
   let reason = "";
@@ -334,6 +337,9 @@ export function DirectCall({ survey, request, onUpdate, close, agent }: Props) {
               {t("This person agreed to receive this survey call.")}
             </label>
             <p>{t("Sarvam will call this number now. Call charges apply.")}</p>
+            {agent?.turnTools && (
+              <small>{t("Language switches may incur Sarvam translation charges.")}</small>
+            )}
             <div className="row">
               <button type="button" onClick={close} disabled={sending}>
                 {t("Cancel")}

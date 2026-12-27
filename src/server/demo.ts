@@ -19,6 +19,9 @@ const formats = new Map([
   ["audio/mp4", "m4a"],
 ]);
 
+// Leave room to retry a few failed targets after translating a full survey.
+const translationLimit = languages.length - 1 + 4;
+
 // Mounted behind the workspace session and Origin checks. No demo data goes into calls.
 type Speech = ReturnType<typeof sarvamModels>;
 export function demoRoutes(
@@ -28,7 +31,7 @@ export function demoRoutes(
 ) {
   const demo = new Hono<{ Variables: { userId: string; speech: Partial<Speech> } }>();
   const requests = new Map<string, number[]>();
-  const translations = new Map<string, { target: string; time: number }[]>();
+  const translationCooldown = new Map<string, number>();
   demo.use("*", async (c, next) => {
     const id = c.get("userId");
     const task = c.req.path.split("/").at(-1);
@@ -49,10 +52,19 @@ export function demoRoutes(
       return c.json({ error: "Could not load model settings." }, 502);
     }
     const now = Date.now();
-    const recent = (requests.get(id) ?? []).filter((t) => t > now - 60000);
-    if (recent.length >= 30)
-      return c.json({ error: "Demo limit reached. Try again in a minute." }, 429);
-    requests.set(id, [...recent, now]);
+    const translating = task === "translate";
+    const key = `${translating ? "translate" : "demo"}:${id}`;
+    const recent = (requests.get(key) ?? []).filter((t) => t > now - 60000);
+    if (recent.length >= (translating ? translationLimit : 30))
+      return c.json(
+        {
+          error: translating
+            ? "Translation limit reached. Try again in a minute."
+            : "Demo limit reached. Try again in a minute.",
+        },
+        429,
+      );
+    requests.set(key, [...recent, now]);
     await next();
   });
   const lastHeavy = new Map<string, number>();
@@ -72,18 +84,17 @@ export function demoRoutes(
     const input = translationInput.safeParse(await c.req.json().catch(() => null));
     if (!input.success)
       return c.json({ error: "Choose a different language for a complete survey." }, 400);
-    const id = c.get("userId");
-    const now = Date.now();
-    const recent = (translations.get(id) ?? []).filter(({ time }) => now - time < 60000);
-    if (
-      recent.length >= 8 ||
-      recent.some(({ target, time }) => target === input.data.target && now - time < 15000)
-    )
-      return c.json({ error: "Translation limit reached. Try again in a minute." }, 429);
-    translations.set(id, [...recent, { target: input.data.target, time: now }]);
+    const key = `${c.get("userId")}:${input.data.target}`;
+    if ((translationCooldown.get(key) ?? 0) > Date.now())
+      return c.json({ error: "Wait 15 seconds before trying again." }, 429);
+    // Block duplicates throughout a slow translation. Only successful copies need a cooldown.
+    translationCooldown.set(key, Infinity);
     try {
-      return c.json(await speech.translate(input.data.form, input.data.target, c.req.raw.signal));
+      const form = await speech.translate(input.data.form, input.data.target, c.req.raw.signal);
+      translationCooldown.set(key, Date.now() + 15000);
+      return c.json(form);
     } catch {
+      translationCooldown.delete(key);
       return c.json(
         { error: "The translation could not be validated. Your survey is unchanged." },
         502,

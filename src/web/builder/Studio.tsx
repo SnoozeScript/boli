@@ -65,6 +65,7 @@ export default function Studio({
   existing,
   rows,
   live,
+  turnTools,
   assistant,
   analysis,
   seed,
@@ -76,6 +77,7 @@ export default function Studio({
   existing?: Survey;
   rows: Rows;
   live: boolean;
+  turnTools?: boolean;
   assistant: Workspace["assistant"];
   analysis?: Workspace["analysis"];
   seed?: Form;
@@ -858,6 +860,11 @@ export default function Studio({
                         <input type="checkbox" required />{" "}
                         {t("This person agreed to receive a call.")}
                       </label>
+                      {turnTools && (
+                        <small>
+                          {t("Language switches may incur Sarvam translation charges.")}
+                        </small>
+                      )}
                       <button type="submit" disabled={busy}>
                         <Phone />
                         {t("Place paid call")}
@@ -882,12 +889,21 @@ export default function Studio({
         />
       )}
       {dialog === "setup" && (
-        <AgentSetup live={live} form={valid} close={() => setDialog(undefined)} />
+        <AgentSetup
+          live={live}
+          turnTools={turnTools}
+          form={valid}
+          close={() => setDialog(undefined)}
+        />
       )}
       {dialog === "campaigns" &&
-        (canDial && saved ? (
+        (callable && hasCalling(form.language) && saved ? (
           <Campaigns
             id={saved}
+            live={live}
+            canTranslate={assistant === "Sarvam"}
+            onCopy={onCopy}
+            setup={() => setDialog("setup")}
             title={form.title}
             language={form.language}
             survey={toDraft(form)}

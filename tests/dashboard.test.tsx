@@ -34,7 +34,9 @@ test("an empty dashboard starts from a blank survey without templates", () => {
   expect(html).not.toContain("template");
   expect(html).toContain("Create your first survey");
   expect(html).not.toContain("Recent calls");
-  expect(render({ surveys: [], calls: [], live: false }, "#calls")).toContain("No calls yet");
+  const history = render({ surveys: [], calls: [], live: false }, "#calls");
+  expect(history).toContain("No calls yet");
+  expect(history).not.toContain("Schedule calls");
   expect(html).not.toContain("Search surveys");
 });
 
@@ -88,6 +90,11 @@ test("one saved survey keeps creation and counts available without an empty call
   expect(html).not.toContain("Recent calls");
   expect(render(data, "#surveys")).not.toContain("First survey question");
   expect(render(data, "#calls")).toContain("No calls yet");
+  expect(render(data, "#calls")).toContain("Schedule calls");
+  expect(render({ ...data, live: true }, "#calls")).toContain("Schedule calls");
+  const translationOnly = render({ ...data, assistant: "Sarvam" }, "#calls");
+  expect(translationOnly).toContain("Schedule calls");
+  expect(translationOnly).not.toContain("Schedule paid calls");
 });
 
 test("the full list offers sorting and the same starter as the dashboard when empty", () => {

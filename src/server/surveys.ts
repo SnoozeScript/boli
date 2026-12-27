@@ -115,18 +115,31 @@ export function surveys(
   api.route("/", dispatchRoutes(db, dispatch));
   api.route("/", resultRoutes(db, process.env));
   api.route("/workspace/rehearsal", rehearsalRoutes(db, operator, process.env, origin));
+  const models = modelConfig(db, process.env.BETTER_AUTH_SECRET ?? "", ai);
   api.route(
     "/",
-    turnRoutes(db, process.env.SARVAM_TOOL_SECRET, async (tx, runId, optOut, participation) => {
-      if (optOut) await suppressRun(tx, runId);
-      await tx
-        .update(calls)
-        .set({ quality: participation, participation, answers: null })
-        .where(eq(calls.runId, runId));
-    }),
+    turnRoutes(
+      db,
+      process.env.SARVAM_TOOL_SECRET,
+      async (tx, runId, optOut, participation) => {
+        if (optOut) await suppressRun(tx, runId);
+        await tx
+          .update(calls)
+          .set({ quality: participation, participation, answers: null })
+          .where(eq(calls.runId, runId));
+      },
+      async (surveyId) => {
+        if (!operator) return;
+        const [owned] = await db
+          .select({ id: table.id })
+          .from(table)
+          .where(and(eq(table.id, surveyId), eq(table.ownerId, operator)));
+        if (!owned) return;
+        return (await models.speech(operator)) ?? (ai?.enabled(operator) ? ai.speech : undefined);
+      },
+    ),
   );
   api.route("/workspace", responseRoutes(db));
-  const models = modelConfig(db, process.env.BETTER_AUTH_SECRET ?? "", ai);
   api.route("/workspace/models", models.routes);
   api.route("/workspace/threads", threadRoutes(db));
   api.route("/workspace/demo", demoRoutes(ai, models.speech, models.analysis));

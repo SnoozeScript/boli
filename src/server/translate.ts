@@ -12,13 +12,35 @@ import { hasVoice, type Language } from "../shared";
 import { languageCode } from "../voice-survey";
 
 const translated = z.object({ translated_text: z.string().trim().min(1) });
+
+// Use the same model preference for prepared surveys and spoken questions.
+// Mayura accepts up to 1,000 characters and supports a smaller language set.
+export async function translateText(
+  input: string,
+  source: Language,
+  target: Language,
+  translate: (body: object) => Promise<unknown>,
+  model = "auto",
+) {
+  if (source === target) return input;
+  const mayura = model === "auto" && hasVoice(source) && hasVoice(target) && input.length <= 1000;
+  const response = await translate({
+    input,
+    source_language_code: languageCode(source),
+    target_language_code: languageCode(target),
+    model: mayura ? "mayura:v1" : "sarvam-translate:v1",
+    mode: "formal",
+    ...(mayura && target !== "English" ? { output_script: "fully-native" } : {}),
+  });
+  return translated.parse(response).translated_text;
+}
+
 export async function translateForm(
   form: Form,
   target: Language,
   translate: (body: object) => Promise<unknown>,
   model = "auto",
 ) {
-  const colloquial = model === "auto" && hasVoice(form.language) && hasVoice(target);
   const sources = new Map(form.fields.map((f) => [f.id, f]));
   const fixedLabels = new Set<string>();
   const terms = new Set<string>([form.title]);
@@ -68,14 +90,8 @@ export async function translateForm(
   while (queue.length) {
     await Promise.all(
       queue.splice(0, 4).map(async (input) => {
-        const response = await translate({
-          input,
-          source_language_code: fixedLabels.has(input) ? "en-IN" : languageCode(form.language),
-          target_language_code: languageCode(target),
-          model: colloquial ? "mayura:v1" : "sarvam-translate:v1",
-          mode: colloquial ? "modern-colloquial" : "formal",
-        });
-        translatedTerms.set(input, translated.parse(response).translated_text);
+        const source = fixedLabels.has(input) ? "English" : form.language;
+        translatedTerms.set(input, await translateText(input, source, target, translate, model));
       }),
     );
   }
