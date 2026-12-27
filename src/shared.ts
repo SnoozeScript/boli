@@ -123,11 +123,13 @@ export type Call = {
   createdAt: string;
 };
 export type AnalysisModel = { id: string; model: string; host: string };
+export type CallPause = "account" | "deployment" | "managed";
 export type Workspace = {
   analysis?: { report?: AnalysisModel; turn?: AnalysisModel };
   surveys: Survey[];
   calls: Call[];
   live: boolean;
+  callPause?: CallPause;
   liveAgent?: { phone: string; version: number; binding: string; turnTools?: boolean };
   assistant?: "Sarvam" | "OpenAI";
   draftDefault?: string;

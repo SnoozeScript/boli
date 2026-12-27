@@ -24,6 +24,7 @@ import { internationalNumber } from "../campaign-plan";
 import { decimalDigits } from "../language";
 import {
   type Call,
+  type CallPause,
   hasCalling,
   type Language,
   type Survey,
@@ -47,6 +48,7 @@ type Props = {
   initialLanguage?: Language;
   initialMode?: CallLanguageMode;
   previewOnly?: boolean;
+  callPause?: CallPause;
   close: () => void;
 };
 
@@ -210,6 +212,34 @@ export function CallResult({
 // and follows the reply, so Auto never needs a new translation or provider code.
 export type CallLanguageMode = "auto" | Language;
 
+export function callPauseMessage(reason: CallPause) {
+  if (reason === "managed") return "Your host manages this agent. Paid calls are off.";
+  if (reason === "deployment")
+    return "Your agent is connected. The host has turned off paid calls.";
+  return "Your agent is connected. Paid calls are off.";
+}
+
+export function CallPreviewNotice({ callPause }: { callPause?: CallPause }) {
+  const t = useTranslation();
+  return (
+    <>
+      <p role="status">
+        {t(callPause ? callPauseMessage(callPause) : "Phone calls are disabled for this account.")}{" "}
+        {t("You can review calls without dialing.")}
+      </p>
+      <small>
+        <a href="/#voice" target="_blank" rel="noreferrer" className="return-link">
+          {t(callPause ? "Voice Agents settings" : "Connect Sarvam Voice Agents")} ↗
+        </a>{" "}
+        ·{" "}
+        <a href="/docs/#voice" target="_blank" rel="noreferrer" className="return-link">
+          {t("Setup guide")} ↗
+        </a>
+      </small>
+    </>
+  );
+}
+
 export function CallLanguagePicker({
   mode,
   greeting,
@@ -262,6 +292,7 @@ export function DirectCall({
   initialLanguage,
   initialMode = "auto",
   previewOnly = false,
+  callPause,
 }: Props) {
   const t = useTranslation();
   const choices = surveyLanguages(original).filter(hasCalling);
@@ -358,10 +389,7 @@ export function DirectCall({
         ) : previewOnly ? (
           <>
             <bdi dir="ltr">{phone}</bdi>
-            <p role="status">{t("Phone calls are disabled for this account.")}</p>
-            <a className="return-link" href="/#voice" target="_blank" rel="noreferrer">
-              {t("Connect Sarvam Voice Agents")} ↗
-            </a>
+            <CallPreviewNotice callPause={callPause} />
             <button type="button" onClick={back ?? close}>
               {t("Back")}
             </button>

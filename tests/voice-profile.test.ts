@@ -106,8 +106,33 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         .returning();
       if (!formA || !formB) throw Error();
       expect((await forUser(operator)("voice", { profile })).status).toBe(403);
+      expect(await (await forUser(operator)("data")).json()).toMatchObject({
+        live: false,
+        callPause: "managed",
+      });
       expect((await a("voice", { profile: { ...profile, agent: "/invalid" } })).status).toBe(400);
       expect(await (await a("data")).json()).toMatchObject({ live: false });
+      expect(await (await a("data")).json()).not.toHaveProperty("callPause");
+      const previewId = crypto.randomUUID();
+      const preview = forUser(previewId);
+      await db.insert(user).values({
+        id: previewId,
+        name: "Preview",
+        email: `${previewId}@example.test`,
+      });
+      const inactive = { ...profile, live: false };
+      expect((await preview("voice", { profile: inactive })).status).toBe(200);
+      const paused = await (await preview("data")).json();
+      expect(paused).toMatchObject({ live: false, callPause: "account" });
+      expect(paused).not.toHaveProperty("liveAgent");
+      expect(JSON.stringify(paused)).not.toContain(profile.key);
+      expect(JSON.stringify(paused)).not.toContain(profile.caller);
+      env.LIVE_CALLS = "false";
+      expect(await (await preview("data")).json()).toMatchObject({
+        live: false,
+        callPause: "deployment",
+      });
+      env.LIVE_CALLS = "true";
       expect((await a("voice", { profile })).status).toBe(200);
       expect(await (await b("voice")).text()).not.toContain("agent-a");
       expect(
@@ -122,7 +147,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
           })
         ).status,
       ).toBe(200);
-      expect(checks.length).toBe(2);
+      expect(checks.length).toBe(3);
       expect(checks[0]).toContain("/apps/agent-a/url?interaction_type=call&version=3");
       const settings = (await (await a("voice")).json()) as { revision: string };
       expect(JSON.stringify(settings)).not.toContain(profile.key);
@@ -199,6 +224,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         .where(eq(dispatchJobs.ownerId, alice));
       expect((await a("voice", { revision: settings.revision, profile: null })).status).toBe(200);
       expect(await (await a("data")).json()).toMatchObject({ live: false });
+      expect(await (await a("data")).json()).not.toHaveProperty("callPause");
       expect(await (await b("data")).json()).toMatchObject({ live: true });
     } finally {
       await db.$client.close();

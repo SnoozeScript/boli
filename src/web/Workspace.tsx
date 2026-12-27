@@ -92,7 +92,31 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
   );
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const { refetch } = authClient.useSession();
+  const { refetch, data: session } = authClient.useSession();
+  const voiceChannel = session?.user.id && `boli:voice:${session.user.id}`;
+  // Setup links open a separate tab. Refresh calling state without replacing
+  // the editor's draft, and never put credentials or agent details on the channel.
+  useEffect(() => {
+    if (!voiceChannel || typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel(voiceChannel);
+    let pending: AbortController | undefined;
+    channel.onmessage = async () => {
+      pending?.abort();
+      pending = new AbortController();
+      const { signal } = pending;
+      try {
+        const { live, liveAgent, callPause } = await request<Workspace>("data", undefined, signal);
+        if (!signal.aborted)
+          setWorkspace((current) => current && { ...current, live, liveAgent, callPause });
+      } catch (error) {
+        if (!signal.aborted && error instanceof Error) setMessage(error.message);
+      }
+    };
+    return () => {
+      pending?.abort();
+      channel.close();
+    };
+  }, [voiceChannel, setWorkspace]);
   useEffect(() => {
     if (!needsData) return;
     if (studio) preloadStudio();
@@ -143,7 +167,20 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
       </main>
     );
   }
-  if (page === "#voice") return <VoiceConnection request={request} refresh={refresh} />;
+  if (page === "#voice")
+    return (
+      <VoiceConnection
+        request={request}
+        refresh={() => {
+          void refresh();
+          if (voiceChannel && typeof BroadcastChannel !== "undefined") {
+            const channel = new BroadcastChannel(voiceChannel);
+            channel.postMessage("changed");
+            channel.close();
+          }
+        }}
+      />
+    );
   const responses = responseRoute(page);
   if (responses)
     return (
@@ -186,6 +223,7 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
             .slice(0, 10)
             .flatMap((c) => (c.answers ? [c.answers] : []))}
           live={workspace.live}
+          callPause={workspace.callPause}
           agent={workspace.liveAgent}
           onSave={(survey) => {
             upsertSurvey(survey);

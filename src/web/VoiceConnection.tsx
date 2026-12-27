@@ -157,23 +157,41 @@ export function VoiceConnection({
           }}
         >
           <fieldset disabled={busy}>
+            {data.profile && (
+              <section>
+                <h2>
+                  <Check /> Connected to agent v{values.version}
+                </h2>
+                <p>
+                  {!data.canDial
+                    ? "The host has turned off paid calls."
+                    : values.live
+                      ? "Paid calls are enabled. Check calling limits before you dial."
+                      : "Paid calls are off. You can review a call without dialing."}{" "}
+                  <a className="return-link" href="#surveys">
+                    {t("Surveys")} →
+                  </a>
+                </p>
+              </section>
+            )}
             <section>
               <h2>
                 <KeyRound />
                 Workspace key
               </h2>
               <p>
-                Open your{" "}
+                In the same Sarvam workspace, open{" "}
                 <a
                   className="return-link"
-                  href="https://indus.sarvam.ai/samvaad"
+                  href="https://indus.sarvam.ai/samvaad/settings/api-key"
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Sarvam workspace <ArrowUpRight />
+                  Settings → API keys <ArrowUpRight />
                 </a>{" "}
-                and open API Keys to create a Voice Agents workspace key. For drafting and
-                translation, connect a separate key under{" "}
+                and choose <strong>Create API key</strong>. Save the full key securely before
+                closing the dialog. The list only shows a prefix. For drafting and translation,
+                connect a separate key under{" "}
                 <a className="return-link" href="#models">
                   {t("AI models")}
                 </a>
@@ -200,9 +218,20 @@ export function VoiceConnection({
                 Agent and phone line
               </h2>
               <p>
-                Choose <strong>Deploy with code → Batch outbound calling</strong> in Sarvam. Use a
-                committed agent with <code>survey_answers</code> extraction. Copy the values from
-                the generated request.
+                Open{" "}
+                <a
+                  className="return-link"
+                  href="https://indus.sarvam.ai/samvaad/deploy/with-code/recipes/campaigns"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Deploy with code → Batch outbound calling <ArrowUpRight />
+                </a>
+                . Select your agent, committed version, connection and phone number. Copy the{" "}
+                <a className="return-link" href="/docs/#connect" target="_blank" rel="noreferrer">
+                  values from the example request
+                </a>{" "}
+                without running it. Use the caller line from <code>phone_numbers</code>.
               </p>
               <div className="voice-grid">
                 {fields.map(([name, label, example]) => (

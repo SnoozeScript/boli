@@ -19,7 +19,7 @@
 
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
-import { type Call, hasCalling, type Survey, surveyLanguages } from "../../shared";
+import { type Call, type CallPause, hasCalling, type Survey, surveyLanguages } from "../../shared";
 import { type CallRequest, callBlockedReason } from "../DirectCall";
 import { useTranslation } from "../Language";
 import "./builder.css";
@@ -30,6 +30,7 @@ export default function ScheduleCalls({
   surveys,
   initial,
   live,
+  callPause,
   canTranslate,
   onSurvey,
   onUpdate,
@@ -39,6 +40,7 @@ export default function ScheduleCalls({
   surveys: Survey[];
   initial: string;
   live: boolean;
+  callPause?: CallPause;
   canTranslate?: boolean;
   onSurvey?: (survey: Survey) => void;
   request: CallRequest;
@@ -58,6 +60,7 @@ export default function ScheduleCalls({
         language={language}
         survey={survey}
         live={live}
+        callPause={callPause}
         canTranslate={canTranslate}
         onSurvey={onSurvey}
         onUpdate={onUpdate}

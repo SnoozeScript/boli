@@ -94,6 +94,7 @@ export function voiceProfilesFor(
   send: typeof fetch = fetch,
 ) {
   const routes = new Hono<{ Variables: { userId: string } }>();
+  const canDial = () => env.LIVE_CALLS === "true";
   const available =
     (env.SARVAM_DISPATCH_KEY?.trim().length ?? 0) >= 32 &&
     settings.shape.PUBLIC_URL.safeParse(env.PUBLIC_URL).success;
@@ -115,13 +116,13 @@ export function voiceProfilesFor(
   }
   routes.get("/", async (c) => {
     const uid = c.get("userId");
-    if (uid === operator) return c.json({ managed: true, live: env.LIVE_CALLS === "true" });
+    if (uid === operator) return c.json({ managed: true, live: canDial() });
     if (!available) return c.json({ available: false });
     const row = await lookup(uid);
     const profile = row && read(row, env);
     return c.json({
       available: true,
-      canDial: env.LIVE_CALLS === "true",
+      canDial: canDial(),
       revision: row?.revision,
       profile: profile && { ...profile, key: undefined },
     });
@@ -140,7 +141,7 @@ export function voiceProfilesFor(
         400,
       );
     const { profile, revision } = body.data;
-    if (profile?.live && env.LIVE_CALLS !== "true")
+    if (profile?.live && !canDial())
       return c.json({ error: "Live calls are off for this deployment." }, 403);
     if (profile) {
       if (Date.now() - (attempts.get(uid) ?? 0) < 5000)
@@ -221,5 +222,5 @@ export function voiceProfilesFor(
       return c.json({ ok: true });
     });
   });
-  return { environment, routes };
+  return { environment, routes, canDial };
 }

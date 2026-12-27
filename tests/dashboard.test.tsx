@@ -21,6 +21,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { blank, toForm } from "../src/builder";
 import type { Workspace } from "../src/shared";
+import { AgentSetup } from "../src/web/builder/AgentSetup";
 import { Dashboard } from "../src/web/Dashboard";
 import { CallResult, DirectCall, prepareCall } from "../src/web/DirectCall";
 import { example } from "../src/web/example";
@@ -170,7 +171,7 @@ test("call history and responses show the same public answers and calculated val
   }
 });
 
-test("only the calling operator can open a paid call from dashboard or surveys", () => {
+test("only live accounts can open a paid call from dashboard or surveys", () => {
   const survey = { ...example("Hindi"), id: "water" };
   const data = { surveys: [survey], calls: [], live: true };
   for (const page of ["#dashboard", "#surveys"]) {
@@ -202,11 +203,34 @@ test("single-number review keeps the saved language and never offers a paid call
   const preview = renderToStaticMarkup(<DirectCall {...props} previewOnly />);
   expect(preview).toContain(props.initialPhone);
   expect(preview).toContain("Phone calls are disabled for this account.");
+  expect(preview).toContain("Connect Sarvam Voice Agents");
   expect(preview).not.toContain("Place paid call");
   const review = renderToStaticMarkup(<DirectCall {...props} initialMode="Hindi" />);
   expect(review).toContain('data-value="Hindi"');
   expect(review).toContain('value="+12025550101"');
   expect(review).toMatch(/type="submit"[^>]*disabled=""/);
+});
+
+test("review and agent settings distinguish a paused line from an unlinked account", () => {
+  const survey = { ...example("English"), id: "water" };
+  for (const [callPause, message] of [
+    ["account", "Your agent is connected. Paid calls are off."],
+    ["deployment", "Your agent is connected. The host has turned off paid calls."],
+    ["managed", "Your host manages this agent. Paid calls are off."],
+  ] as const) {
+    for (const html of [
+      renderToStaticMarkup(
+        <DirectCall {...passive} survey={survey} previewOnly callPause={callPause} />,
+      ),
+      renderToStaticMarkup(<AgentSetup live={false} callPause={callPause} close={() => {}} />),
+      render({ surveys: [survey], calls: [], live: false, callPause }, "#calls"),
+    ]) {
+      expect(html).toContain(message);
+      expect(html).toContain("Voice Agents settings");
+      expect(html).not.toContain("Connect Sarvam Voice Agents");
+      expect(html).not.toContain("Place paid call");
+    }
+  }
 });
 
 test("incompatible language or device fields explain the issue and cannot dial", () => {

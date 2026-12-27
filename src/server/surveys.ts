@@ -112,9 +112,14 @@ export function surveys(
   });
   api.route("/workspace/voice", profiles.routes);
   const calling = async (uid: string) => {
-    if (uid === operator) return { dial, client, dispatch };
+    if (uid === operator)
+      return { dial, client, dispatch, callPause: dial ? undefined : "managed" };
     const env = await profiles.environment(uid);
     if (!env) return {};
+    // An inactive personal route still has a verified agent. Keep its caller
+    // details and binding out of previews, and identify who can enable calls.
+    if (env.LIVE_CALLS !== "true")
+      return { callPause: profiles.canDial() ? "account" : "deployment" };
     return { dial: sarvam(env), client: campaignClient(env), dispatch: dispatchConfig(env) };
   };
   api.route("/", campaignRoutes(db, calling));
@@ -192,7 +197,7 @@ export function surveys(
   });
   api.get("/workspace/data", async (c) => {
     const id = c.get("userId");
-    const { dial, client, dispatch } = await calling(id);
+    const { dial, client, dispatch, callPause } = await calling(id);
     const owner = eq(table.ownerId, id);
     const directory = await models.directory(id);
     const profiles = directory.available ? directory.models : [];
@@ -227,6 +232,7 @@ export function surveys(
       draftDefault:
         !draftModel && ai?.enabled(id) ? `${ai.defaultName} · ${ai.provider}` : undefined,
       liveAgent: dispatch ? client?.agent : undefined,
+      callPause,
       live: !!dial,
     });
   });

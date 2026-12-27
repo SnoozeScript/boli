@@ -36,6 +36,12 @@ test("agent setup distinguishes answering in another language from requesting a 
   const agent = setup(false);
   expect(agent).toContain("record it once and ask the next eligible question");
   expect(agent).toContain("survey_answers");
+  expect(agent).toContain("digits only, no words or units");
+  expect(agent).toContain("Omit ambiguous or mismatched units");
+  expect(agent).toContain("last clear correction");
+  expect(agent).toContain("answer_2&quot;:&quot;3&quot;");
+  expect(agent).toContain("Include in context");
+  expect(agent).toContain('href="/docs/#connect"');
   const tools = setup(true);
   expect(tools).toContain("enable language switching and automatic detection");
   expect(tools).toContain("detected language in language");

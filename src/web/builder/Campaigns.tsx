@@ -20,10 +20,11 @@
 import { PhoneOutgoing, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { callingWindow, windowError, windowMinutes, type Zone, zones } from "../../campaign-plan";
-import { type Call, type Language, type Survey, surveyVersion } from "../../shared";
+import { type Call, type CallPause, type Language, type Survey, surveyVersion } from "../../shared";
 import {
   type CallLanguageMode,
   CallLanguagePicker,
+  CallPreviewNotice,
   type CallRequest,
   DirectCall,
 } from "../DirectCall";
@@ -131,6 +132,7 @@ export function Campaigns({
   title,
   language: initialLanguage,
   live,
+  callPause,
   setup,
   practice,
   survey: original,
@@ -144,6 +146,7 @@ export function Campaigns({
   title: string;
   language: Language;
   live: boolean;
+  callPause?: CallPause;
   setup?: () => void;
   practice?: () => void;
   survey?: Survey;
@@ -274,6 +277,7 @@ export function Campaigns({
         initialMode={mode}
         initialPhone={list.phones[0]}
         previewOnly={!agent?.binding}
+        callPause={callPause}
         agent={agent}
         onUpdate={onUpdate}
         request={request}
@@ -284,22 +288,13 @@ export function Campaigns({
 
   const setupNotice = (
     <div className="campaign-setup">
-      <strong>{t("Phone calls are disabled for this account.")}</strong>
-      <small>
-        <a href="/#voice" target="_blank" rel="noreferrer" className="return-link">
-          {t("Connect Sarvam Voice Agents")} ↗
-        </a>{" "}
-        ·{" "}
-        <a href="/docs/#voice" target="_blank" rel="noreferrer" className="return-link">
-          Docs ↗
-        </a>
-      </small>
+      <CallPreviewNotice callPause={callPause} />
       {practice && (
         <button type="button" onClick={practice}>
           {t("Try the agent")}
         </button>
       )}
-      {setup && (
+      {setup && !callPause && (
         <button type="button" onClick={setup}>
           {t("Agent and number setup")}
         </button>

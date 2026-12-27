@@ -60,7 +60,25 @@ function substantive(field: Field) {
 }
 
 function answerText(f: Field, raw: unknown): Answer | undefined {
-  if (typeof raw === "string") return canonicalAnswer(f, raw);
+  if (typeof raw === "string") {
+    const answer = canonicalAnswer(f, raw);
+    // Older extractors sometimes append a duration unit. Only strip a single
+    // matching unit when the question explicitly requests that exact measure.
+    // Never convert units or extract a number from a sentence or range.
+    if (typeof answer === "string" && ["integer", "number", "decimal"].includes(f.kind)) {
+      const duration = /^(-?\d+(?:\.\d+)?)\s+(second|minute|hour|day|week|month|year)s?$/i.exec(
+        answer,
+      );
+      if (duration) {
+        const question = f.text.toLowerCase();
+        const units = question.match(/\b(?:second|minute|hour|day|week|month|year)s?\b/g);
+        const requested = /\bhow many (\w+)\b/.exec(question)?.[1];
+        if (units?.length === 1 && requested === `${duration[2]?.toLowerCase()}s`)
+          return duration[1];
+      }
+    }
+    return answer;
+  }
   if (f.kind === "yesno" && typeof raw === "boolean") return raw ? "Yes" : "No";
   if (numeric(f.kind) && typeof raw === "number" && Number.isFinite(raw)) return String(raw);
   if (

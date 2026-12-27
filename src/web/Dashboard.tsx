@@ -47,7 +47,13 @@ import {
   surveyVersion,
   type Workspace,
 } from "../shared";
-import { type CallRequest, DirectCall, evidence, hasResponse } from "./DirectCall";
+import {
+  CallPreviewNotice,
+  type CallRequest,
+  DirectCall,
+  evidence,
+  hasResponse,
+} from "./DirectCall";
 import { DispatchPanel } from "./DispatchPanel";
 import { Dropdown } from "./Dropdown";
 import { surveyOptions, useInterfaceLocale, useTranslation } from "./Language";
@@ -272,9 +278,11 @@ export function Dashboard({
       {scheduling && (
         <Suspense fallback={<p role="status">{t("Loading…")}</p>}>
           <ScheduleCalls
+            key={workspace.liveAgent?.binding ?? "preview"}
             surveys={surveys}
             initial={callSurvey}
             live={workspace.live}
+            callPause={workspace.callPause}
             canTranslate={workspace.assistant === "Sarvam"}
             onSurvey={onSurvey}
             onUpdate={onUpdate}
@@ -471,6 +479,9 @@ export function Dashboard({
       {page === "#calls" && workspace.liveAgent && (
         <DispatchPanel agent={workspace.liveAgent} request={request} />
       )}
+      {page === "#calls" && !workspace.live && workspace.callPause && (
+        <CallPreviewNotice callPause={workspace.callPause} />
+      )}
       {(page === "#calls" || (overview && calls.length > 0)) && (
         <section className="history">
           <div className="row">
@@ -555,7 +566,7 @@ export function Dashboard({
       )}
       {selected && (
         <DirectCall
-          key={selected.id}
+          key={`${selected.id}:${workspace.liveAgent?.binding}`}
           survey={selected}
           agent={workspace.liveAgent}
           request={request}

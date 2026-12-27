@@ -162,7 +162,7 @@ export function FieldPicker({
     .map(([title, kinds]) => ({
       title,
       kinds: kinds.filter((k) =>
-        [fieldNames[k], t(fieldNames[k]), k, title, t(title)]
+        [fieldNames[k], t(fieldNames[k]), k, title, t(title), k === "integer" ? "whole number" : ""]
           .join(" ")
           .toLowerCase()
           .includes(query),

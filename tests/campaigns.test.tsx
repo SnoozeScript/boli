@@ -411,8 +411,17 @@ test("call history can preview lists offline and only opens the scheduler for a 
   expect(preview).toContain("Calls start in this language and can switch when the person replies.");
   expect(preview).not.toContain("Model charges may apply.");
   expect(preview).toContain("Phone calls are disabled for this account.");
+  expect(preview).toContain("Connect Sarvam Voice Agents");
   expect(preview).not.toContain("Schedule paid calls");
   expect(preview).not.toContain("Loading caller");
+  const paused = renderToStaticMarkup(
+    <ScheduleCalls {...props} surveys={surveys} live={false} callPause="account" />,
+  );
+  expect(paused).toContain("Your agent is connected. Paid calls are off.");
+  expect(paused).toContain("Review calls");
+  expect(paused).toContain("Voice Agents settings");
+  expect(paused).not.toContain("Connect Sarvam Voice Agents");
+  expect(paused).not.toContain("Schedule paid calls");
   const choose = renderToStaticMarkup(
     <ScheduleCalls
       {...props}

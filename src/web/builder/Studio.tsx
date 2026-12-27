@@ -77,7 +77,7 @@ import { ActionButton, ActionTip } from "../ActionTip";
 import AssistantDock from "../AssistantDock";
 import { useAssistantSession } from "../AssistantSession";
 import { authClient } from "../auth";
-import { DirectCall } from "../DirectCall";
+import { CallPreviewNotice, DirectCall } from "../DirectCall";
 import { Agent, type Rehearsal } from "./Agent";
 import { AgentSetup } from "./AgentSetup";
 import { Campaigns } from "./Campaigns";
@@ -94,6 +94,7 @@ export default function Studio({
   existing,
   rows,
   live,
+  callPause,
   agent,
   assistant,
   analysis,
@@ -106,6 +107,7 @@ export default function Studio({
   existing?: Survey;
   rows: Rows;
   live: boolean;
+  callPause?: Workspace["callPause"];
   agent?: Workspace["liveAgent"];
   assistant: Workspace["assistant"];
   analysis?: Workspace["analysis"];
@@ -713,6 +715,7 @@ export default function Studio({
             <div className="panel-content" key={tab === "logic" ? current?.id : tab}>
               {tab === "test" && (
                 <Agent
+                  key={agent?.binding ?? callPause ?? "practice"}
                   form={valid ?? form}
                   reason={valid ? undefined : reason}
                   sarvam={assistant === "Sarvam"}
@@ -913,6 +916,7 @@ export default function Studio({
       {dialog === "setup" && (
         <AgentSetup
           live={live}
+          callPause={callPause}
           turnTools={agent?.turnTools}
           form={valid}
           close={() => setDialog(undefined)}
@@ -920,6 +924,7 @@ export default function Studio({
       )}
       {dialog === "direct" && canDial && saved && existing && (
         <DirectCall
+          key={agent?.binding}
           survey={existing}
           initialLanguage={form.language}
           request={request}
@@ -931,8 +936,10 @@ export default function Studio({
       {dialog === "campaigns" &&
         (callable && campaignLanguage && saved ? (
           <Campaigns
+            key={agent?.binding ?? "preview"}
             id={saved}
             live={live}
+            callPause={callPause}
             canTranslate={assistant === "Sarvam"}
             onSurvey={onSurvey}
             onUpdate={onUpdate}
@@ -956,16 +963,7 @@ export default function Studio({
             </p>
             {!live && (
               <>
-                <h3>{t("Phone calls are disabled for this account.")}</h3>
-                <p>
-                  <a href="/#voice" target="_blank" rel="noreferrer" className="return-link">
-                    {t("Connect Sarvam Voice Agents")} ↗
-                  </a>{" "}
-                  ·{" "}
-                  <a href="/docs/#voice" target="_blank" rel="noreferrer" className="return-link">
-                    Docs ↗
-                  </a>
-                </p>
+                <CallPreviewNotice callPause={callPause} />
                 <button
                   type="button"
                   onClick={() => {
@@ -975,9 +973,11 @@ export default function Studio({
                 >
                   {t("Try the agent")}
                 </button>
-                <button type="button" onClick={() => setDialog("setup")}>
-                  {t("Agent and number setup")}
-                </button>
+                {!callPause && (
+                  <button type="button" onClick={() => setDialog("setup")}>
+                    {t("Agent and number setup")}
+                  </button>
+                )}
               </>
             )}
             {!campaignLanguage && (

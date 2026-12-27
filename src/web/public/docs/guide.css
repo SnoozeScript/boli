@@ -140,6 +140,17 @@ nav a {
   border-radius: 7px;
   margin: 3px 0;
 }
+@media (min-width: 801px) {
+  nav .subtopic {
+    margin-left: 14px;
+    padding: 5px 14px;
+    border-left: 2px solid var(--line);
+    border-radius: 0 7px 7px 0;
+  }
+  nav .subtopic[aria-current] {
+    border-color: var(--green);
+  }
+}
 :where(nav) a[aria-current],
 :where(nav) a:hover {
   background: var(--pale);
@@ -181,6 +192,7 @@ h2 {
 h3 {
   font-size: 21px;
   letter-spacing: -0.03em;
+  line-height: 1.35;
   margin: 28px 0 12px;
 }
 p,
@@ -293,7 +305,7 @@ pre button {
 }
 dl {
   display: grid;
-  grid-template-columns: 32% 1fr;
+  grid-template-columns: 32% minmax(0, 1fr);
   font-size: 15px;
 }
 dt,
@@ -329,18 +341,23 @@ footer {
     margin-left: auto;
   }
   nav {
-    position: static;
+    top: 63px;
+    z-index: 1;
+    background: #fefefd;
     display: flex;
+    align-items: center;
     overflow: auto;
     gap: 4px;
     white-space: nowrap;
+    border-bottom: 1px solid var(--line);
     margin-bottom: 28px;
   }
-  nav label {
+  nav label,
+  nav small {
     display: none;
   }
   :root {
-    scroll-padding-top: 68px;
+    scroll-padding-top: 122px;
   }
   section {
     padding: 34px 0;

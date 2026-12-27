@@ -424,6 +424,49 @@ test("notes, constants and calculations do not create answers or renumber calls"
   });
 });
 
+test("duration extractions preserve the requested unit, branch and integer constraints", () => {
+  const pump: Field = { ...blank("Is the hand pump working?", "pump"), kind: "yesno" };
+  const days: Field = {
+    ...blank("How many days has it been broken?", "days"),
+    kind: "integer",
+    min: 0,
+    max: 365,
+    rules: [{ source: pump.id, op: "equals", value: "No" }],
+  };
+  const result = (answers: Record<string, string>, field = days) =>
+    classifyAnswers(
+      toDraft({ title: "Village water", language: "English", fields: [pump, field] }),
+      { survey_answers: JSON.stringify(answers) },
+    );
+  for (const answer_2 of ["3", "3 days", "३ days", "3 DAYS"]) {
+    expect(result({ answer_1: "No", answer_2 })).toMatchObject({
+      quality: "complete",
+      answers: ["No", "3"],
+    });
+  }
+  expect(result({ answer_1: "Yes" })).toMatchObject({
+    quality: "complete",
+    answers: ["Yes", null],
+  });
+  expect(result({})).toMatchObject({ quality: "empty", answers: [null, null] });
+  expect(result({ answer_1: "Yes", answer_2: "3 days" }).quality).toBe("review");
+  for (const answer_2 of [
+    "3 weeks",
+    "3-4 days",
+    "about 3 days",
+    "3.5 days",
+    "-1 day",
+    "366 days",
+  ]) {
+    expect(result({ answer_1: "No", answer_2 }).quality).toBe("review");
+  }
+  for (const text of ["How many pumps?", "How many days or hours?", "How many weeks?"]) {
+    expect(result({ answer_1: "No", answer_2: "3 days" }, { ...days, text }).quality).toBe(
+      "review",
+    );
+  }
+});
+
 test("legacy callback validation gates required permission and detects branch conflicts", () => {
   const quality = (answers: Record<string, unknown>) =>
     classifyAnswers(survey, { survey_answers: JSON.stringify(answers) });
