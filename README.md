@@ -49,7 +49,7 @@ The next two sections are independent. Each account supplies its own credentials
 
 ### Connect a Sarvam Voice Agent
 
-Open [Voice Agents in Boli](https://boli.snoozescript.dev/#voice) and follow **Create agent → Add prompts → Set voice → Connect**. You can set up one agent before creating any surveys. Already have a committed agent? Choose **I already have an agent** to [connect it](#4-connect).
+For a new connection, open [Voice Agents in Boli](https://boli.snoozescript.dev/#voice) and follow **Create agent → Add prompts → Set voice → Connect**. You can set up one agent before creating any surveys. Already have a committed agent? Choose **I already have an agent** to [connect it](#4-connect).
 
 You need a [Voice Agents workspace](https://indus.sarvam.ai/samvaad/build/my-agents) with permission to create agents and keys, plus [an outbound connection and caller number](https://docs.sarvam.ai/voice-agents/deploy/telephony) in the same workspace. Keep Boli and Sarvam open in separate tabs.
 
@@ -86,7 +86,10 @@ In Boli, open **Add prompts**. You can also copy the greeting, instructions and 
    | Outbound number | The caller in `phone_numbers`, with `+`, country code and digits only |
 
 3. In the same Sarvam workspace, open [Settings → API keys](https://indus.sarvam.ai/samvaad/settings/api-key). Choose **Create API key**, give the key a name and copy its one-time value into **Voice Agents API key** in Boli. Store it securely before closing the dialog. The list shows only a prefix.
-4. Set **Daily recipient limit (IST)** to **1**. Leave **Enable paid calls on my Sarvam line** unchecked. Choose **Verify and save**. Check that **Connected to agent** shows the committed version you selected. The key field clears. Verification checks agent access without dialing. Check carrier configuration separately.
+4. Set **Daily recipient limit (IST)** to **1**. Leave **Enable paid calls on my Sarvam line** unchecked. Choose **Verify and save**. Boli checks agent access without dialing. Verify the outbound line separately in Sarvam.
+5. Look for **Connected** and check the agent version, last digits of the outbound number, daily limit and paid call status. This summary opens whenever you return to **Voice Agents**. Choose **Open surveys** to continue.
+
+To change saved settings, choose **Edit connection**. Re-enter your workspace key in the blank field and choose **Verify and save**, or choose **Cancel** to discard changes.
 
 ### Optional survey checks in Sarvam Chat
 
@@ -108,7 +111,7 @@ If a field is extracted incorrectly, [review the answer map](SETUP.md#check-the-
 
 1. Open your [saved survey](https://boli.snoozescript.dev/#surveys) in a supported calling language. Choose **Try the agent → Sarvam agent**. Check the version, starting language and **Agent prompt** mode. **Start rehearsal** shares your microphone audio and survey with Sarvam and may incur charges. Rehearsals do not create phone responses.
 2. With paid calls still off, open **Tools → Call campaigns**. Keep **Auto** and enter the fictional test number `+12025550123`. Choose **Direct call → Review calls**. A direct call to one number needs no date or time. Use **Back → Schedule calls**, set a future date, time zone and window such as 2:00–2:02 pm tomorrow, then choose **Review calls**. Check for **1 unique recipient** and close the preview.
-3. For temporary testing, use **Voice Agents → Remove connection → Confirm removal**, then revoke just the test key in Sarvam. For a real call, follow [the consent and billing checks](SETUP.md#verify-a-call).
+3. For temporary testing, use **Voice Agents → Edit connection → Remove connection → Confirm removal**, then revoke just the test key in Sarvam. For a real call, follow [the consent and billing checks](SETUP.md#verify-a-call).
 
 ## Try a survey
 

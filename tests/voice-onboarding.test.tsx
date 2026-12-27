@@ -20,7 +20,7 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { callingLanguages } from "../src/shared";
-import { ConnectionForm } from "../src/web/VoiceConnection";
+import { ConnectionForm, ConnectionSummary } from "../src/web/VoiceConnection";
 import { connectStep, VoiceSetup } from "../src/web/VoiceSetup";
 
 function guide(step: number) {
@@ -75,4 +75,75 @@ test("connection preview disables credentials and saving, fresh profiles start w
   expect(ready.match(/<button[^>]+type="submit"[^>]*>/)?.[0]).toContain("disabled");
   expect(ready).not.toContain("checked");
   expect(ready).toContain('name="dailyLimit" value="1"');
+});
+
+const profile = {
+  org: "private-org",
+  workspace: "private-workspace",
+  agent: "Demo-Agent-a1b2c3e4-f678",
+  version: 3,
+  connection: "private-line",
+  caller: "+12025550123",
+  dailyLimit: 1,
+  live: false,
+};
+
+test("a saved connection focuses on the agent and next action without exposing configuration", () => {
+  const html = renderToStaticMarkup(
+    <ConnectionSummary profile={profile} canDial edit={() => {}} />,
+  );
+  for (const label of [
+    "Connected",
+    "Demo Agent",
+    "v3",
+    "•••• 0123",
+    "Paid calls",
+    "Off",
+    "1 recipient",
+    "Edit connection",
+    "Open surveys",
+    'href="#surveys"',
+  ])
+    expect(html).toContain(label);
+  for (const hidden of [
+    profile.caller,
+    profile.org,
+    profile.workspace,
+    profile.connection,
+    profile.agent,
+    "<input",
+    "Verify and save",
+    "Remove connection",
+    "Create agent",
+  ])
+    expect(html).not.toContain(hidden);
+});
+
+test("paid status distinguishes an enabled connection from a deployment pause", () => {
+  const enabled = { ...profile, agent: "opaque_id", live: true, dailyLimit: 2 };
+  const html = (canDial: boolean) =>
+    renderToStaticMarkup(<ConnectionSummary profile={enabled} canDial={canDial} edit={() => {}} />);
+  expect(html(true)).toContain(">On<");
+  expect(html(true)).toContain("2 recipients");
+  expect(html(true)).not.toContain("opaque_id");
+  expect(html(false)).toContain("Paused by host");
+});
+
+test("editing reuses saved settings but requires the workspace key, and offers an exit", () => {
+  const html = renderToStaticMarkup(
+    <ConnectionForm
+      data={{ available: true, canDial: true, profile }}
+      busy={false}
+      save={() => {}}
+      cancel={() => {}}
+    />,
+  );
+  expect(html).toContain(profile.agent);
+  expect(html).toContain("Remove connection");
+  expect(html).toContain("Cancel");
+  expect(html).not.toContain("Create API key");
+  const key = html.match(/<input[^>]+type="password"[^>]*>/)?.[0];
+  expect(key).toContain("required");
+  expect(key).not.toContain("value=");
+  expect(html.match(/<button[^>]+type="submit"[^>]*>/)?.[0]).toContain("disabled");
 });

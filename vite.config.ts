@@ -45,7 +45,7 @@ export default defineConfig({
         const fonts = Object.keys(bundle).find(
           (file) => file.startsWith("assets/fonts-") && file.endsWith(".css"),
         );
-        for (const folder of ["demo", "checkpoint2"]) {
+        for (const folder of ["demo", "checkpoint2", "checkpoint3"]) {
           const player = join(dir, folder, "index.html");
           const source = readFileSync(player, "utf8").replace(
             "/src/web/recording.ts",
@@ -58,10 +58,10 @@ export default defineConfig({
               : source,
           );
         }
-        for (const folder of ["checkpoint2", "docs"]) {
+        for (const folder of ["checkpoint2", "checkpoint3", "docs"]) {
           const page = join(dir, folder, "index.html");
           const html = readFileSync(page, "utf8").replace(
-            /\/(?:checkpoint2|docs)\/[\w-]+\.(?:css|js|webp)(?=")/g,
+            /\/(?:checkpoint2|checkpoint3|docs)\/[\w-]+\.(?:css|js|webp)(?=")/g,
             (url) => {
               const hash = createHash("sha256")
                 .update(readFileSync(join(dir, url)))
@@ -82,7 +82,10 @@ export default defineConfig({
             res.end(renderGuide(readFileSync(page, "utf8")));
             return;
           }
-          req.url = req.url?.replace(/^\/(demo|checkpoint2)\/?(?=\?|$)/, "/$1/index.html");
+          req.url = req.url?.replace(
+            /^\/(demo|checkpoint2|checkpoint3)\/?(?=\?|$)/,
+            "/$1/index.html",
+          );
           next();
         });
       },

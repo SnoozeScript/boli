@@ -42,10 +42,6 @@
 .voice-form .voice-preview p {
   color: inherit;
 }
-.voice-form .voice-preview[data-edited="true"] {
-  color: var(--muted);
-  background: var(--paper);
-}
 .voice-form .voice-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
   gap: 14px 16px;

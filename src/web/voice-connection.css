@@ -121,7 +121,7 @@
 .voice-actions .cta {
   margin-inline-start: auto;
 }
-.voice-connection p[role] {
+.voice-connection > p[role] {
   padding: 12px;
   background: var(--tint);
   color: var(--green);

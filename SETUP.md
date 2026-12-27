@@ -252,7 +252,7 @@ Each new Boli account starts without a caller line. Personal connections use `su
 
 ### Set up your agent
 
-Open [Voice Agents](https://boli.snoozescript.dev/#voice). The four steps are **Create agent → Add prompts → Set voice → Connect**. No survey is required. If you already have a committed agent, choose **I already have an agent** to [link the workspace](#link-the-workspace).
+Open [Voice Agents](https://boli.snoozescript.dev/#voice). New connections start with **Create agent → Add prompts → Set voice → Connect**. No survey is required. If you already have a committed agent, choose **I already have an agent** to [link the workspace](#link-the-workspace).
 
 1. **Create agent.** Open [Sarvam → Agents](https://indus.sarvam.ai/samvaad/build/my-agents) in a second tab. Choose your workspace and **Create from scratch**. Enter a name and choose **Create agent**.
 2. **Add prompts.** Follow the [variable and field mapping](README.md#2-add-prompts). Leave the defaults for `survey_title` and `survey_questions` blank. Include both in context and bind them using the **@** picker. Paste **survey_answers extraction** into the **String** output `survey_answers`. The [public prompt guide](https://boli.snoozescript.dev/docs/#prompts) also provides the greeting, instructions and extraction prompt.
@@ -266,7 +266,10 @@ Hosted installations need HTTPS and a persistent `SARVAM_DISPATCH_KEY`. The defa
 1. In [Deploy with code → Batch outbound calling](https://indus.sarvam.ai/samvaad/deploy/with-code/recipes/campaigns), select **Agent**, **Version**, **Connection** and **Phone number** under **Quickstart**. Selecting the phone number fills the remaining placeholders. If there is no line to choose, [connect an outbound number](https://docs.sarvam.ai/voice-agents/deploy/telephony) or contact your workspace owner. Boli needs the line details even for personal rehearsal.
 2. Read the generated request without running it. In [Boli → Voice Agents](https://boli.snoozescript.dev/#voice), fill in the [IDs, version and caller number](README.md#4-connect). The outbound number must start with `+` followed by country code and digits only. Enter the recipient later in the call form.
 3. In the same Sarvam workspace, open [Settings → API keys](https://indus.sarvam.ai/samvaad/settings/api-key). Use an authorized workspace key or choose **Create API key** and give it a name. Copy only the `X-API-Key` value to Boli’s **Voice Agents API key** field. Save the value securely before closing the one-time dialog. The list exposes only the prefix, and **Edit** changes the name.
-4. Set **Daily recipient limit (IST)** to **1**. Leave **Enable paid calls on my Sarvam line** off. Choose **Verify and save**. Boli requests an agent session URL without starting a stream or dialing. Reload the page. Check the saved version and number. The key field should be blank. Check the connection and caller directly in Sarvam because agent verification cannot confirm carrier delivery.
+4. Set **Daily recipient limit (IST)** to **1**. Leave **Enable paid calls on my Sarvam line** off. Choose **Verify and save**. Boli requests an agent session URL without starting a stream or dialing. Verify the outbound line directly in Sarvam because agent verification cannot confirm carrier delivery.
+5. Check the **Connected** summary for the committed version, last digits of the outbound number, daily limit and paid call status. Reload the page to confirm the summary persists. Choose **Open surveys** to continue.
+
+To change settings, choose **Edit connection**. The form shows your saved settings with a blank key field. Re-enter your workspace key and choose **Verify and save**. **Cancel** discards changes and returns to the summary.
 
 ### Optional checks with your own survey
 
@@ -282,9 +285,9 @@ Changing a Boli snippet leaves earlier Sarvam versions unchanged. If your agent 
 1. Open **Voice Agents → Add prompts** in Boli or the [public prompt guide](https://boli.snoozescript.dev/docs/#prompts). Copy **survey_answers extraction**.
 2. In the Sarvam agent’s editable draft, open **Variables → Output variables**. On the `survey_answers` row, choose **Row actions → Edit**. Replace **Extraction Prompt**, keep **String** as the data type and choose **Save Changes**. If the agent instructions also need updating, paste **Agent prompt** and reinsert both inputs using the **@** picker.
 3. In the draft menu choose **Commit agent**, enter a version note and choose **Commit**. Select the committed version. You can [check extraction using your own survey](#optional-checks-with-your-own-survey).
-4. Resolve pending calls and campaigns before changing the connection. In Boli **Voice Agents**, update **Agent version** to the new integer, re-enter the workspace key and choose **Verify and save**. Check the new version in **Try the agent → Sarvam agent**.
+4. Resolve pending calls and campaigns before changing the connection. In Boli, choose **Voice Agents → Edit connection**, update **Agent version** to the new integer, re-enter the workspace key and choose **Verify and save**. Check the new version in **Try the agent → Sarvam agent**.
 
-For a temporary connection, resolve outstanding work and choose **Remove connection → Confirm removal** in Boli. Revoke only the dedicated test key in Sarvam after confirming no other service depends on it. Removing the connection cannot recall a submitted call.
+For a temporary connection, resolve outstanding work and choose **Voice Agents → Edit connection → Remove connection → Confirm removal** in Boli. Revoke only the dedicated test key in Sarvam after confirming no other service depends on it. Removing the connection cannot recall a submitted call.
 
 ## Connect Sarvam Voice Agents
 
@@ -358,7 +361,7 @@ Practice tests exercise the builder's validation. SDK rehearsals exercise the pu
 
 **This check places a real phone call. Charges apply.** For a no-dial preview, keep paid calling off and [stop at review](README.md#rehearse-or-preview-without-dialing).
 
-1. After rehearsal, obtain permission to contact one recipient. For a **personal connection**, open **Voice Agents**, set the daily recipient limit to one, re-enter the workspace key, check **Enable paid calls on my Sarvam line** and choose **Verify and save**. If the switch is disabled, ask the deployment host about calling availability.
+1. After rehearsal, obtain permission to contact one recipient. For a **personal connection**, open **Voice Agents → Edit connection**, set the daily recipient limit to one, re-enter the workspace key, check **Enable paid calls on my Sarvam line** and choose **Verify and save**. If the switch is disabled, ask the deployment host about calling availability.
 2. **Deployment hosts only** set low limits, enable `LIVE_CALLS=true` on web and worker when ready and redeploy. This enables the deployment’s calling service. Personal account owners still control their paid calling switch.
 3. Check the caller suffix, agent version, worker and do-not-call sync under **Call history**. Wait for sync and resolve warnings before proceeding.
 4. Open a saved survey and choose **Tools → Call campaigns**. Enter only the consenting recipient’s number with its country code. Choose **Direct call → Review calls**. Check the recipient, route, starting language and permission question. Confirm permission to contact the person, then choose **Place paid call** once.

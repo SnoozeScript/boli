@@ -17,7 +17,15 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { Form } from "../builder";
 import type { Call, Survey, Workspace } from "../shared";
 import { authClient } from "./auth";
@@ -94,13 +102,17 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
   const [busy, setBusy] = useState(false);
   const { refetch, data: session } = authClient.useSession();
   const voiceChannel = session?.user.id && `boli:voice:${session.user.id}`;
+  const voiceEvents = useRef<BroadcastChannel | null>(null);
+  const [voiceChanges, setVoiceChanges] = useState(0);
   // Setup links open a separate tab. Refresh calling state without replacing
   // the editor's draft, and never put credentials or agent details on the channel.
   useEffect(() => {
     if (!voiceChannel || typeof BroadcastChannel === "undefined") return;
     const channel = new BroadcastChannel(voiceChannel);
+    voiceEvents.current = channel;
     let pending: AbortController | undefined;
     channel.onmessage = async () => {
+      setVoiceChanges((count) => count + 1);
       pending?.abort();
       pending = new AbortController();
       const { signal } = pending;
@@ -114,6 +126,7 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
     };
     return () => {
       pending?.abort();
+      voiceEvents.current = null;
       channel.close();
     };
   }, [voiceChannel, setWorkspace]);
@@ -171,13 +184,10 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
     return (
       <VoiceConnection
         request={request}
+        changes={voiceChanges}
         refresh={() => {
           void refresh();
-          if (voiceChannel && typeof BroadcastChannel !== "undefined") {
-            const channel = new BroadcastChannel(voiceChannel);
-            channel.postMessage("changed");
-            channel.close();
-          }
+          voiceEvents.current?.postMessage("changed");
         }}
       />
     );

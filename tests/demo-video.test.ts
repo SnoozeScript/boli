@@ -32,7 +32,7 @@ function play(range?: string, method = "GET") {
 
 test("public recordings use directory URLs and only serve known assets", async () => {
   const app = createApp({} as Database);
-  for (const page of ["demo", "checkpoint2"]) {
+  for (const page of ["demo", "checkpoint2", "checkpoint3"]) {
     const redirect = await app.request(`/${page}`);
     expect(redirect.status).toBe(308);
     expect(redirect.headers.get("Location")).toBe(`/${page}/`);

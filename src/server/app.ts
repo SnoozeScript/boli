@@ -86,7 +86,7 @@ export function createApp(db: Database) {
         headers: { "Content-Type": "text/plain; charset=utf-8" },
       }),
   );
-  for (const page of ["demo", "checkpoint2", "docs"]) {
+  for (const page of ["demo", "checkpoint2", "checkpoint3", "docs"]) {
     app.get(`/${page}`, (c) => c.redirect(`/${page}/`, 308));
     app.get(`/${page}/`, () => new Response(Bun.file(`dist/${page}/index.html`)));
   }
@@ -95,6 +95,7 @@ export function createApp(db: Database) {
     "checkpoint2/boli.mp4",
     "checkpoint2/voice-test.mp4",
     "checkpoint2/walkthrough.mp4",
+    "checkpoint3/boli.mp4",
   ]) {
     app.get(`/${file}`, async (c) => {
       const video = Bun.file(`dist/${file}`);
@@ -124,6 +125,10 @@ export function createApp(db: Database) {
     "docs/guide.js",
     "checkpoint2/voice-test.vtt",
     "checkpoint2/walkthrough.vtt",
+    "checkpoint3/index.html",
+    "checkpoint3/player.css",
+    "checkpoint3/poster.webp",
+    "checkpoint3/boli.vtt",
   ]) {
     app.get(`/${file}`, () => new Response(Bun.file(`dist/${file}`)));
   }

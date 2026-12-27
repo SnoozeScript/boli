@@ -1,0 +1,191 @@
+/*
+ * Boli is a platform for creating and running multilingual phone surveys.
+ * Copyright (C) 2026 SnoozeScript
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+.workspace.voice-connection:has(.voice-summary) {
+  max-width: 940px;
+  gap: clamp(20px, 3cqi, 32px);
+}
+.voice-connection:has(.voice-summary) .voice-heading {
+  padding-bottom: 0;
+  border: none;
+}
+.voice-heading h1:focus {
+  outline: none;
+}
+.voice-connection .voice-summary {
+  --inset: clamp(20px, 3.4cqi, 36px);
+  padding: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  border-radius: 20px;
+  box-shadow: 0 2px 5px #00000005;
+}
+.voice-identity,
+.voice-summary-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: var(--inset);
+}
+.voice-identity > div {
+  min-width: 0;
+}
+.voice-summary .voice-symbol {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  justify-content: center;
+  border-radius: 16px;
+  background: var(--green);
+}
+.voice-summary .voice-symbol svg {
+  width: 30px;
+  height: 30px;
+  color: var(--panel);
+  stroke-width: 1.7;
+}
+.shell .voice-identity h2 {
+  font-size: clamp(20px, 2.4cqi, 25px);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  gap: 10px;
+  flex-wrap: wrap;
+  max-width: 100%;
+  margin-bottom: 4px;
+}
+.voice-identity h2 span {
+  border-radius: 6px;
+  padding: 2px 8px;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 550;
+  letter-spacing: 0;
+}
+.voice-connected {
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 600;
+  background: var(--tint);
+  border-radius: 99px;
+  padding: 6px 12px;
+  margin-inline-start: auto;
+  gap: 6px;
+}
+.voice-summary dl {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr 1fr;
+  margin: 0 var(--inset);
+  padding-block: 26px;
+  border-top: 1px solid var(--line);
+}
+.voice-summary dl > div + div {
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: clamp(20px, 4cqi, 54px);
+}
+.voice-summary dt {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+  color: var(--muted);
+}
+.voice-connection .voice-summary dt svg,
+.voice-summary .voice-summary-actions button svg {
+  width: 16px;
+  height: 16px;
+  color: inherit;
+}
+.voice-summary dd {
+  font-size: 18px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  margin: 5px 0 0;
+}
+.voice-summary-actions {
+  justify-content: space-between;
+  padding-block: 20px;
+  border-top: 1px solid var(--line);
+  background: var(--hover);
+  border-radius: 0 0 19px 19px;
+}
+.voice-summary-actions :is(button, .cta) {
+  min-height: 42px;
+  padding-inline: 18px;
+  font-weight: 550;
+  justify-content: center;
+  gap: 8px;
+}
+.voice-summary-actions .cta {
+  background: var(--green);
+}
+.voice-retry {
+  justify-self: start;
+}
+@container workspace (max-width: 670px) {
+  .voice-identity {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 12px;
+  }
+  .voice-identity .voice-symbol {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+  }
+  .voice-summary .voice-symbol svg {
+    width: 24px;
+    height: 24px;
+  }
+  .voice-connected {
+    grid-column: 2;
+    margin: 0;
+    justify-self: start;
+    font-size: 13px;
+  }
+  .voice-summary dl {
+    grid-template-columns: 1fr;
+    padding-block: 18px;
+    gap: 14px;
+  }
+  .voice-summary dl > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .voice-summary dl > div + div {
+    border: 0;
+    padding: 0;
+  }
+  .voice-summary dd {
+    font-size: 15px;
+    margin: 0;
+    text-align: end;
+  }
+  .voice-summary-actions {
+    gap: 10px;
+  }
+}
+@container workspace (max-width: 445px) {
+  .voice-summary-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}

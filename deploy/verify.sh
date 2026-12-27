@@ -52,6 +52,12 @@ while IFS= read -r asset; do
 done <<< "$scripts"
 curl -fsS "$base/demo/" | grep -q '<video'
 test "$(curl -fsS -r 0-1 -o /dev/null -w '%{http_code} %{content_type} %{size_download}' "$base/demo/boli-demo.mp4")" = "206 video/mp4 2"
+walkthrough=$(curl -fsSL "$base/checkpoint3")
+grep -Fq 'src="/checkpoint3/boli.mp4"' <<< "$walkthrough"
+grep -Fq '/checkpoint3/player.css?v=' <<< "$walkthrough"
+test "$(curl -fsS -r 0-1 -o /dev/null -w '%{http_code} %{content_type} %{size_download}' "$base/checkpoint3/boli.mp4")" = "206 video/mp4 2"
+curl -fsS "$base/checkpoint3/boli.vtt" | grep -q '^WEBVTT'
+curl -fsS "$base/checkpoint3/poster.webp" -o /dev/null
 checkpoint=$(curl -fsSL "$base/checkpoint2")
 grep -q '<video' <<< "$checkpoint"
 for asset in player.css player.js poster.webp; do

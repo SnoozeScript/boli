@@ -19,19 +19,25 @@
 
 import {
   ArrowLeft,
+  ArrowRight,
   ArrowUpRight,
   AudioLines,
   BookOpen,
   Check,
+  CircleCheck,
   KeyRound,
+  Pencil,
   PhoneOutgoing,
+  UsersRound,
+  Wallet,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CallRequest } from "./DirectCall";
 import { useTranslation } from "./Language";
 import { connectStep, VoiceSetup } from "./VoiceSetup";
 import "./voice-connection.css";
 import "./voice-form.css";
+import "./voice-summary.css";
 
 const blank = {
   org: "",
@@ -78,12 +84,96 @@ function fieldError(input: HTMLInputElement) {
   }
 }
 
+export function ConnectionSummary({
+  profile,
+  canDial,
+  local,
+  edit,
+  saved,
+}: {
+  profile: typeof blank;
+  canDial?: boolean;
+  local?: boolean;
+  edit: () => void;
+  saved?: boolean;
+}) {
+  // Sarvam app IDs commonly end with two groups of random hex digits.
+  // Don't use opaque IDs or workspace details as a display name.
+  const name = profile.agent
+    .match(/^([a-z][a-z0-9_-]*?)-[a-f0-9]{8}-[a-f0-9]{4}$/i)?.[1]
+    ?.replace(/[-_]+/g, " ")
+    .trim();
+  const paid = local
+    ? "Off locally"
+    : !canDial && profile.live
+      ? "Paused by host"
+      : profile.live
+        ? "On"
+        : "Off";
+  return (
+    <section className="voice-summary" aria-label="Saved connection">
+      <div className="voice-identity">
+        <span className="voice-symbol">
+          <AudioLines aria-hidden="true" />
+        </span>
+        <div>
+          <h2>
+            {name || "Voice agent"} <span>v{profile.version}</span>
+          </h2>
+          <p aria-live="polite">
+            {saved
+              ? "Agent verified and saved. No call was placed."
+              : "Sarvam verified access to this agent."}
+          </p>
+        </div>
+        <span className="voice-connected">
+          <CircleCheck aria-hidden="true" /> Connected
+        </span>
+      </div>
+      <dl>
+        <div>
+          <dt>
+            <PhoneOutgoing aria-hidden="true" /> Outbound number
+          </dt>
+          <dd>
+            <bdi dir="ltr">•••• {profile.caller.slice(-4)}</bdi>
+          </dd>
+        </div>
+        <div>
+          <dt>
+            <Wallet aria-hidden="true" /> Paid calls
+          </dt>
+          <dd>{paid}</dd>
+        </div>
+        <div>
+          <dt>
+            <UsersRound aria-hidden="true" /> Daily limit (IST)
+          </dt>
+          <dd>
+            {profile.dailyLimit} {profile.dailyLimit === 1 ? "recipient" : "recipients"}
+          </dd>
+        </div>
+      </dl>
+      <div className="voice-summary-actions">
+        <button type="button" onClick={edit}>
+          <Pencil aria-hidden="true" /> Edit connection
+        </button>
+        <a className="cta" href="#surveys">
+          Open surveys <ArrowRight aria-hidden="true" />
+        </a>
+      </div>
+    </section>
+  );
+}
+
 export function VoiceConnection({
   request,
   refresh,
+  changes = 0,
 }: {
   request: CallRequest;
   refresh: () => void;
+  changes?: number;
 }) {
   const t = useTranslation();
   const [data, setData] = useState<Settings>();
@@ -91,26 +181,46 @@ export function VoiceConnection({
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [step, setStep] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [loaded, setLoaded] = useState(changes);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const stale = changes !== loaded;
+  const reload = !data || stale;
   useEffect(() => {
+    if (!reload || busy || dirty || error) return;
     const controller = new AbortController();
     request<Settings>("voice", undefined, controller.signal)
       .then((settings) => {
         if (controller.signal.aborted) return;
         setData(settings);
-        setStep(settings.profile ? connectStep : 0);
+        setStep(0);
+        setEditing(false);
+        setLoaded(changes);
+        if (stale) setNotice("");
       })
       .catch((e) => {
         if (!controller.signal.aborted) setError(e.message);
       });
     return () => controller.abort();
-  }, [request]);
+  }, [request, changes, reload, busy, dirty, error, stale]);
   useEffect(() => {
-    if (notice || error)
-      document.querySelector(".voice-connection p[role]")?.scrollIntoView({ block: "nearest" });
-  }, [notice, error]);
+    if (error || stale)
+      document
+        .querySelector(".voice-connection [role=alert]")
+        ?.scrollIntoView({ block: "nearest" });
+  }, [error, stale]);
+  function showEditor(open: boolean) {
+    setEditing(open);
+    setDirty(false);
+    setError("");
+    setNotice("");
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.closest(".workspace-pane")?.scrollTo(0, 0);
+  }
 
   async function save(form: FormData | null) {
-    if (!data?.available || busy || step !== connectStep) return;
+    if (!data?.available || busy || stale || (!editing && step !== connectStep)) return;
     setBusy(true);
     setNotice("");
     setError("");
@@ -124,38 +234,57 @@ export function VoiceConnection({
           }
         : null;
       await request("voice", { revision: data.revision, profile });
-      setNotice(
-        form
-          ? "Agent verified and saved. Sarvam accepted the test request without dialing."
-          : "Voice connection removed.",
-      );
       refresh();
-      try {
-        setData(await request<Settings>("voice"));
-      } catch {
-        // The write already succeeded. Discard the submitted key and stale revision.
-        setData(undefined);
-        setError("Could not reload the connection. Refresh this page to see the saved settings.");
-      }
+      // Unmount the password input even if the follow-up read fails.
+      setData(undefined);
+      showEditor(false);
+      setStep(0);
+      setNotice(form ? "Agent verified and saved." : "Voice connection removed.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Please try again.");
     } finally {
       setBusy(false);
     }
   }
+  function onEdit() {
+    setDirty(true);
+    setNotice("");
+    setError("");
+  }
   return (
     <main className="workspace voice-connection">
       <div className="voice-heading">
-        <h1>Sarvam Voice Agents</h1>
+        <h1 ref={heading} tabIndex={-1}>
+          {editing ? "Edit connection" : "Sarvam Voice Agents"}
+        </h1>
         <a className="return-link" target="_blank" rel="noreferrer" href="/docs/#voice">
           <BookOpen />
           Setup guide
         </a>
       </div>
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
-      {!data ? (
-        !error && <p>{t("Loading…")}</p>
+      {error && (
+        <p role="alert">
+          {notice && !data ? `${notice} ` : ""}
+          {error}
+        </p>
+      )}
+      {notice && data && !data.profile && !stale && <p role="status">{notice}</p>}
+      {stale && dirty && !busy && (
+        <p role="alert">
+          This connection changed in another tab.{" "}
+          <button type="button" onClick={() => showEditor(false)}>
+            Discard edits and reload
+          </button>
+        </p>
+      )}
+      {!data || (stale && !dirty) ? (
+        error ? (
+          <button className="voice-retry" type="button" onClick={() => setError("")}>
+            {t("Try again")}
+          </button>
+        ) : (
+          <p>{t("Loading…")}</p>
+        )
       ) : data.managed ? (
         <section>
           <h2>
@@ -172,10 +301,32 @@ export function VoiceConnection({
             {t("Call history")}
           </a>
         </section>
+      ) : data.profile ? (
+        editing ? (
+          <div className="voice-content">
+            <ConnectionForm
+              key={data.revision}
+              data={data}
+              busy={busy}
+              locked={stale}
+              save={save}
+              cancel={() => showEditor(false)}
+              onEdit={onEdit}
+            />
+          </div>
+        ) : (
+          <ConnectionSummary
+            profile={data.profile}
+            local={data.local}
+            canDial={data.canDial}
+            edit={() => showEditor(true)}
+            saved={!!notice}
+          />
+        )
       ) : (
         <VoiceSetup
           step={step}
-          busy={busy}
+          busy={busy || stale}
           go={(next) => {
             setStep(next);
             setError("");
@@ -184,15 +335,12 @@ export function VoiceConnection({
         >
           {(back) => (
             <ConnectionForm
-              key={data.revision ?? "new"}
               data={data}
               busy={busy}
+              locked={stale}
               save={save}
               back={back}
-              onEdit={() => {
-                setNotice("");
-                setError("");
-              }}
+              onEdit={onEdit}
             />
           )}
         </VoiceSetup>
@@ -204,20 +352,23 @@ export function VoiceConnection({
 export function ConnectionForm({
   data,
   busy,
+  locked = false,
   save,
   back,
+  cancel,
   onEdit,
 }: {
   data: Settings;
   busy: boolean;
+  locked?: boolean;
   save: (form: FormData | null) => void;
   back?: () => void;
+  cancel?: () => void;
   onEdit?: () => void;
 }) {
   const t = useTranslation();
   const [remove, setRemove] = useState(false);
   const [ready, setReady] = useState(false);
-  const [edited, setEdited] = useState(false);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const values = data.profile ?? blank;
   function validate(input: HTMLInputElement) {
@@ -231,7 +382,7 @@ export function ConnectionForm({
       onChange={(e) => {
         // Leave the key in the password input until the user explicitly submits.
         setReady(e.currentTarget.matches(":valid"));
-        setEdited(true);
+
         setRemove(false);
         onEdit?.();
         if (e.target instanceof HTMLInputElement && errors[e.target.name]) validate(e.target);
@@ -241,11 +392,18 @@ export function ConnectionForm({
       }}
       onSubmit={(e) => {
         e.preventDefault();
-        if (data.available && !busy && !remove && ready && e.currentTarget.checkValidity())
+        if (
+          data.available &&
+          !busy &&
+          !locked &&
+          !remove &&
+          ready &&
+          e.currentTarget.checkValidity()
+        )
           save(new FormData(e.currentTarget));
       }}
     >
-      <fieldset disabled={busy}>
+      <fieldset disabled={busy || locked}>
         {!data.available && (
           <section className="voice-preview">
             <h2>Preview only</h2>
@@ -263,46 +421,31 @@ export function ConnectionForm({
             </p>
           </section>
         )}
-        {data.profile && (
-          <section className="voice-preview" data-edited={edited}>
-            {edited ? (
-              <>
-                <h2>Unsaved changes</h2>
-                <p>Your saved connection stays active until the new settings are verified.</p>
-              </>
-            ) : (
-              <>
-                <h2>
-                  <Check /> Connected to agent v{values.version}
-                </h2>
-                <p>Sarvam confirmed agent access. This check excludes the outbound line.</p>
-              </>
-            )}
-          </section>
-        )}
         <div className="voice-form-columns">
           <section className="voice-line">
             <h2>
               <AudioLines />
               Agent and phone line
             </h2>
-            <p>
-              Open{" "}
-              <a
-                className="return-link"
-                href="https://indus.sarvam.ai/samvaad/deploy/with-code/recipes/campaigns"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Batch outbound calling <ArrowUpRight />
-              </a>
-              . In <strong>Quickstart</strong>, select your agent, committed version, connection and
-              number. Copy the{" "}
-              <a className="return-link" href="/docs/#connect" target="_blank" rel="noreferrer">
-                example request values
-              </a>
-              . Running it could start a campaign.
-            </p>
+            {!data.profile && (
+              <p>
+                Open{" "}
+                <a
+                  className="return-link"
+                  href="https://indus.sarvam.ai/samvaad/deploy/with-code/recipes/campaigns"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Batch outbound calling <ArrowUpRight />
+                </a>
+                . In <strong>Quickstart</strong>, select your agent, committed version, connection
+                and number. Copy the{" "}
+                <a className="return-link" href="/docs/#connect" target="_blank" rel="noreferrer">
+                  example request values
+                </a>
+                . Running it could start a campaign.
+              </p>
+            )}
             <div className="voice-grid">
               {fields.map(([name, label, example, hint]) => (
                 <label key={name}>
@@ -337,19 +480,26 @@ export function ConnectionForm({
                 <KeyRound />
                 Workspace key
               </h2>
-              <p>
-                In the same workspace, open{" "}
-                <a
-                  className="return-link"
-                  href="https://indus.sarvam.ai/samvaad/settings/api-key"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Settings → API keys <ArrowUpRight />
-                </a>{" "}
-                and choose <strong>Create API key</strong>. Store the full key securely before
-                closing.
-              </p>
+              {data.profile ? (
+                <p>
+                  Re-enter your key to verify changes. Your existing connection stays active until
+                  then.
+                </p>
+              ) : (
+                <p>
+                  In the same workspace, open{" "}
+                  <a
+                    className="return-link"
+                    href="https://indus.sarvam.ai/samvaad/settings/api-key"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Settings → API keys <ArrowUpRight />
+                  </a>{" "}
+                  and choose <strong>Create API key</strong>. Store the full key securely before
+                  closing.
+                </p>
+              )}
               <label>
                 Voice Agents API key
                 <input
@@ -424,12 +574,8 @@ export function ConnectionForm({
               "Sending a test request to Sarvam without dialing…"
             ) : (
               <>
-                {data.available && !ready && (
-                  <strong>
-                    {data.profile && !edited
-                      ? "Re-enter your key to update this connection. "
-                      : "Complete all required fields. "}
-                  </strong>
+                {data.available && !data.profile && !ready && (
+                  <strong>Complete all required fields. </strong>
                 )}
                 Verify and save sends a test request to Sarvam without dialing. Boli saves only
                 after success.
@@ -451,6 +597,11 @@ export function ConnectionForm({
                 Remove connection
               </button>
             ))}
+          {cancel && !remove && (
+            <button type="button" onClick={cancel}>
+              {t("Cancel")}
+            </button>
+          )}
           {!remove && (
             <button className="cta" type="submit" disabled={!data.available || !ready || busy}>
               {busy ? "Verifying…" : "Verify and save"}
