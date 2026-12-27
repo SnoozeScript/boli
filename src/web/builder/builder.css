@@ -391,8 +391,7 @@ body:has(.builder-dialog[open]) {
   margin-bottom: 5px;
 }
 .field-card input:where(:not([type="checkbox"], [type="file"])),
-.limits .dropdown,
-.phone input:where(:not([type="checkbox"])) {
+.limits .dropdown {
   font-size: 13px;
   margin: 0;
   border-radius: 5px;
@@ -465,20 +464,10 @@ body:has(.builder-dialog[open]) {
   background: var(--selected);
   color: var(--ink);
 }
-.model-tools,
-.phone {
+.model-tools {
   border-top: 1px solid var(--line);
   margin-top: 14px;
   padding-top: 16px;
-}
-.phone label {
-  margin: 0 0 12px;
-  font-size: 12px;
-  font-weight: 500;
-}
-.phone button {
-  font-size: 13px;
-  padding: 7px 12px;
 }
 @media (max-width: 1100px) {
   .editor {

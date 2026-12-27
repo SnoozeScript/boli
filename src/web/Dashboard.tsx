@@ -277,6 +277,7 @@ export function Dashboard({
             live={workspace.live}
             canTranslate={workspace.assistant === "Sarvam"}
             onSurvey={onSurvey}
+            onUpdate={onUpdate}
             request={request}
             close={() => setScheduling(false)}
           />

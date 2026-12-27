@@ -77,6 +77,7 @@ import { ActionButton, ActionTip } from "../ActionTip";
 import AssistantDock from "../AssistantDock";
 import { useAssistantSession } from "../AssistantSession";
 import { authClient } from "../auth";
+import { DirectCall } from "../DirectCall";
 import { Agent, type Rehearsal } from "./Agent";
 import { AgentSetup } from "./AgentSetup";
 import { Campaigns } from "./Campaigns";
@@ -93,25 +94,25 @@ export default function Studio({
   existing,
   rows,
   live,
-  turnTools,
+  agent,
   assistant,
   analysis,
   seed,
   onSurvey,
   onSave,
-  refresh,
+  onUpdate,
   request,
 }: {
   existing?: Survey;
   rows: Rows;
   live: boolean;
-  turnTools?: boolean;
+  agent?: Workspace["liveAgent"];
   assistant: Workspace["assistant"];
   analysis?: Workspace["analysis"];
   seed?: Form;
   onSurvey: (survey: Survey) => void;
   onSave: (survey: Survey) => void;
-  refresh: () => Promise<void>;
+  onUpdate: (call: Workspace["calls"][number]) => void;
   request: <T>(path: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
 }) {
   const t = useTranslation();
@@ -128,7 +129,7 @@ export default function Studio({
   const [history, setHistory] = useState<Form[]>([]);
   const [future, setFuture] = useState<Form[]>([]);
   const [dialog, setDialog] = useState<
-    "translate" | "audio" | "insights" | "campaigns" | "setup" | "section"
+    "translate" | "audio" | "insights" | "campaigns" | "direct" | "setup" | "section"
   >();
   const narrowLeft = useNarrow("(max-width: 1020px)");
   const narrowRight = useNarrow("(max-width: 769px)");
@@ -162,7 +163,6 @@ export default function Studio({
   const [outline, setOutline] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const { refetch } = authClient.useSession();
   useEffect(() => {
     if (error) document.querySelector(".studio [role=alert]")?.scrollIntoView({ block: "nearest" });
@@ -234,7 +234,6 @@ export default function Studio({
     setRun(undefined);
     setForm({ ...form, ...patch });
     setError("");
-    setNotice("");
   }
   function travel(undo: boolean) {
     const previous = undo ? history : future;
@@ -250,7 +249,6 @@ export default function Studio({
     setRun(undefined);
     setForm(next);
     setError("");
-    setNotice("");
   }
   function focusQuestion(id: string) {
     select(id);
@@ -314,7 +312,6 @@ export default function Studio({
     if (busy) return;
     setBusy(true);
     setError("");
-    setNotice("");
     try {
       await fn();
     } catch (e) {
@@ -450,7 +447,6 @@ export default function Studio({
         </div>
       </div>
       {error && <p role="alert">{t(error)}</p>}
-      {notice && <p role="status">{t(notice)}</p>}
       <div
         className="studio-body"
         inert={busy}
@@ -893,51 +889,11 @@ export default function Studio({
                     </button>
                   )}
                   {canDial && saved && (
-                    <form
-                      className="phone"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const phone = new FormData(e.currentTarget).get("phone");
-                        e.currentTarget.reset();
-                        run(async () => {
-                          await request(`surveys/${saved}/calls`, {
-                            id: crypto.randomUUID(),
-                            mode: "phone",
-                            language: form.language,
-                            phone,
-                            consent: true,
-                          });
-                          await refresh();
-                          setNotice("Call submitted. Refresh results after the call.");
-                        });
-                      }}
-                    >
-                      <label>
-                        {t("Phone number")}
-                        <input
-                          name="phone"
-                          type="tel"
-                          placeholder="+91…"
-                          required
-                          pattern="[+][1-9][0-9]{7,14}"
-                        />
-                      </label>
-                      <label>
-                        <input type="checkbox" required />{" "}
-                        {t("This person agreed to receive a call.")}
-                      </label>
-                      {turnTools && (
-                        <small>
-                          {t("Language switches may incur Sarvam translation charges.")}
-                        </small>
-                      )}
-                      <button type="submit" disabled={busy}>
-                        <Phone />
-                        {t("Place paid call")}
-                      </button>
-                    </form>
+                    <button type="button" disabled={busy} onClick={() => setDialog("direct")}>
+                      <Phone />
+                      {t("Direct call")}
+                    </button>
                   )}
-
                   {canDial && !saved && (
                     <p className="validation">{t("Save your survey to schedule calls.")}</p>
                   )}
@@ -957,8 +913,18 @@ export default function Studio({
       {dialog === "setup" && (
         <AgentSetup
           live={live}
-          turnTools={turnTools}
+          turnTools={agent?.turnTools}
           form={valid}
+          close={() => setDialog(undefined)}
+        />
+      )}
+      {dialog === "direct" && canDial && saved && existing && (
+        <DirectCall
+          survey={existing}
+          initialLanguage={form.language}
+          request={request}
+          agent={agent}
+          onUpdate={onUpdate}
           close={() => setDialog(undefined)}
         />
       )}
@@ -969,6 +935,7 @@ export default function Studio({
             live={live}
             canTranslate={assistant === "Sarvam"}
             onSurvey={onSurvey}
+            onUpdate={onUpdate}
             setup={() => setDialog("setup")}
             title={form.title}
             language={campaignLanguage}

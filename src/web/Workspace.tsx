@@ -184,12 +184,12 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
             .slice(0, 10)
             .flatMap((c) => (c.answers ? [c.answers] : []))}
           live={workspace.live}
-          turnTools={workspace.liveAgent?.turnTools}
+          agent={workspace.liveAgent}
           onSave={(survey) => {
             upsertSurvey(survey);
             location.replace(`#studio/${survey.id}`);
           }}
-          refresh={refresh}
+          onUpdate={updateCall}
         />
       )}
     </>

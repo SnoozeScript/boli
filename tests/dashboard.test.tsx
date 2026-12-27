@@ -19,7 +19,7 @@
 
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { blank } from "../src/builder";
+import { blank, toForm } from "../src/builder";
 import type { Workspace } from "../src/shared";
 import { Dashboard } from "../src/web/Dashboard";
 import { CallResult, DirectCall, prepareCall } from "../src/web/DirectCall";
@@ -186,8 +186,27 @@ test("only the calling operator can open a paid call from dashboard or surveys",
   expect(form).toContain('type="tel"');
   expect(form).toContain('type="checkbox" required=""');
   expect(form).toContain("Call charges apply");
+  expect(form).toContain('data-value="auto"');
   expect(form).toMatch(/type="submit"[^>]*disabled=""/);
   expect(form).toContain("Place paid call");
+});
+
+test("single-number review keeps the saved language and never offers a paid call in preview", () => {
+  const survey = { ...example("English"), id: "library", translations: [toForm(example("Hindi"))] };
+  const props = {
+    ...passive,
+    survey,
+    initialPhone: "+12025550101",
+    initialLanguage: "Hindi" as const,
+  };
+  const preview = renderToStaticMarkup(<DirectCall {...props} previewOnly />);
+  expect(preview).toContain(props.initialPhone);
+  expect(preview).toContain("Phone calls are disabled for this account.");
+  expect(preview).not.toContain("Place paid call");
+  const review = renderToStaticMarkup(<DirectCall {...props} initialMode="Hindi" />);
+  expect(review).toContain('data-value="Hindi"');
+  expect(review).toContain('value="+12025550101"');
+  expect(review).toMatch(/type="submit"[^>]*disabled=""/);
 });
 
 test("incompatible language or device fields explain the issue and cannot dial", () => {
@@ -216,21 +235,27 @@ test("a single confirmed call is submitted once and monitored with GET by exact 
   };
   const requests: string[] = [];
   let id = "";
-  const attempt = prepareCall(survey, async <T,>(path: string, body?: unknown) => {
-    requests.push(path);
-    if (body) {
-      id = (body as { id: string }).id;
-      expect(body).toEqual({
-        id,
-        mode: "phone",
-        language: "English",
-        phone: "+15550100123",
-        consent: true,
-      });
-      return { id } as T;
-    }
-    return { ...history, id, answers: ["Yes", null, null] } as T;
-  });
+  const agent = { phone: "+12025550100", binding: "reviewed", version: 5 };
+  const attempt = prepareCall(
+    survey,
+    async <T,>(path: string, body?: unknown) => {
+      requests.push(path);
+      if (body) {
+        id = (body as { id: string }).id;
+        expect(body).toEqual({
+          id,
+          mode: "phone",
+          language: "English",
+          agentBinding: agent.binding,
+          phone: "+15550100123",
+          consent: true,
+        });
+        return { id } as T;
+      }
+      return { ...history, id, answers: ["Yes", null, null] } as T;
+    },
+    agent,
+  );
   expect(attempt.submit("555", true)).toBeUndefined();
   expect(attempt.submit("+15550100123", false)).toBeUndefined();
   expect(requests).toHaveLength(0);

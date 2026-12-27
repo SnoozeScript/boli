@@ -20,9 +20,15 @@
 import { PhoneOutgoing, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { callingWindow, windowError, windowMinutes, type Zone, zones } from "../../campaign-plan";
-import { hasCalling, type Language, type Survey, surveyVersion } from "../../shared";
+import { type Call, type Language, type Survey, surveyVersion } from "../../shared";
+import {
+  type CallLanguageMode,
+  CallLanguagePicker,
+  type CallRequest,
+  DirectCall,
+} from "../DirectCall";
 import { Dropdown } from "../Dropdown";
-import { surveyOptions, useInterfaceLocale, useTranslation } from "../Language";
+import { useInterfaceLocale, useTranslation } from "../Language";
 import { Participation } from "../Participation";
 import { campaignResponsesHref } from "../ResponsesPage";
 import { CampaignTranslation } from "./CampaignTranslation";
@@ -129,6 +135,7 @@ export function Campaigns({
   survey: original,
   canTranslate = false,
   onSurvey,
+  onUpdate,
   close,
   request,
 }: {
@@ -141,12 +148,14 @@ export function Campaigns({
   canTranslate?: boolean;
   onSurvey?: (survey: Survey) => void;
   close: () => void;
-  request: <T>(path: string, body?: unknown) => Promise<T>;
+  onUpdate?: (call: Call) => void;
+  request: CallRequest;
 }) {
   const t = useTranslation();
 
   const uiLocale = useInterfaceLocale();
-  const [language, setLanguage] = useState(initialLanguage);
+  const [mode, setMode] = useState<CallLanguageMode>("auto");
+  const language = mode === "auto" ? initialLanguage : mode;
   const survey = surveyVersion(original, language);
   const surveyId = !original || survey ? id : undefined;
   const path = surveyId && `surveys/${surveyId}/campaigns`;
@@ -158,7 +167,7 @@ export function Campaigns({
   const [consented, setConsented] = useState(false);
   const [participation, setParticipation] = useState<string>();
   const [submitted, setSubmitted] = useState(false);
-  const [view, setView] = useState<"edit" | "review" | "history">("edit");
+  const [view, setView] = useState<"edit" | "review" | "history" | "direct">("edit");
   const [source, setSource] = useState<RecipientSource>({ text: "" });
   const [fields, setFields] = useState({
     name: title.slice(0, 80),
@@ -169,25 +178,25 @@ export function Campaigns({
   });
   const list = useMemo(() => recipients(source), [source]);
   const count = list.phones.length;
+  const [scheduled, setScheduled] = useState<boolean>();
+  const single = !!original && count === 1 && !list.error;
+  const direct = single && !(scheduled ?? !!(fields.date || fields.from || fields.to));
   const { start, end } = callingWindow(fields);
-  const timing = fields.date && fields.from && fields.to && windowError(start, end, count);
+  const timing =
+    !direct && fields.date && fields.from && fields.to && windowError(start, end, count);
   const timingLabel =
     timing &&
     (timing.startsWith("Allow at least ")
       ? `${t("Allow at least")} ${windowMinutes(count)} ${t("minutes on the same day for this list.")}`
       : t(timing));
+  const agent = live ? data?.agent : undefined;
   const disabled =
-    !live ||
     !surveyId ||
     busy ||
-    !data ||
-    !fields.date ||
-    !fields.from ||
-    !fields.to ||
-    !fields.name.trim() ||
+    (live && !agent?.binding) ||
     !count ||
     !!list.error ||
-    !!timing;
+    (!direct && (!fields.date || !fields.from || !fields.to || !fields.name.trim() || !!timing));
 
   useEffect(() => {
     if (!live || !details) return;
@@ -230,8 +239,8 @@ export function Campaigns({
   }, [data, busy, error, view, refresh]);
 
   async function submit() {
-    if (!path || !details) return;
-    if (!data?.agent.binding) return setError("Reopen Call campaigns to review the agent.");
+    if (!path || !details || !live || direct || !consented) return;
+    if (!agent?.binding) return setError("Reopen Call campaigns to review the agent.");
     setBusy(true);
     setError("");
     try {
@@ -241,8 +250,8 @@ export function Campaigns({
         phones: list.phones,
         id: key,
         consent: true,
-        agentBinding: data.agent.binding,
-        participationFieldId: data.agent.turnTools ? participation : undefined,
+        agentBinding: agent.binding,
+        participationFieldId: agent.turnTools ? participation : undefined,
       });
       setSubmitted(true);
       setView("history");
@@ -254,6 +263,38 @@ export function Campaigns({
       setBusy(false);
     }
   }
+
+  if (view === "direct" && original && single)
+    return (
+      <DirectCall
+        survey={original}
+        initialLanguage={initialLanguage}
+        initialMode={mode}
+        initialPhone={list.phones[0]}
+        previewOnly={!agent?.binding}
+        agent={agent}
+        onUpdate={onUpdate}
+        request={request}
+        close={close}
+        back={() => setView("edit")}
+      />
+    );
+
+  const setupNotice = (
+    <div className="campaign-setup">
+      <strong>{t("Phone calls are disabled for this account.")}</strong>
+      <small>
+        {t(
+          "Only the designated calling account can schedule a campaign. The server needs a published agent version, an outbound number and a Voice Agents key.",
+        )}
+      </small>
+      {setup && (
+        <button type="button" onClick={setup}>
+          {t("Agent and number setup")}
+        </button>
+      )}
+    </div>
+  );
 
   return (
     <Dialog
@@ -338,12 +379,13 @@ export function Campaigns({
               </div>
             ))}
           </div>
-        ) : view === "review" && data ? (
+        ) : view === "review" ? (
           <form
             className="schedule"
             onSubmit={(e) => {
               e.preventDefault();
               if (
+                !agent?.binding ||
                 disabled ||
                 submitted ||
                 !consented ||
@@ -357,15 +399,18 @@ export function Campaigns({
           >
             <div className="campaign-summary">
               <strong>
-                {fields.name} · {t(language)}
+                {fields.name} · {mode === "auto" && `${t("Auto")} · `}
+                {t(language)}
               </strong>
               {(survey?.title ?? title) !== fields.name && (
                 <p dir="auto">{survey?.title ?? title}</p>
               )}
-              <p>
-                <PhoneOutgoing /> {data.agent.phone} {t("· Agent v")}
-                {data.agent.version}
-              </p>
+              {agent && (
+                <p>
+                  <PhoneOutgoing /> {agent.phone} {t("· Agent v")}
+                  {agent.version}
+                </p>
+              )}
               <p>{scheduleLabel(start, end, fields.timezone, uiLocale)}</p>
               {source.file && (
                 <small>
@@ -381,44 +426,52 @@ export function Campaigns({
                 <pre dir="ltr">{list.phones.join("\n")}</pre>
               </details>
             </div>
-            <p>
-              {t(
-                "Boli queues your request for Sarvam to dial during this window, up to one number per second with no retries. If Sarvam rejects some numbers, it can still call the rest. Manage scheduled calls in Sarvam.",
-              )}
-            </p>
-            {data.agent.turnTools && (
-              <small>{t("Language switches may incur Sarvam translation charges.")}</small>
+            {agent?.binding ? (
+              <>
+                <p>
+                  {t(
+                    "Boli queues your request for Sarvam to dial during this window, up to one number per second with no retries. If Sarvam rejects some numbers, it can still call the rest. Manage scheduled calls in Sarvam.",
+                  )}
+                </p>
+                {agent.turnTools && (
+                  <small>{t("Language switches may incur Sarvam translation charges.")}</small>
+                )}
+                {timing && <p role="alert">{timingLabel}</p>}
+                {agent.turnTools && survey && (
+                  <Participation
+                    survey={survey}
+                    value={participation}
+                    onChange={(id) => {
+                      setParticipation(id);
+                      setConsented(false);
+                    }}
+                  />
+                )}
+                <label className="campaign-consent">
+                  <input
+                    type="checkbox"
+                    name="consent"
+                    required
+                    checked={consented}
+                    onChange={(e) => setConsented(e.currentTarget.checked)}
+                  />
+                  {t(
+                    "Everyone listed agreed to receive this survey call. I authorize the call charges.",
+                  )}
+                </label>
+              </>
+            ) : (
+              setupNotice
             )}
-            {timing && <p role="alert">{timingLabel}</p>}
-            {data.agent.turnTools && survey && (
-              <Participation
-                survey={survey}
-                value={participation}
-                onChange={(id) => {
-                  setParticipation(id);
-                  setConsented(false);
-                }}
-              />
-            )}
-            <label className="campaign-consent">
-              <input
-                type="checkbox"
-                name="consent"
-                required
-                checked={consented}
-                onChange={(e) => setConsented(e.currentTarget.checked)}
-              />
-              {t(
-                "Everyone listed agreed to receive this survey call. I authorize the call charges.",
-              )}
-            </label>
             <div className="dialog-actions">
               <button disabled={busy} type="button" onClick={() => setView("edit")}>
                 {t("Back")}
               </button>
-              <button className="cta" type="submit" disabled={disabled || !consented}>
-                {busy ? t("Scheduling…") : t("Schedule paid calls")}
-              </button>
+              {agent?.binding && (
+                <button className="cta" type="submit" disabled={disabled || !consented}>
+                  {busy ? t("Scheduling…") : t("Schedule paid calls")}
+                </button>
+              )}
             </div>
           </form>
         ) : (
@@ -429,7 +482,7 @@ export function Campaigns({
               if (disabled) return;
               setError("");
               setConsented(false);
-              setView("review");
+              setView(direct ? "direct" : "review");
             }}
           >
             <label>
@@ -437,35 +490,23 @@ export function Campaigns({
               <input
                 value={fields.name}
                 onChange={(e) => setFields({ ...fields, name: e.target.value })}
-                required
+                required={!direct}
                 maxLength={80}
               />
             </label>
             <div className="campaign-language">
-              <label>
-                {t("Starting language")}
-                <Dropdown
-                  aria-label={t("Starting language")}
-                  value={language}
-                  disabled={busy || !original}
-                  options={
-                    original
-                      ? surveyOptions(t).filter((option) => hasCalling(option.value))
-                      : [{ value: language, label: t(language) }]
-                  }
-                  onValueChange={(next) => {
-                    if (next === language) return;
-                    setLanguage(next as Language);
-                    setConsented(false);
-                    setParticipation(undefined);
-                    setError("");
-                  }}
-                />
-              </label>
-              <small>
-                {t("Calls start in this language and can switch when the person replies.")}
-              </small>
-              {original && (
+              <CallLanguagePicker
+                mode={mode}
+                greeting={initialLanguage}
+                disabled={busy || !original}
+                onChange={(next) => {
+                  setMode(next);
+                  setConsented(false);
+                  setParticipation(undefined);
+                  setError("");
+                }}
+              />
+              {original && mode !== "auto" && (
                 <CampaignTranslation
                   original={original}
                   target={language}
@@ -486,72 +527,84 @@ export function Campaigns({
               busy={busy}
               setBusy={setBusy}
             />
-            <div className="row">
-              <label>
-                {t("Date")}
-                <input
-                  type="date"
-                  required
-                  value={fields.date}
-                  onChange={(e) => setFields({ ...fields, date: e.target.value })}
-                />
-              </label>
-              <label>
-                {t("Time zone")}
-                <Dropdown
-                  value={fields.timezone}
-                  onValueChange={(selectedValue) =>
-                    setFields({ ...fields, timezone: selectedValue as Zone })
-                  }
-                  options={[
-                    { value: "Asia/Kolkata", label: "IST (UTC +5:30)" },
-                    { value: "UTC", label: "UTC" },
-                  ]}
-                />
-              </label>
-            </div>
-            <div className="row">
-              <label>
-                {t("Start")}
-                <input
-                  type="time"
-                  required
-                  value={fields.from}
-                  onChange={(e) => setFields({ ...fields, from: e.target.value })}
-                />
-              </label>
-              <label>
-                {t("End")}
-                <input
-                  type="time"
-                  required
-                  value={fields.to}
-                  onChange={(e) => setFields({ ...fields, to: e.target.value })}
-                />
-              </label>
-            </div>
-            {timing ? (
-              <p role="alert">{timingLabel}</p>
-            ) : (
-              <small>
-                {t("Allow at least")} {windowMinutes(count)} {t("minutes on the same day.")}
-              </small>
-            )}
-            {!live && (
-              <div className="campaign-setup">
-                <strong>{t("Connect Sarvam Voice Agents")}</strong>
-                <small>
-                  {t(
-                    "Only the designated calling account can schedule a campaign. The server needs a published agent version, an outbound number and a Voice Agents key.",
-                  )}
-                </small>
-                {setup && (
-                  <button type="button" onClick={setup}>
-                    {t("Agent and number setup")}
-                  </button>
-                )}
+            {single && (
+              <div className="campaign-nav">
+                <button
+                  type="button"
+                  className="plain"
+                  disabled={busy}
+                  aria-pressed={direct}
+                  onClick={() => setScheduled(false)}
+                >
+                  {t("Direct call")}
+                </button>
+                <button
+                  type="button"
+                  className="plain"
+                  disabled={busy}
+                  aria-pressed={!direct}
+                  onClick={() => setScheduled(true)}
+                >
+                  {t("Schedule calls")}
+                </button>
               </div>
             )}
+            {!direct && (
+              <>
+                <div className="row">
+                  <label>
+                    {t("Date")}
+                    <input
+                      type="date"
+                      required
+                      value={fields.date}
+                      onChange={(e) => setFields({ ...fields, date: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    {t("Time zone")}
+                    <Dropdown
+                      value={fields.timezone}
+                      onValueChange={(selectedValue) =>
+                        setFields({ ...fields, timezone: selectedValue as Zone })
+                      }
+                      options={[
+                        { value: "Asia/Kolkata", label: "IST (UTC +5:30)" },
+                        { value: "UTC", label: "UTC" },
+                      ]}
+                    />
+                  </label>
+                </div>
+                <div className="row">
+                  <label>
+                    {t("Start")}
+                    <input
+                      type="time"
+                      required
+                      value={fields.from}
+                      onChange={(e) => setFields({ ...fields, from: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    {t("End")}
+                    <input
+                      type="time"
+                      required
+                      value={fields.to}
+                      onChange={(e) => setFields({ ...fields, to: e.target.value })}
+                    />
+                  </label>
+                </div>
+                {timing ? (
+                  <p role="alert">{timingLabel}</p>
+                ) : (
+                  <small>
+                    {t("Allow at least")} {windowMinutes(count)} {t("minutes on the same day.")}
+                  </small>
+                )}
+              </>
+            )}
+            {!live && setupNotice}
             <div className="row">
               <small>{live && surveyId && (data?.agent.phone ?? t("Loading caller…"))}</small>
               <button className="cta" type="submit" disabled={disabled}>

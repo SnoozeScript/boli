@@ -33,7 +33,7 @@ import {
 } from "../shared";
 import { Dialog } from "./builder/Dialog";
 import { Dropdown } from "./Dropdown";
-import { useTranslation } from "./Language";
+import { surveyOptions, useTranslation } from "./Language";
 import { Participation } from "./Participation";
 
 export type CallRequest = <T>(path: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
@@ -41,7 +41,12 @@ type Props = {
   survey: Survey;
   request: CallRequest;
   agent?: Workspace["liveAgent"];
-  onUpdate: (call: Call) => void;
+  onUpdate?: (call: Call) => void;
+  back?: () => void;
+  initialPhone?: string;
+  initialLanguage?: Language;
+  initialMode?: CallLanguageMode;
+  previewOnly?: boolean;
   close: () => void;
 };
 
@@ -201,14 +206,71 @@ export function CallResult({
   );
 }
 
-export function DirectCall({ survey: original, request, onUpdate, close, agent }: Props) {
-  const t = useTranslation();
+// Sarvam needs a concrete opening language. The agent asks for a preference
+// and follows the reply, so Auto never needs a new translation or provider code.
+export type CallLanguageMode = "auto" | Language;
 
+export function CallLanguagePicker({
+  mode,
+  greeting,
+  choices,
+  disabled,
+  onChange,
+}: {
+  mode: CallLanguageMode;
+  greeting: Language;
+  choices?: Language[];
+  disabled: boolean;
+  onChange: (value: CallLanguageMode) => void;
+}) {
+  const t = useTranslation();
+  const options = surveyOptions(t).filter(
+    ({ value }) => hasCalling(value) && (!choices || choices.includes(value)),
+  );
+  return (
+    <>
+      <label>
+        {t("Starting language")}
+        <Dropdown
+          aria-label={t("Starting language")}
+          value={mode}
+          disabled={disabled}
+          options={[{ value: "auto", label: t("Auto") }, ...options]}
+          onValueChange={(value) => onChange(value as CallLanguageMode)}
+        />
+      </label>
+      <small>
+        {mode === "auto" && (
+          <b>
+            {t("Greeting")} · {t(greeting)}.{" "}
+          </b>
+        )}
+        {t("Calls start in this language and can switch when the person replies.")}
+      </small>
+    </>
+  );
+}
+
+export function DirectCall({
+  survey: original,
+  request,
+  onUpdate,
+  close,
+  agent,
+  back,
+  initialPhone = "",
+  initialLanguage,
+  initialMode = "auto",
+  previewOnly = false,
+}: Props) {
+  const t = useTranslation();
   const choices = surveyLanguages(original).filter(hasCalling);
-  const [language, setLanguage] = useState(choices[0] ?? original.language);
+  const greeting = initialLanguage ?? choices[0] ?? original.language;
+  const [mode, setMode] = useState(initialMode);
+  const language = mode === "auto" ? greeting : mode;
   const survey = surveyVersion(original, language) ?? original;
   const [attempt, setAttempt] = useState(() => prepareCall(survey, request, agent));
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState(initialPhone);
   const validPhone = internationalNumber.test(phone);
   const [field, setField] = useState<string>();
   const [consent, setConsent] = useState(false);
@@ -232,7 +294,7 @@ export function DirectCall({ survey: original, request, onUpdate, close, agent }
         if (signal.aborted) return;
         if (result.call) {
           setCall(result.call);
-          onUpdate(result.call);
+          onUpdate?.(result.call);
         }
         setError(result.call ? "" : "This call could not be verified.");
         if (result.call && finished(result.call.status)) return;
@@ -251,6 +313,7 @@ export function DirectCall({ survey: original, request, onUpdate, close, agent }
   }, [attempt, submitted, complete, poll, onUpdate]);
 
   async function submit() {
+    if (previewOnly) return;
     const result = attempt.submit(phone, consent, field);
     if (!result) return;
     setSending(true);
@@ -269,24 +332,21 @@ export function DirectCall({ survey: original, request, onUpdate, close, agent }
             {status && ` · ${t("to")} •••• ${phone.slice(-4)}`}
           </small>
         </div>
-        {!status && choices.length > 1 && (
-          <label>
-            {t("Starting language")}
-            <Dropdown
-              aria-label={t("Starting language")}
-              value={language}
-              disabled={sending}
-              options={choices.map((value) => ({ value, label: t(value) }))}
-              onValueChange={(value) => {
-                const next = surveyVersion(original, value as Language);
-                if (!next) return;
-                setLanguage(next.language);
-                setAttempt(prepareCall(next, request, agent));
-                setConsent(false);
-                setField(undefined);
-              }}
-            />
-          </label>
+        {!status && !attempt.blocked && (
+          <CallLanguagePicker
+            greeting={greeting}
+            mode={mode}
+            choices={choices}
+            disabled={sending || previewOnly}
+            onChange={(value) => {
+              const next = surveyVersion(original, value === "auto" ? greeting : value);
+              if (!next) return;
+              setMode(value);
+              setAttempt(prepareCall(next, request, agent));
+              setConsent(false);
+              setField(undefined);
+            }}
+          />
         )}
         {attempt.blocked ? (
           <>
@@ -294,6 +354,14 @@ export function DirectCall({ survey: original, request, onUpdate, close, agent }
             <a className="return-link" href={`#studio/${survey.id}`}>
               {t("Open survey")}
             </a>
+          </>
+        ) : previewOnly ? (
+          <>
+            <bdi dir="ltr">{phone}</bdi>
+            <p role="status">{t("Phone calls are disabled for this account.")}</p>
+            <button type="button" onClick={back ?? close}>
+              {t("Back")}
+            </button>
           </>
         ) : status ? (
           <>
@@ -392,8 +460,8 @@ export function DirectCall({ survey: original, request, onUpdate, close, agent }
               <small>{t("Language switches may incur Sarvam translation charges.")}</small>
             )}
             <div className="row">
-              <button type="button" onClick={close} disabled={sending}>
-                {t("Cancel")}
+              <button type="button" onClick={back ?? close} disabled={sending}>
+                {back ? t("Back") : t("Cancel")}
               </button>
               <button type="submit" className="cta" disabled={sending || !consent}>
                 <PhoneOutgoing aria-hidden="true" />

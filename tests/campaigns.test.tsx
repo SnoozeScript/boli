@@ -243,6 +243,7 @@ test("the initial campaign form requires a review step before paid submission", 
   expect(html).toContain('accept=".xlsx,.csv,.txt,.tsv"');
   expect(html).toContain('download="boli-recipients.xlsx"');
   expect(html).toContain("Review calls");
+  expect(html).toContain('data-value="auto"');
   expect(html).toContain("Hindi");
   expect(html).toMatch(/Starting language<button[^>]*disabled/);
   expect(html).not.toContain("Schedule paid calls");
@@ -404,10 +405,12 @@ test("call history can preview lists offline and only opens the scheduler for a 
   const preview = renderToStaticMarkup(<ScheduleCalls {...props} surveys={surveys} live={false} />);
   expect(preview).toContain("Upload Excel or CSV");
   expect(preview).toContain('aria-label="Starting language"');
-  expect(preview).toContain('data-value="Hindi"');
+  expect(preview).toContain('data-value="auto"');
+  expect(preview).toContain("Greeting");
+  expect(preview).toContain("Hindi");
   expect(preview).toContain("Calls start in this language and can switch when the person replies.");
   expect(preview).not.toContain("Model charges may apply.");
-  expect(preview).toContain("Connect Sarvam Voice Agents");
+  expect(preview).toContain("Phone calls are disabled for this account.");
   expect(preview).not.toContain("Schedule paid calls");
   expect(preview).not.toContain("Loading caller");
   const choose = renderToStaticMarkup(
