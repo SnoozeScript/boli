@@ -125,6 +125,7 @@ test("delete is available beside each saved survey and the last survey can be re
   for (const live of [true, false]) {
     for (const page of ["#dashboard", "#surveys"]) {
       const html = render({ ...data, live }, page);
+      expect(html).toContain(`aria-label="Edit ${survey.title}"`);
       expect(html).toContain(`aria-label="Delete survey ${survey.title}"`);
       expect(html).not.toContain("Restore ");
     }

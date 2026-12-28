@@ -148,9 +148,7 @@ function SetVoice({ language }: Pick<Greeting, "language">) {
           <dt>Switch language during call</dt>
           <dd>On</dd>
           <dt>Auto-detected language switch</dt>
-          <dd>On</dd>
-          <dt>Switch after</dt>
-          <dd>Quick</dd>
+          <dd>Off</dd>
         </dl>
       </div>
       <div className="voice-substep">

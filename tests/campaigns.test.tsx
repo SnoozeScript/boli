@@ -408,7 +408,7 @@ test("call history can preview lists offline and only opens the scheduler for a 
   expect(preview).toContain('data-value="auto"');
   expect(preview).toContain("Greeting");
   expect(preview).toContain("Hindi");
-  expect(preview).toContain("Calls start in this language and can switch when the person replies.");
+  expect(preview).not.toContain("can switch when the person replies");
   expect(preview).not.toContain("Model charges may apply.");
   expect(preview).toContain("Phone calls are disabled for this account.");
   expect(preview).toContain("Connect Sarvam Voice Agents");

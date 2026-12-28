@@ -43,8 +43,8 @@ test("agent setup distinguishes answering in another language from requesting a 
   expect(agent).toContain("Include in context");
   expect(agent).toContain('href="/docs/#connect"');
   const tools = setup(true);
-  expect(tools).toContain("enable language switching and automatic detection");
-  expect(tools).toContain("detected language in language");
+  expect(tools).toContain("Auto-detected language switch → Off");
+  expect(tools).toContain("Leave language blank for answers");
   expect(tools).toContain("survey_turn");
   expect(tools).toContain("prompt_language");
   expect(tools).not.toContain("survey_answers");

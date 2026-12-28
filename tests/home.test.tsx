@@ -91,6 +91,10 @@ test("the footer links to account actions, the player, tools and resources", () 
   ]) {
     expect(html).toContain(`href="${path}"`);
   }
+  expect(html).toMatch(
+    /class="footer-intro".*class="footer-github".*<svg.*GitHub.*class="footer-group"/,
+  );
+  expect(html.match(/<svg/g)).toHaveLength(1);
   expect(html).toContain('aria-controls="product-video"');
   expect(html).toContain("Watch demo");
   expect(html).toContain("Sarvam Year-End Hackathon");

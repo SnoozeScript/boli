@@ -34,7 +34,7 @@ import {
 } from "../builder";
 import { fixedOptions } from "../language";
 import { type Draft, hasCalling, type Language } from "../shared";
-import { answerLanguage, binary, callingLanguage, canonicalAnswer } from "./turns-values";
+import { binary, callingLanguage, canonicalAnswer } from "./turns-values";
 
 const optional = (max: number) =>
   z
@@ -158,6 +158,8 @@ function replay(form: Form, entries: Map<string, Answer>) {
 }
 
 function question(form: Form, state: TurnState, notes: string[] = []): TurnDecision {
+  // For a saved Kannada version, there is no translation pass before speech.
+  const kannada = form.language === "Kannada" && state.language === "Kannada";
   const base = {
     revision: state.revision,
     language: state.language,
@@ -174,7 +176,10 @@ function question(form: Form, state: TurnState, notes: string[] = []): TurnDecis
       kind: "end",
       slot: "",
       outcome: state.participation,
-      prompt: "Thank you. We’ll end the call now.",
+      prompt:
+        state.language === "Kannada"
+          ? "ಧನ್ಯವಾದಗಳು. ಈಗ ಕರೆ ಮುಗಿಸುತ್ತೇವೆ."
+          : "Thank you. We’ll end the call now.",
     };
   if (!state.selected)
     return {
@@ -182,10 +187,14 @@ function question(form: Form, state: TurnState, notes: string[] = []): TurnDecis
       kind: "language",
       slot: "language",
       required: true,
-      prompt: "Which language are you most comfortable speaking?",
+      prompt: kannada
+        ? "ನಿಮಗೆ ಯಾವ ಭಾಷೆಯಲ್ಲಿ ಮಾತನಾಡಲು ಅನುಕೂಲವಾಗುತ್ತದೆ?"
+        : "Which language are you most comfortable speaking?",
     };
   const consent = state.participation === "pending";
-  const intro = `This survey is about ${form.title}. Taking part is optional. Your answers will be saved.`;
+  const intro = kannada
+    ? `ಈ ಸಮೀಕ್ಷೆಯ ವಿಷಯ ${form.title}. ಭಾಗವಹಿಸುವುದು ನಿಮ್ಮ ಇಚ್ಛೆಗೆ ಬಿಟ್ಟದ್ದು. ನಿಮ್ಮ ಉತ್ತರಗಳನ್ನು ಉಳಿಸಲಾಗುತ್ತದೆ.`
+    : `This survey is about ${form.title}. Taking part is optional. Your answers will be saved.`;
   if (consent && !form.fields[0]?.participation)
     return {
       ...base,
@@ -193,7 +202,7 @@ function question(form: Form, state: TurnState, notes: string[] = []): TurnDecis
       slot: "permission",
       required: true,
       options: ["Yes", "No"],
-      prompt: `${intro} May we continue?`,
+      prompt: kannada ? `${intro} ನಾವು ಮುಂದುವರಿಯಬಹುದೇ?` : `${intro} May we continue?`,
     };
   const { current, answers } = walk(form.fields, new Map(state.entries));
   if (!current)
@@ -203,14 +212,14 @@ function question(form: Form, state: TurnState, notes: string[] = []): TurnDecis
       kind: "end",
       slot: "",
       outcome: "complete",
-      prompt: [...notes, "Thank you."].join(" "),
+      prompt: [...notes, state.language === "Kannada" ? "ಧನ್ಯವಾದಗಳು." : "Thank you."].join(" "),
     };
   const number = form.fields.indexOf(current) + 1;
   const options = choices(current);
   const prompt = [
     ...notes,
     consent ? intro : "",
-    `Question ${number}. ${current.text}`,
+    `${kannada ? "ಪ್ರಶ್ನೆ" : "Question"} ${number}. ${current.text}`,
     current.hint,
     current.rows?.join(", "),
     (
@@ -219,7 +228,9 @@ function question(form: Form, state: TurnState, notes: string[] = []): TurnDecis
       options
     ).join(", "),
     current.kind === "range"
-      ? `From ${current.min} to ${current.max} in steps of ${current.step}.`
+      ? kannada
+        ? `${current.min} ರಿಂದ ${current.max} ರವರೆಗೆ, ಪ್ರತಿ ಹಂತಕ್ಕೆ ${current.step}.`
+        : `From ${current.min} to ${current.max} in steps of ${current.step}.`
       : "",
   ]
     .filter(Boolean)
@@ -249,22 +260,30 @@ export function advance(form: Form, state: TurnState, input: TurnInput) {
     const decision: TurnDecision = { ...active, outcome: active.done ? active.outcome : outcome };
     return { state, decision };
   }
-  function clarify(reason: string, language = state.language) {
+  function clarify(reason: string) {
     if (active.done) return hold("repeat");
-    // Persist a new speaking language once, even when the answer needs another try.
-    const next = language === state.language ? { state, decision: active } : commit({ language });
+    if (form.language === "Kannada" && state.language === "Kannada") {
+      const retries: Record<string, string> = {
+        "Please choose a supported language.": "ದಯವಿಟ್ಟು ಲಭ್ಯವಿರುವ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆ ಮಾಡಿ.",
+        "Please answer yes or no.": "ದಯವಿಟ್ಟು ಹೌದು ಅಥವಾ ಇಲ್ಲ ಎಂದು ಉತ್ತರಿಸಿ.",
+        "Choose a listed answer.": "ದಯವಿಟ್ಟು ನೀಡಿರುವ ಆಯ್ಕೆಗಳಲ್ಲಿ ಒಂದನ್ನು ಆರಿಸಿ.",
+        "Enter a number.": "ದಯವಿಟ್ಟು ಸಂಖ್ಯೆಯನ್ನು ಹೇಳಿ.",
+        "Please answer this question.": "ದಯವಿಟ್ಟು ಈ ಪ್ರಶ್ನೆಗೆ ಉತ್ತರಿಸಿ.",
+      };
+      reason =
+        retries[reason] ?? (/\p{Script=Kannada}/u.test(reason) ? reason : "ದಯವಿಟ್ಟು ಮತ್ತೊಮ್ಮೆ ಉತ್ತರಿಸಿ.");
+    }
     const decision: TurnDecision = {
-      ...next.decision,
+      ...active,
       outcome: "clarify",
-      prompt: `${reason} ${next.decision.prompt}`,
+      prompt: `${reason} ${active.prompt}`,
     };
-    return { state: next.state, decision };
+    return { state, decision };
   }
-  function stop(language = state.language) {
+  function stop() {
     const optOut = state.optOut || action === "opt_out";
     if (stopped(state) && optOut === state.optOut) return hold("repeat");
     return commit({
-      language,
       participation:
         state.participation === "agreed" ||
         state.participation === "withdrawn" ||
@@ -282,6 +301,7 @@ export function advance(form: Form, state: TurnState, input: TurnInput) {
   const choosing =
     !state.selected && (action === "language" || (action === "answer" && slot === "language"));
   if (revision !== state.revision && !(choosing && revision === undefined)) return hold("stale");
+  // Only an explicit language choice may change the interview language.
   if (action === "language" || choosing) {
     if (slot && slot !== active.slot) return hold("stale");
     const selected = callingLanguage(value ?? "") ?? callingLanguage(hint ?? "");
@@ -294,18 +314,15 @@ export function advance(form: Form, state: TurnState, input: TurnInput) {
   const fields = form.fields;
   const entries = new Map(state.entries);
   const field = fields.find((f) => slotOf(form, f) === slot);
-  const language =
-    action === "answer" ? (answerLanguage(hint, value, field) ?? state.language) : state.language;
   const permission = slot === "permission" || field?.participation;
   if (permission) {
     const response = value && binary(value, field);
-    if (response === "No") return stop(language);
+    if (response === "No") return stop();
     if (action === "correct" || state.participation !== "pending") return hold("stale");
-    if (action !== "answer" || response !== "Yes")
-      return clarify("Please answer yes or no.", language);
+    if (action !== "answer" || response !== "Yes") return clarify("Please answer yes or no.");
     if (field) entries.set(field.id, "Yes");
     const { kept, notes } = replay(form, entries);
-    return commit({ language, participation: "agreed", entries: [...kept] }, notes);
+    return commit({ participation: "agreed", entries: [...kept] }, notes);
   }
   if (!field || state.participation !== "agreed") return hold("stale");
   if (action === "correct" && (!entries.has(field.id) || field.kind === "note"))
@@ -315,10 +332,10 @@ export function advance(form: Form, state: TurnState, input: TurnInput) {
   const { current, answers } = walk(fields, prefix);
   if (current !== field) return hold("stale");
   const candidate = action === "skip" ? "" : canonicalAnswer(field, value ?? "");
-  if (action !== "skip" && !candidate.length) return clarify("Could you repeat that?", language);
+  if (action !== "skip" && !candidate.length) return clarify("Could you repeat that?");
   const error = answerError(field, candidate, answers, fields);
-  if (error) return clarify(error, language);
+  if (error) return clarify(error);
   entries.set(field.id, candidate);
   const { kept, notes } = replay(form, entries);
-  return commit({ language, entries: [...kept] }, notes);
+  return commit({ entries: [...kept] }, notes);
 }

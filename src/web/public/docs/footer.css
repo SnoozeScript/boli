@@ -36,12 +36,17 @@
   border: 0;
   padding: 0;
 }
-.site-footer svg {
-  width: 17px;
-  height: 17px;
+.site-footer .footer-github {
+  margin-top: 12px;
+  min-height: 36px;
+  gap: 8px;
+  font-weight: 600;
+  color: #183c31;
+}
+.footer-github svg {
+  width: 20px;
+  height: 20px;
   flex: none;
-  stroke-width: 1.75;
-  color: #487164;
 }
 .site-footer .footer-logo {
   color: #14372e;

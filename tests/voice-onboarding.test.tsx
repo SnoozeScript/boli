@@ -43,7 +43,7 @@ test("four setup steps take a new account from agent creation to connection with
   expect(prompts).toContain("digits only, no words or units");
   expect(prompts).toContain("variable chips");
   const voice = guide(2);
-  expect(voice).toContain("Auto-detected language switch");
+  expect(voice).toContain("Auto-detected language switch</dt><dd>Off</dd>");
   expect(voice).toContain(callingLanguages.join(", "));
   expect(voice).toContain("Commit agent");
   expect(connectStep).toBe(3);

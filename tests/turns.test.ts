@@ -172,54 +172,66 @@ test("the opening language preference takes priority over detection and stays se
   expect(run.result().participation).toBe("pending");
 });
 
-test("an answer changes the speaking language and saves the current slot in a single revision", () => {
+test("saved Kannada calls use Kannada for permission, retries, numbering and closing", () => {
+  const run = interview({
+    language: "Kannada",
+    title: "ಸಾರಿಗೆ",
+    fields: [{ ...blank("ನೀವು ಬಸ್ಸಿನಲ್ಲಿ ಹೋಗುತ್ತೀರಾ?", "bus"), kind: "yesno" }],
+  });
+  const turns = [
+    run.send("language", "language", "Kannada"),
+    run.send("answer", "permission", "maybe", 1, "English"),
+    run.send("answer", "permission", "yes", 1, "English"),
+    run.send("answer", "answer_1", "maybe", 2, "English"),
+    run.send("answer", "answer_1", "no", 2, "English"),
+  ];
+  for (const turn of turns) {
+    expect(turn.language).toBe("Kannada");
+    expect(turn.prompt).toMatch(/\p{Script=Kannada}/u);
+    expect(turn.prompt).not.toMatch(/[a-z]/i);
+  }
+  expect(turns.at(-1)?.done).toBe(true);
+});
+
+test("Kannada stays selected through English consent, retry, answers and closing", () => {
   const run = interview();
-  run.send("language", "language", "English");
-  const next = run.send("answer", "answer_1", "ஆம்", 1, "ta_IN");
-  expect(next).toMatchObject({
+  run.send("language", "language", "ಕನ್ನಡ", 0, "en-IN");
+  const next = run.send("answer", "answer_1", "Yes", 1, "en-IN");
+  expect(next).toMatchObject({ revision: 2, language: "Kannada", slot: "answer_2" });
+  expect(next.prompt).toContain("ಹೌದು, ಇಲ್ಲ");
+  expect(run.send("answer", "answer_2", "maybe", 2, "English")).toMatchObject({
     revision: 2,
-    language: "Tamil",
-    source_language: "English",
+    language: "Kannada",
+    outcome: "clarify",
     slot: "answer_2",
   });
-  expect(next.prompt).toContain("ஆம், இல்லை");
-  expect(run.result()).toMatchObject({ participation: "agreed", language: "Tamil" });
-  expect(run.send("answer", "answer_2", "Yes", 2, "Telugu")).toMatchObject({
-    revision: 3,
-    language: "Telugu",
-    slot: "answer_3",
-  });
-  expect(run.send("answer", "answer_3", "౨", 3, "ur-IN")).toMatchObject({
-    revision: 4,
-    language: "Telugu",
-    slot: "answer_4",
-  });
-  expect(run.send("answer", "answer_4", "5", 4, "मराठी")).toMatchObject({
+  expect(run.send("answer", "answer_2", "Yes", 2, "English").language).toBe("Kannada");
+  expect(run.send("answer", "answer_3", "౨", 3, "te-IN").language).toBe("Kannada");
+  expect(run.send("answer", "answer_4", "5", 4, "en-IN")).toMatchObject({
     revision: 5,
-    language: "Marathi",
+    language: "Kannada",
     done: true,
   });
-  expect(run.result()).toMatchObject({ language: "Marathi", answers: [null, "Yes", "2", "5"] });
+  expect(run.result()).toMatchObject({ language: "Kannada", answers: [null, "Yes", "2", "5"] });
   expect(run.send("language", undefined, "Tamil")).toMatchObject({
     revision: 5,
-    language: "Marathi",
+    language: "Kannada",
     done: true,
   });
   expect(run.send("correct", "answer_4", "invalid", 5, "Tamil")).toMatchObject({
     revision: 5,
-    language: "Marathi",
+    language: "Kannada",
     outcome: "complete",
     done: true,
   });
 });
 
-test("a language change alone never gives consent or consumes a question", () => {
+test("only explicit language changes repeat the pending question without giving consent", () => {
   const run = interview({ ...form, fields: [bus] });
   run.send("language", "language", "English");
-  expect(run.send("answer", "permission", "Tamil", 1, "ta-IN")).toMatchObject({
+  expect(run.send("language", "permission", "Tamil")).toMatchObject({
     revision: 2,
     language: "Tamil",
-    outcome: "clarify",
     slot: "permission",
   });
   expect(run.send("answer", "permission", "Yes", 1, "Hindi").outcome).toBe("stale");
@@ -228,23 +240,15 @@ test("a language change alone never gives consent or consumes a question", () =>
   expect(run.state()).toMatchObject({ language: "Tamil", participation: "pending", entries: [] });
   expect(run.send("answer", "permission", "हाँ", 2, "hi")).toMatchObject({
     revision: 3,
-    language: "Hindi",
-    slot: "answer_1",
-  });
-  expect(run.send("language", "answer_1", "Yes", 3, "Tamil")).toMatchObject({
-    revision: 4,
     language: "Tamil",
     slot: "answer_1",
   });
-  const clarify = run.send("answer", "answer_1", "maybe", 4, "te-IN");
-  expect(clarify).toMatchObject({
-    revision: 5,
+  expect(run.send("language", "answer_1", "Telugu")).toMatchObject({
+    revision: 4,
     language: "Telugu",
     slot: "answer_1",
-    outcome: "clarify",
   });
-  expect(clarify.prompt).toContain("అవును, కాదు");
-  expect(run.send("repeat")).toMatchObject({ revision: 5, language: "Telugu" });
+  expect(run.send("repeat")).toMatchObject({ revision: 4, language: "Telugu" });
   expect(run.state().entries).toEqual([]);
   run.send("answer", "answer_1", "No");
   expect(run.result()).toMatchObject({ language: "Telugu", answers: ["No"] });
@@ -256,13 +260,13 @@ test("decline and withdrawal still win over language changes", () => {
   expect(run.send("answer", "answer_1", "இல்லை", 1, "Tamil")).toMatchObject({
     outcome: "declined",
     revision: 2,
-    language: "Tamil",
+    language: "Hindi",
     done: true,
   });
   expect(run.send("answer", "answer_1", "Yes", 2, "English")).toMatchObject({
     outcome: "declined",
     revision: 2,
-    language: "Tamil",
+    language: "Hindi",
     done: true,
   });
   const withdrawal = interview();
@@ -271,7 +275,7 @@ test("decline and withdrawal still win over language changes", () => {
   withdrawal.send("answer", "answer_2", "No", 2, "Tamil");
   withdrawal.send("withdraw", "answer_1", undefined, 0, "Telugu");
   expect(withdrawal.send("answer", "answer_4", "5", 4, "English")).toMatchObject({
-    language: "Tamil",
+    language: "English",
     revision: 4,
     outcome: "withdrawn",
     done: true,
@@ -279,7 +283,7 @@ test("decline and withdrawal still win over language changes", () => {
   expect(withdrawal.state().entries).toEqual([]);
 });
 
-test("sustained speech in a distinct script switches language without changing the answer", () => {
+test("sustained speech in a distinct script preserves the answer and chosen language", () => {
   const tamil = "நான் தினமும் பேருந்தில் வேலைக்கு செல்கிறேன்";
   const telugu = "నేను ప్రతిరోజూ బస్సులో పనికి వెళ్తాను";
   const fields = [consent, ...["first", "second", "third"].map((id) => blank("Comment?", id))];
@@ -288,15 +292,15 @@ test("sustained speech in a distinct script switches language without changing t
   run.send("answer", "answer_1", "Yes");
   expect(run.send("answer", "answer_2", tamil)).toMatchObject({
     revision: 3,
-    language: "Tamil",
+    language: "English",
     slot: "answer_3",
   });
   expect(run.send("answer", "answer_3", telugu, 3, "unsupported")).toMatchObject({
     revision: 4,
-    language: "Telugu",
+    language: "English",
     slot: "answer_4",
   });
-  expect(run.send("answer", "answer_4", tamil, 4, "hi-IN").language).toBe("Hindi");
+  expect(run.send("answer", "answer_4", tamil, 4, "hi-IN").language).toBe("English");
   expect(run.result().answers).toEqual([null, tamil, telugu, tamil]);
 });
 
@@ -579,7 +583,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       };
       const [first, again] = await Promise.all([turn(confirm), turn(confirm)]);
       expect(first).toEqual(again);
-      expect(first).toMatchObject({ revision: 2, language: "Tamil", slot: "answer_2" });
+      expect(first).toMatchObject({ revision: 2, language: "Hindi", slot: "answer_2" });
       expect((await turn({ ...confirm, value: "No" })).outcome).toBe("stale");
       const unclear = {
         action: "answer",
@@ -590,8 +594,8 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       };
       const retry = await turn(unclear);
       expect(retry).toMatchObject({
-        revision: 3,
-        language: "Telugu",
+        revision: 2,
+        language: "Hindi",
         slot: "answer_2",
         outcome: "clarify",
       });
@@ -599,14 +603,14 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       await turn({
         action: "answer",
         slot: "answer_2",
-        revision: "3",
+        revision: "2",
         value: "No",
         language: undefined,
       });
       expect(await loadTurnResult(db, runId, undefined, "session-B")).toBeUndefined();
       expect(await loadTurnResult(db, runId, undefined, "session-A")).toMatchObject({
         quality: "partial",
-        language: "Telugu",
+        language: "Hindi",
         answers: [null, "No", null, null],
       });
       expect(await loadTurnResult(db, practice)).toBeUndefined();

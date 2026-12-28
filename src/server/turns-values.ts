@@ -38,35 +38,6 @@ export function callingLanguage(text: string): Language | undefined {
   );
 }
 
-// Only use scripts that identify one supported calling language. Latin can be
-// transliterated speech, and Devanagari and Bengali are shared across languages.
-const scripts: [RegExp, Language][] = [
-  [/^\p{Script=Tamil}+$/u, "Tamil"],
-  [/^\p{Script=Telugu}+$/u, "Telugu"],
-  [/^\p{Script=Gujarati}+$/u, "Gujarati"],
-  [/^\p{Script=Kannada}+$/u, "Kannada"],
-  [/^\p{Script=Malayalam}+$/u, "Malayalam"],
-  [/^\p{Script=Gurmukhi}+$/u, "Punjabi"],
-  [/^\p{Script=Oriya}+$/u, "Odia"],
-];
-
-export function answerLanguage(hint?: string, value?: string, field?: Field): Language | undefined {
-  const detected = hint && callingLanguage(hint);
-  if (detected) return detected;
-  if (!value || (field && arrayAnswer(field.kind))) return;
-  // A name, a few words in another language or a repeated option isn't enough.
-  const words = value.normalize("NFC").match(/\p{L}[\p{L}\p{M}]*/gu);
-  if (!words || words.length < 4) return;
-  const letters = words.join("").replace(/\p{M}/gu, "");
-  if (letters.length < 12) return;
-  if (
-    field &&
-    [...choices(field), ...(field.spokenOptions ?? [])].some((s) => clean(s) === clean(value))
-  )
-    return;
-  return scripts.find(([script]) => script.test(letters))?.[1];
-}
-
 // Only accept unambiguous replies. A greeting, language name or silence never agrees.
 export function binary(value: string, field?: Field) {
   const v = clean(value)

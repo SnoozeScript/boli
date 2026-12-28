@@ -221,6 +221,7 @@ function Conversation({
   sarvam,
   interpretation,
   voice,
+  audio,
   setVoice,
   muted,
   setMuted,
@@ -231,6 +232,7 @@ function Conversation({
   answers,
 }: Pick<Props, "form" | "sarvam" | "interpretation"> & {
   voice: boolean;
+  audio: React.RefObject<HTMLAudioElement | null>;
   setVoice: (enabled: boolean) => void;
   muted: boolean;
   setMuted: (enabled: boolean) => void;
@@ -254,18 +256,25 @@ function Conversation({
   function readNote() {
     if (current && note) next({ id: current.id, text: "", answer: "", reply: "" });
   }
-  const canRecord = voice && !note && !muted && !pending && !!current;
+  const canRecord = voice && !draft && !note && !muted && !pending && !!current;
   const mic = useMicrophone(
     language,
     sarvam,
     canRecord,
     (text, detected) => void send(text, detected),
   );
-  const playback = usePlayback(language, announcement, sarvam, voice && !pending, () => {
-    if (!current || document.hidden) return;
-    if (note) readNote();
-    else if (canRecord) void mic.record();
-  });
+  const playback = usePlayback(
+    language,
+    announcement,
+    sarvam,
+    voice && !pending,
+    () => {
+      if (!current || document.hidden) return;
+      if (note) readNote();
+      else if (canRecord) void mic.record();
+    },
+    audio,
+  );
   const resume = useRef(false);
   const resumeMicrophone = useEffectEvent(() => {
     if (canRecord && playback.state === "idle" && !document.hidden) void mic.record();
@@ -432,13 +441,13 @@ function Conversation({
                 enterKeyHint="send"
                 autoComplete="off"
                 maxLength={2000}
-                placeholder={listening ? t("Type to switch to text") : t("Type a reply…")}
+                placeholder={t("Type a reply…")}
                 onChange={(e) => {
-                  if (voice && !muted) typeInstead();
+                  if (voice && !muted && !draft) mic.cancel();
                   setDraft(e.target.value);
                 }}
               />
-              {voice && !pending && !muted ? (
+              {voice && !draft && !pending && !muted ? (
                 <ActionButton
                   type="button"
                   className="cta"
@@ -539,6 +548,8 @@ function TestRun({
 
   const [useCloud, setCloud] = useState(sarvam || !!interpretation);
   const [voice, setVoice] = useState(false);
+  // Keep one playback element across question remounts on mobile browsers.
+  const audio = useRef<HTMLAudioElement | null>(null);
   const [muted, setMuted] = useState(false);
   const [permission, setPermission] = useState<PermissionState>("prompt");
   const cloud = run?.cloud ?? useCloud;
@@ -728,6 +739,7 @@ function TestRun({
             sarvam={cloudSpeech}
             interpretation={cloud ? interpretation : undefined}
             voice={voice}
+            audio={audio}
             setVoice={setVoice}
             muted={muted}
             setMuted={setMuted}

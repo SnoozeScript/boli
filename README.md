@@ -67,7 +67,7 @@ In Boli, open **Add prompts**. You can also copy the greeting, instructions and 
 
 #### 3. Set voice
 
-1. In Sarvam’s **Settings → Language personalisation**, select [the 11 calling languages](SETUP.md#greeting-and-pace), enable **Switch language during call** and **Auto-detected language switch**, then choose **Quick**. Set **Starting language** to the language you want callers to hear first.
+1. In Sarvam’s **Settings → Language personalisation**, select [the 11 calling languages](SETUP.md#greeting-and-pace), enable **Switch language during call** and disable **Auto-detected language switch**. Set **Starting language** to the language you want callers to hear first.
 2. Choose a clear, formal voice and set **Speaking speed** to **0.90×**. Regenerate translations for the greeting and any edited reminders. Review them before committing.
 3. Open the draft version menu and choose **Commit agent**, enter a version note and choose **Commit**. Sarvam opens the next draft. Reselect the **Committed** version and keep its number for the connection step.
 

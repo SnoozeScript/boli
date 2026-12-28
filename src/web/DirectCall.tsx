@@ -270,12 +270,7 @@ export function CallLanguagePicker({
         />
       </label>
       <small>
-        {mode === "auto" && (
-          <b>
-            {t("Greeting")} · {t(greeting)}.{" "}
-          </b>
-        )}
-        {t("Calls start in this language and can switch when the person replies.")}
+        {t("Greeting")} · {t(mode === "auto" ? greeting : mode)}
       </small>
     </>
   );

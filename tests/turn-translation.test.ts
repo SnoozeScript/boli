@@ -126,7 +126,7 @@ test("an unavailable translator or changed question number leaves the agent the 
 
 for (const language of callingLanguages) {
   const locale = speechLocales[language];
-  test(`switching to ${locale} renders the next question and finishes in ${language}`, async () => {
+  test(`selecting ${locale} renders the next question and finishes in ${language}`, async () => {
     const source = language === "English" ? "Hindi" : "English";
     const form: Form = {
       language: source,
@@ -158,9 +158,9 @@ for (const language of callingLanguages) {
       return Response.json({ translated_text: translated });
     });
     const render = turnTranslation(async () => api);
-    answer("language", source);
+    answer("language", locale);
     answer("permission", languageDetails[source][1]);
-    const next = answer("answer_1", "fixture destination", locale);
+    const next = answer("answer_1", "fixture destination", source);
     expect(await render("survey", next)).toMatchObject({
       language,
       prompt_language: language,
@@ -194,7 +194,7 @@ for (const language of callingLanguages) {
 }
 
 test.skipIf(!process.env.TEST_DATABASE_URL)(
-  "the call continues in the reply language without losing answers or sending them to translation",
+  "the call continues in the explicitly requested language without losing answers or sending them to translation",
   async () => {
     const db = database(process.env.TEST_DATABASE_URL);
     try {
@@ -265,21 +265,22 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       await send("language", "language", 0, "English");
       await send("answer", "permission", 1, "Yes");
       const reply = "मैं काम पर जाता हूँ";
-      const next = await send("answer", "answer_1", 2, reply, "hi-IN");
+      await send("language", "answer_1", 2, "Hindi");
+      const next = await send("answer", "answer_1", 3, reply, "en-IN");
       expect(next).toMatchObject({
         language: "Hindi",
         slot: "answer_2",
-        revision: 3,
+        revision: 4,
         options: ["Bus", "Rail"],
         prompt: "सवाल २. आप कैसे सफर करते हैं? बस, रेल",
       });
-      expect(await send("answer", "answer_1", 2, reply, "hi-IN")).toEqual(next);
-      expect(await send("answer", "answer_2", 3, "Bus")).toMatchObject({
+      expect(await send("answer", "answer_1", 3, reply, "en-IN")).toEqual(next);
+      expect(await send("answer", "answer_2", 4, "Bus")).toMatchObject({
         language: "Hindi",
         slot: "answer_3",
         prompt: "सवाल ३. क्या आपके पास पास है? हाँ, नहीं",
       });
-      expect(await send("answer", "answer_3", 4, "हाँ")).toMatchObject({
+      expect(await send("answer", "answer_3", 5, "हाँ")).toMatchObject({
         done: true,
         language: "Hindi",
       });
@@ -289,7 +290,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         quality: "complete",
         answers: [reply, "Bus", "Yes"],
       });
-      expect(sent).toHaveLength(2);
+      expect(sent).toHaveLength(3);
       expect(sent.join(" ")).not.toContain(reply);
     } finally {
       await db.$client.close();

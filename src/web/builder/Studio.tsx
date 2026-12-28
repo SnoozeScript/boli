@@ -26,7 +26,6 @@ import {
   Cable,
   CalendarClock,
   ChartNoAxesCombined,
-  Check,
   ChevronDown,
   GitBranch,
   Globe,
@@ -439,12 +438,15 @@ export default function Studio({
           <button
             type="button"
             className="cta"
-            disabled={!valid || !!saved || busy}
-            onClick={save}
-            title={valid ? undefined : t(reason)}
+            disabled={busy || (saved ? !current : !valid)}
+            onClick={() => {
+              if (!saved) return save();
+              if (current) focusQuestion(step ?? current.id);
+            }}
+            title={saved ? t("Edit question") : valid ? undefined : t(reason)}
           >
-            {saved && <Check />}
-            {saved ? t("Saved") : existing ? t("Save as copy") : t("Save survey")}
+            {saved && <SquarePen />}
+            {saved ? t("Edit") : existing ? t("Save as copy") : t("Save survey")}
           </button>
         </div>
       </div>

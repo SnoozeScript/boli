@@ -35,6 +35,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  SquarePen,
   Trash2,
 } from "lucide-react";
 import { lazy, Suspense, useContext, useLayoutEffect, useRef, useState } from "react";
@@ -450,6 +451,19 @@ export function Dashboard({
                         </span>
                       </td>
                       <td className="survey-action">
+                        <button
+                          type="button"
+                          aria-label={`${t("Edit")} ${s.title}`}
+                          title={t("Edit")}
+                          disabled={busy}
+                          onFocus={preloadStudio}
+                          onClick={() => {
+                            window.location.hash = `studio/${s.id}`;
+                          }}
+                        >
+                          <SquarePen aria-hidden="true" />
+                          <span>{t("Edit")}</span>
+                        </button>
                         {workspace.live && (
                           <button
                             type="button"

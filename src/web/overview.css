@@ -330,7 +330,7 @@
   background: transparent;
   border: 0;
 }
-.dashboard .survey-action button + .survey-delete {
+.dashboard .survey-action :where(button) + button {
   margin-inline-start: 8px;
 }
 .survey-trash {

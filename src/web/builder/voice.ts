@@ -54,6 +54,7 @@ export function usePlayback(
   sarvam: boolean,
   enabled: boolean,
   onEnd: () => void,
+  sessionAudio?: React.RefObject<HTMLAudioElement | null>,
 ) {
   const notify = useEffectEvent(onEnd);
   const player = useRef<{ stop: () => void; play: () => void } | null>(null);
@@ -133,7 +134,9 @@ export function usePlayback(
         const blob = await response.blob();
         if (signal.aborted) return;
         url = URL.createObjectURL(blob);
-        const audio = new Audio(url);
+        const audio = sessionAudio?.current ?? new Audio();
+        if (sessionAudio) sessionAudio.current = audio;
+        audio.src = url;
         audio.onended = end;
         audio.onerror = () => fail("Audio unavailable. You can still type.");
         player.current = {
@@ -157,9 +160,16 @@ export function usePlayback(
       controller.abort();
       player.current?.stop();
       player.current = null;
-      if (url) URL.revokeObjectURL(url);
+      if (url) {
+        if (sessionAudio?.current) {
+          sessionAudio.current.onended = null;
+          sessionAudio.current.onerror = null;
+          sessionAudio.current.removeAttribute("src");
+        }
+        URL.revokeObjectURL(url);
+      }
     };
-  }, [language, prompt, sarvam, enabled]);
+  }, [language, prompt, sarvam, enabled, sessionAudio]);
   return { state, error, player: player.current };
 }
 
