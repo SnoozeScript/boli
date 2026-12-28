@@ -17,12 +17,22 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { ArrowRight, ArrowUp, LogOut, UserRound } from "lucide-react";
+import {
+  AudioLines,
+  Globe2,
+  Languages,
+  LogOut,
+  Menu,
+  MessageSquareText,
+  PhoneCall,
+  UserRound,
+} from "lucide-react";
 import { type ComponentProps, useEffect, useState } from "react";
-import { HeroFilm } from "./HeroFilm";
-import { LanguagePicker, useInterfaceLocale, useTranslation } from "./Language";
+import { type Form, toForm } from "../builder";
+import { type CallingLanguage, callingLanguages, hasCalling } from "../shared";
+import { Dropdown } from "./Dropdown";
+import { LanguagePicker, languageLabel, useInterfaceLanguage, useTranslation } from "./Language";
 import mark from "./mark.webp";
-import { SurveyExample } from "./SurveyExample";
 
 export function Brand(props: ComponentProps<"a">) {
   const t = useTranslation();
@@ -58,10 +68,34 @@ export function Header({
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  const resources = home && (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          document.getElementById("home-menu")?.hidePopover();
+          const video = document.querySelector<HTMLVideoElement>("#product-video");
+          video?.focus({ preventScroll: true });
+          video?.scrollIntoView({ block: "center" });
+          void video?.play().catch(() => {
+            // The native controls remain available if playback is blocked.
+          });
+        }}
+      >
+        {t("Watch demo")}
+      </button>
+      <a href="/docs/">{t("Setup guide")}</a>
+      <a href="https://github.com/SnoozeScript/boli" lang="en" dir="ltr">
+        GitHub
+      </a>
+    </>
+  );
+
   return (
-    <header data-scrolled={scrolled}>
+    <header data-scrolled={scrolled} className={home ? "home-header" : undefined}>
       <nav aria-label={t("Main")}>
         <Brand />
+        {home && <div className="home-links">{resources}</div>}
         <LanguagePicker />
         {user && !home ? (
           <div className="links">
@@ -81,7 +115,7 @@ export function Header({
               <span>{t("Sign out")}</span>
             </button>
           </div>
-        ) : !home && page === "#signup" ? (
+        ) : (!user && home) || page === "#signup" ? (
           <a className="cta" href="#signin">
             {t("Sign in")}
           </a>
@@ -90,107 +124,127 @@ export function Header({
             {user ? t("Dashboard") : t("Get started")}
           </a>
         )}
+        {home && (
+          <>
+            <button
+              type="button"
+              className="nav-toggle"
+              popoverTarget="home-menu"
+              aria-label={t("Navigation")}
+            >
+              <Menu aria-hidden="true" />
+            </button>
+            <div id="home-menu" className="home-links" popover="auto">
+              {resources}
+            </div>
+          </>
+        )}
       </nav>
     </header>
   );
 }
 
 export function Footer() {
-  const t = useTranslation();
-
-  const project = "https://github.com/SnoozeScript/boli";
   return (
     <footer>
-      <div className="footer-main">
-        <div>
-          <Brand />
-          <p>{t("Open-source voice surveys")}</p>
-        </div>
-        <div className="footer-links">
-          <a href={project} target="_blank" rel="noreferrer" lang="en" dir="ltr">
-            Source code
-          </a>
-          <a href={`${project}/blob/main/SETUP.md`} target="_blank" rel="noreferrer">
-            {t("Setup guide")}
-          </a>
-          <a href={`${project}/blob/main/LICENSE`} target="_blank" rel="noreferrer">
-            AGPL-3.0-or-later
-          </a>
-          <a href="/THIRD_PARTY_NOTICES.md" lang="en" dir="ltr">
-            Third-party notices
-          </a>
-        </div>
-      </div>
       <div className="footer-base">
-        <small dir="ltr">© 2026 SnoozeScript</small>
-        <a href="https://docs.sarvam.ai/voice-agents/overview" target="_blank" rel="noreferrer">
-          {t("Built with Sarvam Voice Agents")}
+        <a href="https://www.sarvam.ai/year-end-hackathon#tracks" lang="en" dir="ltr">
+          Sarvam Year-End Hackathon · Open Initiative
         </a>
-        <button
-          className="footer-top"
-          type="button"
-          onClick={() => {
-            document
-              .querySelector<HTMLAnchorElement>("header .brand")
-              ?.focus({ preventScroll: true });
-            window.scrollTo(0, 0);
-          }}
-        >
-          {t("Back to top")} <ArrowUp aria-hidden="true" />
-        </button>
+        <a href="https://github.com/SnoozeScript/boli" lang="en" dir="ltr">
+          GitHub
+        </a>
+        <a href="/THIRD_PARTY_NOTICES.md" lang="en" dir="ltr">
+          Third-party notices
+        </a>
       </div>
     </footer>
   );
 }
 
-function Voices() {
-  return (
-    <div className="voices" aria-hidden="true">
-      <div className="caller">
-        <span lang="mr">नमस्कार</span>
-      </div>
-      <div className="caller">
-        <span lang="kn">ನಮಸ್ಕಾರ</span>
-      </div>
-      <div className="caller">
-        <span lang="bn">নমস্কার</span>
-      </div>
-      <div className="caller">
-        <span lang="hi">नमस्ते</span>
-      </div>
-    </div>
-  );
-}
-
-export function Home({ signedIn }: { signedIn: boolean }) {
+export function Home({ start }: { start: (form: Form) => void }) {
   const t = useTranslation();
-
-  const english = useInterfaceLocale() === "en-IN";
+  const locale = useInterfaceLanguage();
+  const [language, select] = useState<CallingLanguage>(hasCalling(locale) ? locale : "English");
+  const [question, setQuestion] = useState("");
   return (
     <main id="home" className="home">
-      <HeroFilm>
-        <div className="intro">
-          <h1>
-            {english ? (
-              <>
-                Every voice <em>counts.</em>
-              </>
-            ) : (
-              t("Every voice counts.")
-            )}
-          </h1>
-          <p>
-            {t("Run phone surveys in the language people speak at home.")}{" "}
-            <span>{t("All they need is a basic phone.")}</span>
-          </p>
-          <a className="cta" href={signedIn ? "#dashboard" : "#signup"}>
-            {signedIn ? t("Open dashboard") : t("Create a survey")}
-            <ArrowRight aria-hidden="true" />
+      <section className="pitch">
+        <a href="https://www.sarvam.ai/products/voice-agents">
+          <AudioLines aria-hidden="true" />
+          {t("Built with Sarvam Voice Agents")}
+        </a>
+        <h1>{t("Surveys you can answer by phone.")}</h1>
+        <p>
+          {t(
+            "Boli asks questions in the language people speak at home. They can answer on a basic phone without internet access.",
+          )}
+        </p>
+        <form
+          className="start-survey"
+          onSubmit={(event) => {
+            event.preventDefault();
+            start(toForm({ title: "", language, questions: [question.trim()] }));
+          }}
+        >
+          <textarea
+            aria-label={t("First survey question")}
+            dir="auto"
+            rows={2}
+            maxLength={400}
+            value={question}
+            onChange={(event) => setQuestion(event.target.value)}
+            placeholder={t("What would you like to ask?")}
+          />
+          <div className="question-tools">
+            <div className="question-language">
+              <Globe2 aria-hidden="true" />
+              <Dropdown
+                aria-label={t("Survey language")}
+                value={language}
+                triggerLabel={t(language)}
+                options={callingLanguages.map((l) => ({
+                  value: l,
+                  label: languageLabel(l, t),
+                }))}
+                onValueChange={(value) => select(value as CallingLanguage)}
+              />
+            </div>
+            <button type="submit" className="cta">
+              {t("Open builder")}
+            </button>
+          </div>
+        </form>
+      </section>
+      <video
+        id="product-video"
+        aria-label={t("Watch demo")}
+        controls
+        playsInline
+        preload="none"
+        poster="/demo/feedback.webp"
+        src="/demo/feedback.mp4"
+      >
+        <track kind="captions" src="/demo/feedback-hi.vtt" srcLang="hi" label="हिन्दी" />
+        <track kind="subtitles" src="/demo/feedback.vtt" srcLang="en" label="English" />
+      </video>
+      <section className="home-guide" aria-labelledby="guide-heading">
+        <h2 id="guide-heading">{t("Setup guide")}</h2>
+        <div>
+          <a href="/docs/#test">
+            <MessageSquareText aria-hidden="true" />
+            {t("Test with text")}
+          </a>
+          <a href="/docs/#languages">
+            <Languages aria-hidden="true" />
+            {t("Add languages")}
+          </a>
+          <a href="/docs/#connect">
+            <PhoneCall aria-hidden="true" />
+            {t("Connect Sarvam Voice Agents")}
           </a>
         </div>
-        <Voices />
-      </HeroFilm>
-      <SurveyExample />
+      </section>
     </main>
   );
 }

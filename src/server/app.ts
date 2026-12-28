@@ -92,6 +92,7 @@ export function createApp(db: Database) {
   }
   for (const file of [
     "demo/boli-demo.mp4",
+    "demo/feedback.mp4",
     "checkpoint2/boli.mp4",
     "checkpoint2/voice-test.mp4",
     "checkpoint2/walkthrough.mp4",
@@ -109,6 +110,9 @@ export function createApp(db: Database) {
     "apple-touch-icon.png",
     "demo/index.html",
     "demo/en.vtt",
+    "demo/feedback.vtt",
+    "demo/feedback-hi.vtt",
+    "demo/feedback.webp",
     "demo/player.css",
     "demo/poster.webp",
     "checkpoint2/index.html",

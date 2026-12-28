@@ -107,22 +107,23 @@ async function run(browser, width, batch) {
   await change("Hindi", "hi-IN");
   await scan("signin");
   await goto("#home", ".home");
-  await click(".sample-heading .dropdown");
-  await ready("[role=option][data-key=bn]");
-  assert.deepEqual(
-    await page
-      .locator("[role=option]:visible")
-      .evaluateAll((items) => items.map((i) => i.dataset.key)),
-    ["hi", "bn", "kn", "mr"],
-  );
-  await click("[role=option][data-key=bn]");
-  await goto("#signup", "input[name=name]");
+  await click(".question-language .dropdown");
+  await ready("[role=option][data-key=Hindi]");
+  assert.equal(await page.locator("[role=option]:visible").count(), 11);
+  await click("[role=option][data-key=Hindi]");
+  await loc(".start-survey textarea").fill("आप कैसे हैं?");
+  await click(".start-survey .cta");
+  await ready("input[name=name]");
   await scan("signup");
   await loc("input[name=name]").fill("नमस्ते");
   await loc("input[name=email]").fill(`${crypto.randomUUID()}@example.test`);
   await loc("input[name=password]").fill(crypto.randomUUID());
   await click("form button[type=submit]");
-  await ready(".survey-starter");
+  await ready(".survey-meta .dropdown");
+  assert.equal(await loc(".survey-meta .dropdown").getAttribute("data-value"), "Hindi");
+  await ready(".field-card");
+  assert.equal(await loc(".field-card textarea").inputValue(), "आप कैसे हैं?");
+  await goto("#dashboard", ".survey-starter");
   if (width === 375) await click("button.mobile.icon:visible");
   await click(".account-trigger:visible");
   await ready(".account-menu:popover-open");

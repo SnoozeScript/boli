@@ -43,6 +43,8 @@ function App() {
   const t = useTranslation();
 
   const [seed, setSeed] = useState<{ owner: string; form: Form }>();
+  // Keep the visitor's question in memory only while they authenticate.
+  const pendingSurvey = useRef<Form | undefined>(undefined);
   const [page, setPage] = useState(location.hash);
   const returnToVoice = useRef(page === "#voice");
   const { data, isPending, error, refetch } = authClient.useSession();
@@ -69,8 +71,10 @@ function App() {
       }
       if (location.hash !== "#studio") setSeed(undefined);
       // Keep a guide link's destination while switching between sign-in and sign-up.
-      if (location.hash !== "#signin" && location.hash !== "#signup")
+      if (location.hash !== "#signin" && location.hash !== "#signup") {
+        pendingSurvey.current = undefined;
         returnToVoice.current = location.hash === "#voice";
+      }
       setPage(location.hash);
       setLogoutError("");
       window.scrollTo(0, 0);
@@ -79,7 +83,13 @@ function App() {
     return () => window.removeEventListener("hashchange", route);
   }, []);
   useEffect(() => {
-    if (user && authPage) location.replace(returnToVoice.current ? "#voice" : "#dashboard");
+    if (!user || !authPage) return;
+    if (pendingSurvey.current) {
+      setSeed({ owner: user.id, form: pendingSurvey.current });
+      location.replace("#studio");
+    } else {
+      location.replace(returnToVoice.current ? "#voice" : "#dashboard");
+    }
   }, [user, authPage]);
   async function logout() {
     setSigningOut(true);
@@ -94,8 +104,18 @@ function App() {
       setSigningOut(false);
     }
   }
+  function startSurvey(form: Form) {
+    if (!user) {
+      pendingSurvey.current = form;
+      location.hash = "#signup";
+      return;
+    }
+    setSeed({ owner: user.id, form });
+    location.hash = "#studio";
+  }
+
   function content() {
-    if (home) return <Home signedIn={!!user} />;
+    if (home) return <Home start={startSurvey} />;
     if ((isPending && !user) || signingOut || (user && authPage))
       return <main className="waiting">{t("Loading…")}</main>;
     if (error && !user && error.status !== 401)
@@ -131,16 +151,7 @@ function App() {
           {studio ? (
             <div className="shell studio-page">{content()}</div>
           ) : (
-            <Sidebar
-              key={user.id}
-              onDraft={(form) => {
-                setSeed({ owner: user.id, form });
-                location.hash = "#studio";
-              }}
-              user={user}
-              page={page}
-              logout={logout}
-            >
+            <Sidebar key={user.id} onDraft={startSurvey} user={user} page={page} logout={logout}>
               {logoutError && <p role="alert">{t(logoutError)}</p>}
               {content()}
             </Sidebar>
@@ -148,6 +159,7 @@ function App() {
         </WorkspaceData>
       </AssistantSession>
     );
+  if (!home && (!error || error.status === 401)) return content();
   return (
     <>
       <Header

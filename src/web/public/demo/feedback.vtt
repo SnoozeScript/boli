@@ -1,0 +1,88 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:02.600
+Start a new survey in Boli.
+
+00:00:02.600 --> 00:00:05.550
+Choose Draft with AI.
+
+00:00:05.550 --> 00:00:10.610
+Ask for five conversational questions about the hackathon.
+
+00:00:10.610 --> 00:00:15.210
+Review the AI draft, including the rating scale and yes or no answers.
+
+00:00:15.210 --> 00:00:18.100
+Apply the draft to the survey.
+
+00:00:18.100 --> 00:00:22.560
+Translate the questions and answer choices into Hindi and Tamil.
+
+00:00:22.560 --> 00:00:27.060
+Review the Hindi version and its answer options.
+
+00:00:27.060 --> 00:00:32.410
+Switch to Tamil and check each question.
+
+00:00:32.410 --> 00:00:34.458
+Save both translations with the English survey.
+
+00:00:34.458 --> 00:00:38.108
+Open Agent setup to review the greeting and supported languages.
+
+00:00:38.108 --> 00:00:41.608
+Check the instructions Boli provides for a Sarvam voice agent.
+
+00:00:41.608 --> 00:00:46.898
+Review the survey title and questions used to test the agent.
+
+00:00:46.898 --> 00:00:50.988
+Return to the Test tab.
+
+00:00:50.988 --> 00:00:53.268
+Switch the survey language to Hindi.
+
+00:00:53.268 --> 00:00:54.738
+Start voice practice with Sarvam speech.
+
+00:00:54.738 --> 00:00:57.348
+Boli — What did you build at the hackathon?
+
+00:00:57.348 --> 00:01:02.957
+Participant — We built a tool that lets people answer surveys by phone.
+
+00:01:02.957 --> 00:01:07.543
+Boli — Did you meet a mentor during the event? Yes or no?
+
+00:01:07.543 --> 00:01:11.770
+Participant — Yes, we met a mentor on the second day.
+
+00:01:11.770 --> 00:01:15.070
+Boli — If you met a mentor, was the session helpful?
+
+00:01:15.070 --> 00:01:21.565
+Boli — 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+
+00:01:21.565 --> 00:01:24.335
+Participant — I’d give it nine out of ten.
+
+00:01:24.335 --> 00:01:28.786
+Boli — What’s one thing we could improve next time?
+
+00:01:28.786 --> 00:01:34.118
+Participant — We could use a little more time to test with real users.
+
+00:01:34.118 --> 00:01:38.218
+Boli — Would you come to our next hackathon? Yes or no?
+
+00:01:38.218 --> 00:01:41.767
+Participant — Yes, definitely. I’d love to come back.
+
+00:01:41.767 --> 00:01:42.777
+Boli — Thank you.
+
+00:01:42.777 --> 00:01:45.327
+Save the five answers as a test response.
+
+00:01:45.327 --> 00:01:52.177
+Open the test run to review the answers Boli captured.

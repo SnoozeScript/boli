@@ -76,12 +76,6 @@ html:not(:lang(en)) .panel-tabs button {
   min-width: 0;
   padding-inline: 5px;
 }
-html:not(:lang(en)) .home :is(.intro h1, .film-intro h2, .walkthrough h2) {
-  overflow-wrap: anywhere;
-  line-height: 1.2;
-  text-wrap: balance;
-  font-family: Georgia, var(--indic), serif;
-}
 html[dir="rtl"] :is(input[type="tel"], input[type="email"], input[type="url"], code, .studio-body) {
   direction: ltr;
 }

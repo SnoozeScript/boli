@@ -23,6 +23,8 @@ import { type FormEvent, useState } from "react";
 import { ThemePicker } from "./Appearance";
 import { LanguagePicker, useTranslation } from "./Language";
 
+import { Brand } from "./pages";
+
 export const authClient = createAuthClient();
 export type Member = typeof authClient.$Infer.Session.user;
 
@@ -133,55 +135,64 @@ export function Login({ signup }: { signup: boolean }) {
   }
   return (
     <main className="auth">
-      <form className="sheet" onSubmit={submit}>
-        <h1>{signup ? t("Create your account") : t("Welcome back")}</h1>
-        <p>
-          {signup
-            ? t("Build voice surveys and keep your responses together.")
-            : t("Sign in to your Boli workspace.")}
-        </p>
-        <fieldset disabled={action.pending}>
-          {signup && (
+      <div className="auth-panel">
+        <nav aria-label={t("Main")}>
+          <Brand />
+          <LanguagePicker />
+        </nav>
+        <form onSubmit={submit}>
+          <h1>{signup ? t("Create your account") : t("Welcome back")}</h1>
+          <p>
+            {signup
+              ? t("Build voice surveys and keep your responses together.")
+              : t("Sign in to your Boli workspace.")}
+          </p>
+          <fieldset disabled={action.pending}>
+            {signup && (
+              <label>
+                {t("Full name")}
+                <input
+                  name="name"
+                  required
+                  autoComplete="name"
+                  maxLength={80}
+                  placeholder={t("Your name")}
+                />
+              </label>
+            )}
             <label>
-              {t("Full name")}
+              {t("Email")}
               <input
-                name="name"
+                type="email"
+                name="email"
                 required
-                autoComplete="name"
-                maxLength={80}
-                placeholder={t("Your name")}
+                autoComplete="email"
+                placeholder="you@example.com"
               />
             </label>
-          )}
-          <label>
-            {t("Email")}
-            <input
-              type="email"
-              name="email"
-              required
-              autoComplete="email"
-              placeholder="you@example.com"
-            />
-          </label>
-          <Password label={t("Password")} name="password" create={signup} />
-          {action.feedback}
-          <button className="cta" type="submit">
-            {action.pending
-              ? signup
-                ? t("Creating account…")
-                : t("Signing in…")
-              : signup
-                ? t("Create account")
-                : t("Sign in")}
-          </button>
-        </fieldset>
-        <p>
-          {signup ? t("Already have an account?") : t("New to Boli?")}{" "}
-          <a href={signup ? "#signin" : "#signup"}>
-            {signup ? t("Sign in") : t("Create an account")}
-          </a>
-        </p>
-      </form>
+            <Password label={t("Password")} name="password" create={signup} />
+            {action.feedback}
+            <button className="cta" type="submit">
+              {action.pending
+                ? signup
+                  ? t("Creating account…")
+                  : t("Signing in…")
+                : signup
+                  ? t("Create account")
+                  : t("Sign in")}
+            </button>
+          </fieldset>
+          <p>
+            {signup ? t("Already have an account?") : t("New to Boli?")}{" "}
+            <a href={signup ? "#signin" : "#signup"}>
+              {signup ? t("Sign in") : t("Create an account")}
+            </a>
+          </p>
+        </form>
+      </div>
+      <div className="auth-art" aria-hidden="true">
+        <div>{t("Surveys you can answer by phone.")}</div>
+      </div>
     </main>
   );
 }

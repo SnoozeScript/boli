@@ -161,7 +161,7 @@ export function LanguageProvider({
   );
 }
 
-function name(l: Language, t: (text: string) => string) {
+export function languageLabel(l: Language, t: (text: string) => string) {
   const native = nativeName(l);
   const localized = t(l);
   return native === localized ? native : `${native} · ${localized}`;
@@ -179,7 +179,7 @@ export function LanguagePicker({ iconOnly = false }: { iconOnly?: boolean }) {
         aria-label={label}
         value={language}
         onValueChange={(selectedValue) => choose(selectedValue as Language)}
-        options={languages.map((l) => ({ value: l, label: name(l, t) }))}
+        options={languages.map((l) => ({ value: l, label: languageLabel(l, t) }))}
       />
     </label>
   );
@@ -190,7 +190,7 @@ export function surveyOptions(t: (text: string) => string, exclude?: Language) {
   function group(label: string, supported: (l: Language) => boolean) {
     return languages
       .filter((l) => l !== exclude && supported(l))
-      .map((l) => ({ value: l, label: name(l, t), group: label }));
+      .map((l) => ({ value: l, label: languageLabel(l, t), group: label }));
   }
   return [
     ...group(t("Calls and audio"), hasCalling),
