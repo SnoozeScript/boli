@@ -30,15 +30,12 @@ test("the homepage leads directly to survey creation and setup", () => {
   );
   expect(html).toContain('href="#home"');
   expect(html).toContain('href="#signin"');
-  expect(html).toContain('aria-label="Navigation"');
-  expect(html).toContain('id="home-menu"');
-  expect(html).toContain('href="https://github.com/SnoozeScript/boli"');
+  expect(html.split("</header>")[0]).not.toMatch(/home-menu|GitHub|Setup guide|Watch demo/);
   expect(html).toContain("Surveys you can answer by phone.");
   expect(html).toContain("basic phone");
   expect(html).toContain('aria-label="Survey language"');
   expect(html).toContain("What would you like to ask?");
   expect(html).toContain("Open builder");
-  expect(html).toContain('href="/docs/"');
   expect(html).not.toContain("lucide-arrow");
   expect(html).toContain("Watch demo");
   expect(html).not.toMatch(/<audio|<dialog|sample call/i);
@@ -77,8 +74,25 @@ test("the workspace links to the dashboard, account settings and sign-out contro
   expect(html).toContain("Sign out");
 });
 
-test("the footer keeps attribution and notices", () => {
+test("the footer links to account actions, the player, tools and resources", () => {
   const html = renderToStaticMarkup(<Footer />);
+  for (const path of [
+    "#home",
+    "#signup",
+    "#signin",
+    "/docs/",
+    "/docs/#models",
+    "/docs/#voice",
+    "/docs/#languages",
+    "/docs/#results",
+    "/docs/#help",
+    "https://github.com/SnoozeScript/boli",
+    "https://github.com/SnoozeScript/boli/issues",
+  ]) {
+    expect(html).toContain(`href="${path}"`);
+  }
+  expect(html).toContain('aria-controls="product-video"');
+  expect(html).toContain("Watch demo");
   expect(html).toContain("Sarvam Year-End Hackathon");
   expect(html).toContain('href="/THIRD_PARTY_NOTICES.md"');
 });
@@ -92,4 +106,11 @@ test("the walkthrough has synchronized Hindi and English tracks for all five rep
   expect(cues(hindi)).toEqual(cues(english));
   expect(hindi.match(/^प्रतिभागी —/gm)).toHaveLength(5);
   expect(english.match(/^Participant —/gm)).toHaveLength(5);
+});
+
+test("the signed-in footer links directly to workspace tools", () => {
+  const html = renderToStaticMarkup(<Footer signedIn />);
+  for (const page of ["dashboard", "studio", "account", "models", "voice", "responses"])
+    expect(html).toContain(`href="#${page}"`);
+  expect(html).not.toMatch(/#signup|#signin/);
 });

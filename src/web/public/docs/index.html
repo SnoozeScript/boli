@@ -8,13 +8,13 @@
   <meta name="description" content="Try a survey without a phone call. Connect personal Sarvam Models and Voice Agents accounts, translate questions and review responses.">
   <link rel="icon" href="/favicon.svg">
   <link rel="stylesheet" href="/docs/guide.css">
+  <link rel="stylesheet" href="/docs/footer.css">
   <script defer src="/docs/guide.js"></script>
 </head>
 <body>
 <header><div>
 <a class="brand" href="/"><img src="/favicon.svg" width="34" height="34" alt="">Boli</a>
 <span>Docs</span>
-<a class="source" href="https://github.com/SnoozeScript/boli">GitHub</a>
 <a class="primary" href="/#dashboard">Open Boli</a>
 </div></header>
 <div class="layout">
@@ -73,14 +73,15 @@
       <span>Set up phone calls<small>Connect a Sarvam voice agent and outbound line.</small></span>
     </a>
   </div>
-  <details class="walkthrough">
-    <summary>Watch the walkthrough <small>39 seconds</small></summary>
-  <figure>
-   <video controls playsinline preload="none" poster="/checkpoint2/poster.webp" aria-label="Create a Hindi survey, edit it and test by voice" src="/checkpoint2/walkthrough.mp4">
-    <track kind="captions" src="/checkpoint2/walkthrough.vtt" srclang="hi" label="हिन्दी">
-   </video>
-   <figcaption><span>Hindi audio · English captions</span><a href="/checkpoint2/">View each step ↗</a></figcaption>
-  </figure>
+  <details class="walkthrough" id="walkthrough">
+    <summary>Watch the demo <small>1 min 52 sec</small></summary>
+    <figure>
+      <video controls playsinline preload="none" poster="/demo/feedback.webp" aria-label="Create a hackathon feedback survey and test it in Hindi" src="/demo/feedback.mp4">
+        <track kind="captions" src="/demo/feedback-hi.vtt" srclang="hi" label="हिन्दी">
+        <track kind="subtitles" src="/demo/feedback.vtt" srclang="en" label="English">
+      </video>
+      <figcaption>Hindi audio · Hindi and English captions</figcaption>
+    </figure>
   </details>
 </section>
 <section id="test">
@@ -294,8 +295,9 @@ bun run dev</code></pre>
   <details><summary>How do I change or remove a connection?</summary><p>Resolve outstanding calls and campaigns first. Open <a href="/#voice">Voice Agents</a> → <b>Edit connection</b>. The form shows your saved settings with a blank key field. Re-enter your workspace key and choose <b>Verify and save</b>, or choose <b>Cancel</b> to discard changes.</p>
   <p>To disconnect, choose <b>Remove connection → Confirm removal</b>. Removing a connection cannot cancel a call already sent to Sarvam. If you created a temporary key, locate that exact key in <a href="https://indus.sarvam.ai/samvaad/settings/api-key">Sarvam → Settings → API keys</a> and choose <b>⋯ → Delete</b> once no other app uses it.</p></details>
 </section>
-<footer><a href="#start">Back to top ↑</a><a href="https://github.com/SnoozeScript/boli/issues">Report an issue ↗</a></footer>
+<div class="topic-pager" hidden></div>
 </main>
 </div>
+<!-- site footer -->
 </body>
 </html>

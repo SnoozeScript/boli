@@ -40,7 +40,6 @@ header > div,
 }
 header > div,
 .brand,
-footer,
 figcaption,
 .path-link {
   display: flex;
@@ -67,14 +66,8 @@ header span {
   letter-spacing: -1px;
   gap: 8px;
 }
-.source {
-  margin-left: auto;
-  color: var(--ink);
-  margin-right: 15px;
-  font-weight: 550;
-  font-size: 14px;
-}
 .primary {
+  margin-left: auto;
   background: #133f33;
   color: white;
   padding: 8px 18px;
@@ -90,6 +83,7 @@ header span {
   display: grid;
   grid-template-columns: 244px minmax(0, 740px);
   column-gap: clamp(44px, 6vw, 90px);
+  margin-bottom: clamp(40px, 6vw, 88px);
   padding-top: 40px;
 }
 nav {
@@ -243,12 +237,10 @@ video {
   background: var(--pale);
 }
 figcaption,
-footer,
 .path-link {
   justify-content: space-between;
 }
-figcaption,
-footer {
+figcaption {
   margin-top: 12px;
   font-size: 13px;
   color: var(--muted);
@@ -442,8 +434,53 @@ summary {
   margin-left: 8px;
   font-size: 13px;
 }
-footer {
-  margin: 26px 0 70px;
+main[data-paged] section {
+  padding: 0 0 32px;
+}
+main[data-paged] h2 {
+  font-size: clamp(34px, 4vw, 50px);
+}
+.topic-pager:not([hidden]) {
+  display: flex;
+  align-items: start;
+  gap: 24px;
+  padding-top: 24px;
+}
+.topic-pager a {
+  color: var(--green);
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
+  max-width: 48%;
+}
+.topic-pager a:hover {
+  text-decoration: underline;
+}
+.topic-pager a[rel="next"] {
+  margin-left: auto;
+  text-align: right;
+}
+.topic-pager small {
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+@media print {
+  main[data-paged] section[hidden] {
+    display: block;
+  }
+  header,
+  nav,
+  .topic-pager:not([hidden]),
+  .site-footer,
+  .copy {
+    display: none;
+  }
+  .layout {
+    display: block;
+  }
+  .snippet pre {
+    max-height: none;
+  }
 }
 @media (max-width: 800px) {
   .layout {
@@ -453,12 +490,6 @@ footer {
   }
   header > div {
     height: 62px;
-  }
-  .source {
-    display: none;
-  }
-  .primary {
-    margin-left: auto;
   }
   nav {
     position: static;

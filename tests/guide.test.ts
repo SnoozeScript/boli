@@ -58,3 +58,24 @@ test("choosing a greeting changes only the opening language", () => {
   expect(guide).not.toContain("Village water");
   expect(guide).not.toContain("hand pump");
 });
+
+test("guide topics, footer links and the Hindi demo work from the docs path", () => {
+  const topics = guide.match(/<nav[\s\S]*?<\/nav>/)?.[0] ?? "";
+  const targets = [...topics.matchAll(/href="#([^"]+)"/g)].map((match) => match[1]);
+  expect(targets).toEqual([...guide.matchAll(/<section id="([^"]+)"/g)].map((match) => match[1]));
+  expect(guide).toContain('class="topic-pager"');
+  expect(guide).toContain('src="/demo/feedback.mp4"');
+  expect(guide).toContain('src="/demo/feedback-hi.vtt"');
+  const footer = guide.split("<footer")[1];
+  for (const path of [
+    "/#home",
+    "/#signup",
+    "/#signin",
+    "#start",
+    "#walkthrough",
+    "#voice",
+    "#results",
+    "#help",
+  ])
+    expect(footer).toContain(`href="${path}"`);
+});

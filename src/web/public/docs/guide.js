@@ -6,32 +6,63 @@ const topics = document.querySelector(".topics");
 const menu = document.querySelector("nav");
 const mobile = matchMedia("(max-width: 800px)");
 topics.hidden = false;
-let current = -1;
-function highlight() {
-  const atEnd = scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
-  const active = atEnd
-    ? links.length - 1
-    : Math.max(
-        0,
-        sections.findLastIndex(
-          (section) => section.getBoundingClientRect().top <= Math.max(138, innerHeight * 0.28),
-        ),
-      );
-  if (active === current) return;
-  links[current]?.removeAttribute("aria-current");
-  current = active;
-  const link = links[active];
-  link.setAttribute("aria-current", "location");
+const main = document.querySelector("main");
+const pager = document.querySelector(".topic-pager");
+const walkthrough = document.querySelector(".walkthrough");
+const video = walkthrough.querySelector("video");
+main.dataset.paged = "";
+
+function showTopic() {
+  const target = document.getElementById(location.hash.slice(1));
+  const section = target?.closest("main > section") ?? sections[0];
+  const current = sections.indexOf(section);
+  sections.forEach((item, index) => {
+    item.hidden = index !== current;
+    if (index === current) links[index].setAttribute("aria-current", "location");
+    else links[index].removeAttribute("aria-current");
+  });
+  if (target === walkthrough) walkthrough.open = true;
+  else if (section !== sections[0]) walkthrough.open = false;
+  if (search.value) {
+    search.value = "";
+    filterTopics();
+  }
+  const link = links[current];
+  document.title = `${link.textContent} · Boli Docs`;
   topics.querySelector("span").textContent = link.textContent;
-  if (!mobile.matches && !link.hidden && !menu.matches(":focus-within")) {
+  if (!mobile.matches && !link.hidden) {
     const top = link.getBoundingClientRect().top - menu.getBoundingClientRect().top;
     if (top < 55 || top + link.offsetHeight > menu.clientHeight)
       menu.scrollTop += top - menu.clientHeight / 2;
   }
+  pager.replaceChildren();
+  for (const [index, label, rel] of [
+    [current - 1, "Previous", "prev"],
+    [current + 1, "Next", "next"],
+  ]) {
+    const destination = links[index];
+    if (!destination) continue;
+    const entry = document.createElement("a");
+    entry.href = destination.hash;
+    entry.rel = rel;
+    const direction = document.createElement("small");
+    direction.textContent = label;
+    entry.append(direction, destination.textContent);
+    pager.append(entry);
+  }
+  pager.hidden = false;
+  // Nested links may have been hidden when the browser tried to scroll to the hash.
+  if (target && target !== section) target.scrollIntoView({ block: "start" });
+  else window.scrollTo(0, 0);
 }
-highlight();
-window.addEventListener("scroll", highlight, { passive: true });
-window.addEventListener("resize", highlight);
+showTopic();
+window.addEventListener("hashchange", showTopic);
+document.querySelector('footer a[href="#walkthrough"]').addEventListener("click", () => {
+  walkthrough.open = true;
+  void video.play().catch(() => {
+    // Native controls are still available.
+  });
+});
 function expand(open) {
   topics.setAttribute("aria-expanded", String(open));
 }
@@ -47,14 +78,15 @@ for (const link of links)
     expand(false);
     if (mobile.matches) topics.focus({ preventScroll: true });
   });
-search.addEventListener("input", () => {
+search.addEventListener("input", filterTopics);
+function filterTopics() {
   const query = search.value.toLowerCase().trim();
   for (const [i, link] of links.entries())
     link.hidden = !`${link.textContent} ${sections[i].textContent}`.toLowerCase().includes(query);
   document.querySelector("nav small").textContent = links.every((link) => link.hidden)
     ? "No matching topics."
     : "";
-});
+}
 document.addEventListener("keydown", (event) => {
   if (
     event.key === "/" &&
@@ -77,8 +109,8 @@ document.addEventListener("keydown", (event) => {
     topics.focus();
   }
 });
-document.querySelector(".walkthrough").addEventListener("toggle", (event) => {
-  if (!event.target.open) event.target.querySelector("video").pause();
+walkthrough.addEventListener("toggle", () => {
+  if (!walkthrough.open) video.pause();
 });
 // Let keyboard users scroll long prompts without adding tab stops for short values.
 const overflow = new ResizeObserver((entries) => {

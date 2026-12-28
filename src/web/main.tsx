@@ -171,7 +171,7 @@ function App() {
       />
       {logoutError && <p role="alert">{t(logoutError)}</p>}
       {content()}
-      <Footer />
+      <Footer signedIn={!!user} />
     </>
   );
 }

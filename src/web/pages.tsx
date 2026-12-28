@@ -22,7 +22,6 @@ import {
   Globe2,
   Languages,
   LogOut,
-  Menu,
   MessageSquareText,
   PhoneCall,
   UserRound,
@@ -33,6 +32,7 @@ import { type CallingLanguage, callingLanguages, hasCalling } from "../shared";
 import { Dropdown } from "./Dropdown";
 import { LanguagePicker, languageLabel, useInterfaceLanguage, useTranslation } from "./Language";
 import mark from "./mark.webp";
+import { SiteFooter } from "./SiteFooter";
 
 export function Brand(props: ComponentProps<"a">) {
   const t = useTranslation();
@@ -68,34 +68,10 @@ export function Header({
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const resources = home && (
-    <>
-      <button
-        type="button"
-        onClick={() => {
-          document.getElementById("home-menu")?.hidePopover();
-          const video = document.querySelector<HTMLVideoElement>("#product-video");
-          video?.focus({ preventScroll: true });
-          video?.scrollIntoView({ block: "center" });
-          void video?.play().catch(() => {
-            // The native controls remain available if playback is blocked.
-          });
-        }}
-      >
-        {t("Watch demo")}
-      </button>
-      <a href="/docs/">{t("Setup guide")}</a>
-      <a href="https://github.com/SnoozeScript/boli" lang="en" dir="ltr">
-        GitHub
-      </a>
-    </>
-  );
-
   return (
     <header data-scrolled={scrolled} className={home ? "home-header" : undefined}>
       <nav aria-label={t("Main")}>
         <Brand />
-        {home && <div className="home-links">{resources}</div>}
         <LanguagePicker />
         {user && !home ? (
           <div className="links">
@@ -124,42 +100,13 @@ export function Header({
             {user ? t("Dashboard") : t("Get started")}
           </a>
         )}
-        {home && (
-          <>
-            <button
-              type="button"
-              className="nav-toggle"
-              popoverTarget="home-menu"
-              aria-label={t("Navigation")}
-            >
-              <Menu aria-hidden="true" />
-            </button>
-            <div id="home-menu" className="home-links" popover="auto">
-              {resources}
-            </div>
-          </>
-        )}
       </nav>
     </header>
   );
 }
 
-export function Footer() {
-  return (
-    <footer>
-      <div className="footer-base">
-        <a href="https://www.sarvam.ai/year-end-hackathon#tracks" lang="en" dir="ltr">
-          Sarvam Year-End Hackathon · Open Initiative
-        </a>
-        <a href="https://github.com/SnoozeScript/boli" lang="en" dir="ltr">
-          GitHub
-        </a>
-        <a href="/THIRD_PARTY_NOTICES.md" lang="en" dir="ltr">
-          Third-party notices
-        </a>
-      </div>
-    </footer>
-  );
+export function Footer({ signedIn = false }: { signedIn?: boolean }) {
+  return <SiteFooter t={useTranslation()} signedIn={signedIn} />;
 }
 
 export function Home({ start }: { start: (form: Form) => void }) {

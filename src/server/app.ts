@@ -125,6 +125,7 @@ export function createApp(db: Database) {
     "checkpoint2/interview.webp",
     "checkpoint2/answers.webp",
     "checkpoint2/boli.vtt",
+    "docs/footer.css",
     "docs/guide.css",
     "docs/guide.js",
     "checkpoint2/voice-test.vtt",

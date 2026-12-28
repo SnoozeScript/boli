@@ -38,8 +38,8 @@ curl -fsS "$base/api/health" | grep -q '"ready"'
 curl -fsS "$base/THIRD_PARTY_NOTICES.md" | cmp - THIRD_PARTY_NOTICES.md
 guide=$(curl -fsSL "$base/docs")
 grep -Fq 'id="voice"' <<< "$guide"
-grep -Fq 'src="/checkpoint2/walkthrough.mp4"' <<< "$guide"
-for asset in guide.css guide.js; do
+grep -Fq 'src="/demo/feedback.mp4"' <<< "$guide"
+for asset in guide.css guide.js footer.css; do
   grep -Fq "/docs/$asset?v=" <<< "$guide"
   curl -fsS "$base/docs/$asset" -o /dev/null
 done
@@ -52,6 +52,10 @@ while IFS= read -r asset; do
 done <<< "$scripts"
 curl -fsS "$base/demo/" | grep -q '<video'
 test "$(curl -fsS -r 0-1 -o /dev/null -w '%{http_code} %{content_type} %{size_download}' "$base/demo/boli-demo.mp4")" = "206 video/mp4 2"
+test "$(curl -fsS -r 0-1 -o /dev/null -w '%{http_code} %{content_type} %{size_download}' "$base/demo/feedback.mp4")" = "206 video/mp4 2"
+for track in feedback feedback-hi; do
+  curl -fsS "$base/demo/$track.vtt" | grep -q '^WEBVTT'
+done
 walkthrough=$(curl -fsSL "$base/checkpoint3")
 grep -Eq 'src="/checkpoint3/boli\.mp4\?v=[0-9a-f]{12}"' <<< "$walkthrough"
 grep -Eq 'src="/checkpoint3/boli\.vtt\?v=[0-9a-f]{12}"' <<< "$walkthrough"
