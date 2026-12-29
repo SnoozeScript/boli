@@ -482,6 +482,22 @@
     padding-inline: 16px;
   }
 }
+@container workspace (width > 680px) {
+  .call-view:has(.call-overview[open]) {
+    overflow-y: auto;
+  }
+  .call-overview[open] ~ .call-columns {
+    flex: 0 0 100%;
+  }
+  .call-overview[open] ~ .call-columns section {
+    overscroll-behavior: auto;
+  }
+  .call-overview[open] ~ .call-columns .call-timeline {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+  }
+}
 @container workspace (max-width: 680px) {
   .call-view {
     height: auto;

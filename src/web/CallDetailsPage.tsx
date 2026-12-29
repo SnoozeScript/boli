@@ -259,7 +259,6 @@ export function CallViewer({ id, surveys, request, onConfirmed }: Props) {
                   ),
               )}
             </dl>
-            {!survey.deletedAt && <a href={`#studio/${survey.id}`}>{t("Open survey")}</a>}
             {call.campaignId && (
               <a href={`#responses/campaign/${call.campaignId}`}>{t("View campaign responses")}</a>
             )}
