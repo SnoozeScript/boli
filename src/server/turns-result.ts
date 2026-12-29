@@ -109,6 +109,7 @@ export function classifyAnswers(
   survey: Draft,
   variables?: Variables,
   participationFieldId?: string | null,
+  onIssue?: (message: string) => void,
 ): TurnResult {
   const form = toForm(survey);
   const result = blank(form);
@@ -138,7 +139,12 @@ export function classifyAnswers(
     const { current, answers } = walk(fields, provided);
     const supplied = present(raw[i]);
     if (current !== field) {
-      if (supplied && substantive(field)) return review();
+      if (supplied && substantive(field)) {
+        onIssue?.(
+          `Q${i + 1} was skipped based on earlier answers. Clear it or correct the earlier answers.`,
+        );
+        return review();
+      }
       continue;
     }
     if (field.kind === "note") {
@@ -146,13 +152,23 @@ export function classifyAnswers(
       continue;
     }
     if (!supplied) {
-      if (requiredNow(field, answers, fields) && raw.slice(i + 1).some(present)) return review();
+      if (requiredNow(field, answers, fields) && raw.slice(i + 1).some(present)) {
+        onIssue?.(`Q${i + 1} is required before later answers can be counted.`);
+        return review();
+      }
       partial = true;
       provided.set(field.id, "");
       continue;
     }
     const answer = answerText(field, raw[i]);
-    if (answer === undefined || answerError(field, answer, answers, fields)) return review();
+    const issue =
+      answer === undefined
+        ? "Check the answer format."
+        : answerError(field, answer, answers, fields);
+    if (answer === undefined || issue) {
+      onIssue?.(`Q${i + 1} · ${issue}`);
+      return review();
+    }
     provided.set(field.id, answer);
   }
   const { answers } = walk(fields, provided);

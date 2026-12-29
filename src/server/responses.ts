@@ -226,12 +226,18 @@ export function responseRoutes(db: Database) {
           } else if (!automatic(f.kind) && f.kind !== "note")
             variables[slot] = body.data.answers[i] ?? "";
         }
-        const result = classifyAnswers(survey, variables, participationId);
+        let issue = "";
+        const result = classifyAnswers(survey, variables, participationId, (message) => {
+          issue = message;
+        });
         if (result.quality !== "complete" && result.quality !== "partial")
           return c.json(
             {
               error:
-                "Check the choices and question order. Leave skipped questions blank and supply at least one answer.",
+                issue ||
+                (result.quality === "review"
+                  ? "Check the survey participation setting."
+                  : "Enter at least one recorded answer."),
             },
             422,
           );

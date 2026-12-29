@@ -14,9 +14,11 @@ import { useEffect, useRef, useState } from "react";
 import { arrayAnswer, automatic, choices, toForm } from "../builder";
 import { type Call, type CallDetails, type Survey, surveyVersion } from "../shared";
 import { CallTimeline, elapsed } from "./CallTimeline";
+import { turnClip } from "./call-timing";
 import type { CallRequest } from "./DirectCall";
 import { useInterfaceLocale, useTranslation } from "./Language";
 import { AnswerList, surveyAnswers } from "./Records";
+import { reviewDraft, translatedDraft, unmatchedChoice } from "./review-choices";
 import "./call-details.css";
 
 export const callHref = (id: string) => `#responses/call/${id}`;
@@ -47,6 +49,7 @@ export function CallViewer({ id, surveys, request, onConfirmed }: Props) {
   const [details, setDetails] = useState<CallDetails>();
   const [recording, setRecording] = useState<{ src: string; blob: Blob }>();
   const audio = useRef<HTMLAudioElement>(null);
+  const clip = useRef<ReturnType<typeof turnClip>>(undefined);
   const transcript = useRef<HTMLOListElement>(null);
   const [starts, setStarts] = useState<number[]>([]);
   const [active, setActive] = useState(-1);
@@ -78,25 +81,51 @@ export function CallViewer({ id, surveys, request, onConfirmed }: Props) {
   }, [active]);
   function jump(index: number) {
     const el = audio.current,
-      start = starts[index];
-    if (!el || start === undefined) return;
+      selected = turnClip(starts, index);
+    if (!el || !selected) return;
     if (index === active && !el.paused) {
       el.pause();
       return;
     }
-    el.currentTime = start;
+    clip.current = selected;
+    el.currentTime = selected.start;
     el.play().catch(() => setError("Could not play the recording."));
   }
   const [error, setError] = useState("");
   const [revision, refresh] = useState(0);
   const [draft, edit] = useState<(string | null)[]>();
+  const matching = useRef<AbortController | null>(null);
+  const [matchingChoices, setMatching] = useState(false);
+  useEffect(() => () => matching.current?.abort(), []);
+  function beginReview() {
+    if (!source || !details || !survey) return;
+    const spoken = call?.spokenLanguage ?? details.language;
+    const initial = reviewDraft(source, fields, details.answers, spoken);
+    edit(initial);
+    const controller = new AbortController();
+    matching.current = controller;
+    const translation = translatedDraft(survey, fields, initial, spoken, controller.signal);
+    if (!translation) return;
+    setMatching(true);
+    void translation
+      .then((next) => {
+        if (!controller.signal.aborted)
+          edit((current) =>
+            current?.map((value, i) => (value === initial[i] ? (next[i] ?? value) : value)),
+          );
+      })
+      .catch(() => {
+        /* Manual choice selection remains available. */
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setMatching(false);
+      });
+  }
   const [sending, send] = useState(false);
   const [issue, report] = useState("");
   const path = `calls/${id}`;
-  const survey = surveyVersion(
-    surveys.find((s) => s.id === call?.surveyId),
-    call?.surveyLanguage,
-  );
+  const source = surveys.find((s) => s.id === call?.surveyId);
+  const survey = surveyVersion(source, call?.surveyLanguage);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -144,6 +173,10 @@ export function CallViewer({ id, surveys, request, onConfirmed }: Props) {
   }, [path, request, revision]);
   async function confirm() {
     if (!call || !draft || sending) return;
+    if (unmatched.length) {
+      document.getElementById(`review-${unmatched[0]}`)?.focus();
+      return;
+    }
     send(true);
     report("");
     try {
@@ -162,6 +195,7 @@ export function CallViewer({ id, surveys, request, onConfirmed }: Props) {
   }
   const review = call?.quality === "review";
   const fields = survey ? toForm(survey).fields : [];
+  const unmatched = fields.flatMap((f, i) => (unmatchedChoice(f, draft?.[i]) ? [i] : []));
   const items =
     details?.messages.map((m) => ({
       name: [m.role === "user" ? "Caller" : "Agent", m.language_name]
@@ -200,7 +234,7 @@ export function CallViewer({ id, surveys, request, onConfirmed }: Props) {
       {call && survey && (
         <>
           <div className="call-title">
-            <span className="call-tag" data-review={review}>
+            <span className="call-tag" data-review={review} data-confirmed={!!call.confirmedAt}>
               {t(callStatus(call))}
             </span>
             <h2 dir="auto">{survey.title}</h2>
@@ -271,10 +305,7 @@ export function CallViewer({ id, surveys, request, onConfirmed }: Props) {
                   Answers <small>({count})</small>
                 </h3>
                 {canConfirm && !draft && (
-                  <button
-                    type="button"
-                    onClick={() => edit(fields.map((_, i) => details?.answers[i] ?? null))}
-                  >
+                  <button type="button" onClick={beginReview}>
                     Review answers
                   </button>
                 )}
@@ -291,11 +322,21 @@ export function CallViewer({ id, surveys, request, onConfirmed }: Props) {
                     void confirm();
                   }}
                 >
+                  {matchingChoices && <p role="status">Matching translated choices…</p>}
+                  {!matchingChoices && unmatched.length > 0 && (
+                    <p role="alert">
+                      Choose a matching option for {unmatched.map((i) => `Q${i + 1}`).join(", ")}.
+                      Use “No answer recorded” only if the caller skipped the question.
+                    </p>
+                  )}
                   {fields.map((f, i) => {
                     if (f.participation || automatic(f.kind) || f.kind === "note") return null;
                     const options = choices(f);
                     const value = draft[i] ?? "";
-                    const change = (v: string) => edit(draft.with(i, v || null));
+                    const change = (v: string) => {
+                      report("");
+                      edit(draft.with(i, v || null));
+                    };
                     const original = details?.answers[i];
                     return (
                       <label key={f.id} htmlFor={`review-${i}`}>
@@ -308,6 +349,7 @@ export function CallViewer({ id, surveys, request, onConfirmed }: Props) {
                         {options.length && !arrayAnswer(f.kind) && !f.other ? (
                           <select
                             id={`review-${i}`}
+                            aria-invalid={unmatched.includes(i)}
                             value={value}
                             onChange={(e) => change(e.target.value)}
                           >
@@ -347,13 +389,19 @@ export function CallViewer({ id, surveys, request, onConfirmed }: Props) {
                       type="button"
                       disabled={sending}
                       onClick={() => {
+                        matching.current?.abort();
+                        setMatching(false);
                         edit(undefined);
                         report("");
                       }}
                     >
                       Cancel
                     </button>
-                    <button className="cta" type="submit" disabled={sending}>
+                    <button
+                      className="cta"
+                      type="submit"
+                      disabled={sending || unmatched.length > 0}
+                    >
                       <Check />
                       {sending ? "Confirming…" : "Confirm response"}
                     </button>
@@ -393,7 +441,7 @@ export function CallViewer({ id, surveys, request, onConfirmed }: Props) {
                     </div>
                     {starts.length > 0 && (
                       <small className="turn-hint">
-                        Select a line to play from there. Times are approximate.
+                        Select a line to play that turn. Times are approximate.
                       </small>
                     )}
                     <div className="turn-event">
@@ -427,7 +475,7 @@ export function CallViewer({ id, surveys, request, onConfirmed }: Props) {
                               onClick={() => jump(i)}
                               title={
                                 start !== undefined
-                                  ? `Play from approximately ${elapsed(start)}`
+                                  ? `Play turn at approximately ${elapsed(start)}`
                                   : undefined
                               }
                             >
@@ -464,6 +512,7 @@ export function CallViewer({ id, surveys, request, onConfirmed }: Props) {
               {recording && details && (
                 <CallTimeline
                   audio={audio}
+                  clip={clip}
                   recording={recording}
                   messages={details.messages}
                   onStarts={setStarts}

@@ -168,7 +168,11 @@ export function ResponseRow({
           </>
         ) : (
           <>
-            {item.confirmedAt && <small>Confirmed</small>}
+            {item.confirmedAt && (
+              <em className="call-tag" data-confirmed="true">
+                Confirmed
+              </em>
+            )}
             {item.quality === "partial" ? t("Partial · ") : ""}
             {count} {count === 1 ? t("answer") : t("answers")}
           </>

@@ -23,6 +23,10 @@
   color: var(--green);
   background: var(--tint);
 }
+.call-tag[data-confirmed="true"] {
+  color: light-dark(#354ca0, #becbff);
+  background: light-dark(#eaf0ff, #283359);
+}
 .call-tag[data-review="true"] {
   color: var(--warning);
   background: color-mix(in srgb, var(--warning) 10%, transparent);
@@ -283,6 +287,9 @@
   background: var(--panel);
   border: 1px solid var(--field-line);
   color: inherit;
+}
+.call-view select[aria-invalid="true"] {
+  border-color: var(--warning);
 }
 .call-view [role="alert"] {
   color: var(--warning);
@@ -551,8 +558,6 @@
   color: var(--warning);
 }
 .records .phone-response small a {
-  position: relative;
-  z-index: 1;
   color: inherit;
   text-decoration: underline;
 }
@@ -570,11 +575,6 @@
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
-}
-.phone-response .call-open::after {
-  content: "";
-  position: absolute;
-  inset: 0;
 }
 .records .phone-response .call-open:is(:hover, :focus-visible) {
   background: var(--ink);

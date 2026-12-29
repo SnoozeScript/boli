@@ -2,7 +2,7 @@
 import { Download, Pause, Play, Volume2, VolumeX } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import type { CallDetails } from "../shared";
-import { speechFrames, turnStarts } from "./call-timing";
+import { speechFrames, type turnClip, turnStarts } from "./call-timing";
 
 export const elapsed = (n: number) =>
   `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, "0")}`;
@@ -25,12 +25,14 @@ export function peaks(input: Float32Array, bars = 172) {
 
 export function CallTimeline({
   audio,
+  clip,
   recording,
   messages,
   onStarts,
   onActive,
 }: {
   audio: RefObject<HTMLAudioElement | null>;
+  clip?: RefObject<ReturnType<typeof turnClip>>;
   recording: { src: string; blob: Blob };
   messages: CallDetails["messages"];
   onStarts: (v: number[]) => void;
@@ -77,6 +79,10 @@ export function CallTimeline({
     function tick() {
       if (!el) return;
       const t = el.currentTime;
+      if (clip?.current && !el.seeking && t >= clip.current.end) {
+        clip.current = undefined;
+        el.pause();
+      }
       const progress = el.duration ? Math.min(100, (t * 100) / el.duration) : 0;
       if (seek.current) seek.current.value = String(t);
       if (marker.current) marker.current.style.transform = `translateX(${progress}%)`;
@@ -85,7 +91,9 @@ export function CallTimeline({
         second = Math.floor(t);
         update(second);
       }
-      const active = el.ended ? -1 : timings.current.findLastIndex((start) => start <= t);
+      const active = el.ended
+        ? -1
+        : (clip?.current?.index ?? timings.current.findLastIndex((start) => start <= t));
       if (active !== previous) {
         onActive(active);
         previous = active;
@@ -109,8 +117,9 @@ export function CallTimeline({
       el.removeEventListener("seeked", tick);
       el.removeEventListener("ended", tick);
     };
-  }, [audio, onActive]);
+  }, [audio, clip, onActive]);
   function toggle() {
+    if (clip) clip.current = undefined;
     const el = audio.current;
     if (!el) return;
     if (el.paused) el.play().catch(() => fail(true));
@@ -171,6 +180,7 @@ export function CallTimeline({
             defaultValue={0}
             disabled={!length}
             onChange={(e) => {
+              if (clip) clip.current = undefined;
               if (audio.current) audio.current.currentTime = Number(e.target.value);
             }}
           />

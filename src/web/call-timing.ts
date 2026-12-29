@@ -94,6 +94,32 @@ export function turnStarts(channels: boolean[][], turns: Turns) {
     turns.filter((t) => t.role !== "user"),
     left,
   );
+  // A stray sound on the caller track can shift every subsequent answer.
+  // Anchor each uninterrupted group of replies to the surrounding prompts.
+  if (agent.length && left.some((v, i) => v && !right[i]) && right.some((v, i) => v && !left[i])) {
+    let prompt = 0;
+    const anchored: number[] = [];
+    for (let i = 0; i < turns.length; ) {
+      if (turns[i]?.role !== "user") {
+        anchored.push(agent[prompt++] ?? -1);
+        i++;
+        continue;
+      }
+      const first = i;
+      while (turns[i]?.role === "user") i++;
+      const from = Math.max(0, Math.round((agent[prompt - 1] ?? 0) / frame));
+      const until = Math.round((agent[prompt] ?? left.length * frame) / frame);
+      const range = left.slice(from, until);
+      // Ignore agent leakage when there is clear independent caller speech.
+      const isolated = range.map((v, j) => v && !right[from + j]);
+      const speech = isolated.some((v, j) => v && isolated[j + 1]) ? isolated : range;
+      const group = split(speech, turns.slice(first, i));
+      if (group.length !== i - first) break;
+      for (const start of group) anchored.push(from * frame + start);
+    }
+    if (anchored.length === turns.length && anchored.every((t, i) => t > (anchored[i - 1] ?? -1)))
+      return anchored;
+  }
   let c = 0;
   let a = 0;
   const starts = turns.map((t) => (t.role === "user" ? caller[c++] : agent[a++]) ?? -1);
@@ -103,4 +129,16 @@ export function turnStarts(channels: boolean[][], turns: Turns) {
     left.map((v, i) => v || !!right[i]),
     turns,
   );
+}
+
+// Allow a short lead-in for quiet consonants without jumping into the prior turn.
+export function turnClip(starts: number[], index: number) {
+  const start = starts[index];
+  if (start === undefined) return;
+  const previous = starts[index - 1] ?? 0;
+  return {
+    index,
+    start: Math.max(start - 0.24, (start + previous) / 2),
+    end: starts[index + 1] ?? Infinity,
+  };
 }
