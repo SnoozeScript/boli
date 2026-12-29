@@ -18,7 +18,6 @@
  */
 
 import {
-  ArrowRight,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -189,7 +188,7 @@ export function ResponseRow({
           href={callHref(item.id)}
           aria-label={`Open call · ${survey.title} · ${new Date(date).toLocaleString(uiLocale)}`}
         >
-          Open call <ArrowRight aria-hidden="true" size={15} />
+          Open call
         </a>
       </div>
     );

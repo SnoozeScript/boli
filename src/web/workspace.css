@@ -929,12 +929,12 @@ body:has(.drawer[open]) {
   max-width: 100%;
 }
 .response-filters {
-  justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 16px;
 }
 .response-filters nav {
+  margin-inline-end: auto;
   padding: 3px;
   border-radius: 99px;
   background: var(--paper);
