@@ -39,3 +39,27 @@ test("caller turns stay between agent prompts despite leading caller noise", () 
   expect(turnClip(starts, 3)?.end).toBe(Infinity);
   expect(turnClip([], 0)).toBeUndefined();
 });
+
+test("a pause in the closing prompt cannot displace a short earlier answer", () => {
+  const agent = Array.from(
+    { length: 260 },
+    (_, i) => i < 50 || (i >= 65 && i < 115) || (i >= 140 && i < 168) || i >= 210,
+  );
+  const caller = agent.map(
+    (_, i) => (i >= 55 && i < 61) || (i >= 120 && i < 135) || (i >= 177 && i < 202),
+  );
+  const starts = turnStarts(
+    [caller, agent],
+    [
+      { role: "assistant", content: "First prompt" },
+      { role: "user", content: "Yes" },
+      { role: "assistant", content: "Second query" },
+      { role: "user", content: "Sounds good" },
+      { role: "assistant", content: "Thank you. Goodbye." },
+    ],
+  );
+  expect(starts[1]).toBeCloseTo(2.16);
+  expect(starts[2]).toBeCloseTo(2.56);
+  expect(starts[3]).toBeCloseTo(4.76);
+  expect(starts[4]).toBeCloseTo(5.56);
+});

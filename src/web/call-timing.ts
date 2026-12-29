@@ -23,12 +23,52 @@ export function speechFrames(samples: Float32Array, sampleRate: number) {
   );
 }
 
+type Gap = { index: number; score: number };
+
+// A caller may interrupt a prompt or speak twice before the next question.
+// For synthesized speech, compare candidate partitions against the relative
+// prompt lengths. Cap the search for unusually long or noisy recordings.
+function promptCuts(gaps: Gap[], turns: Turns, length: number) {
+  if (turns.length < 2 || turns.length > 100 || gaps.length < turns.length) return;
+  const candidates = gaps.slice(0, turns.length * 3).sort((a, b) => a.index - b.index);
+  candidates.push({ index: length, score: 0 });
+  const weights = turns.map((t) => Math.max(4, t.content.trim().length));
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  let paths = [{ end: 0, cost: 0, cuts: [] as number[] }];
+  for (const [i, weight] of weights.entries()) {
+    const expected = (length * weight) / total;
+    const next: typeof paths = [];
+    for (const gap of candidates) {
+      if ((i === weights.length - 1) !== (gap.index === length)) continue;
+      let best: (typeof paths)[number] | undefined,
+        cost = Infinity;
+      for (const path of paths) {
+        if (path.end >= gap.index) break;
+        const ratio = (gap.index - path.end) / expected;
+        const penalty = path.cost + Math.log(ratio) ** 2;
+        if (penalty < cost) {
+          best = path;
+          cost = penalty;
+        }
+      }
+      if (best)
+        next.push({
+          end: gap.index,
+          cost: cost - 0.3 * Math.min(1, gap.score / 40),
+          cuts: [...best.cuts, gap.index],
+        });
+    }
+    paths = next;
+  }
+  return paths[0]?.cuts.slice(0, -1);
+}
+
 // Sarvam returns ordered messages without offsets. Prefer pauses containing
 // speech from the opposite channel over pauses within the same utterance.
 function split(frames: boolean[], turns: Turns, other?: boolean[]) {
   if (!turns.length) return [];
   const voiced: number[] = [];
-  const breaks: { index: number; score: number }[] = [];
+  const breaks: Gap[] = [];
   let overlap = 0;
   for (const [i, active] of frames.entries()) {
     if (!active) {
@@ -42,12 +82,12 @@ function split(frames: boolean[], turns: Turns, other?: boolean[]) {
     overlap = 0;
   }
   if (voiced.length < turns.length) return [];
-  const cuts = new Set(
-    breaks
-      .sort((a, b) => b.score - a.score)
-      .slice(0, turns.length - 1)
-      .map((b) => b.index),
-  );
+  breaks.sort((a, b) => b.score - a.score);
+  const prompts =
+    other && turns.every((t) => t.role !== "user")
+      ? promptCuts(breaks, turns, voiced.length)
+      : undefined;
+  const cuts = new Set(prompts ?? breaks.slice(0, turns.length - 1).map((b) => b.index));
   // With no clear pause, divide voiced time by relative utterance length.
   if (cuts.size < turns.length - 1) {
     const weights = turns.map((t) => Math.max(3, t.content.trim().length));
