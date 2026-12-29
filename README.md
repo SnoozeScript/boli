@@ -16,9 +16,10 @@
   Built for the <strong>Open Initiative</strong> track of the <a href="https://www.sarvam.ai/year-end-hackathon#tracks">Sarvam Year-End Hackathon</a>
 </p>
 
+![Boli drafts a survey, translates it into Hindi and saves five practice answers](docs/assets/boli-walkthrough.gif)
+
 <p align="center">
   <a href="https://boli.snoozescript.dev/docs/#walkthrough">
-    <img src="docs/assets/boli-walkthrough.gif" width="100%" alt="Boli drafts a survey, translates it into Hindi and saves five practice answers"><br>
     <strong>▶ Watch the full demo</strong> · 1 min 52 sec
   </a><br>
   Hindi audio · Hindi and English captions
