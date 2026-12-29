@@ -19,6 +19,7 @@
 
 import { type Form, formSchema } from "../../builder";
 import type { Language } from "../../shared";
+import { scriptMismatches } from "../../survey-language";
 import { useTranslation } from "../Language";
 import { readModelResponse } from "../model-response";
 import { spokenLabels } from "./labels";
@@ -61,6 +62,7 @@ export async function readTranslation(
   if (
     !result.success ||
     result.data.language !== target ||
+    scriptMismatches(result.data, form).length > 0 ||
     result.data.fields.length !== form.fields.length ||
     result.data.fields.some((f, i) => {
       const original = form.fields[i];

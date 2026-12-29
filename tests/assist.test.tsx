@@ -280,3 +280,19 @@ test("documents are separate from the prompt with a hard limit in both assistant
   }
   expect(render({ remote: "Custom" })).toContain('accept=".pdf,.docx,.txt,.md,.csv"');
 });
+
+test("review distinguishes the source language and the next translation step", () => {
+  const html = renderToStaticMarkup(
+    <ReviewDraft
+      draft={survey}
+      source={survey}
+      target="Telugu"
+      open={false}
+      changed={false}
+      apply={() => {}}
+      discard={() => {}}
+    />,
+  );
+  expect(html).toContain("English → Translate to Telugu");
+  expect(html).toContain("Apply draft → Translate");
+});

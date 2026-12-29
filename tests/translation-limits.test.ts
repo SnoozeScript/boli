@@ -112,7 +112,7 @@ test("the translation stream delivers real progress before a validated result", 
   const { post } = workspace(async (input, language, _signal, progress) => {
     progress?.(0.5);
     await finish.promise;
-    return { ...input, language };
+    return { ...input, language, fields: [blank("कहाँ?", "q1")] };
   });
   const response = await post("demo/translate", { form, target: "Hindi" }, true);
   expect(response.headers.get("Content-Type")).toContain("application/x-ndjson");

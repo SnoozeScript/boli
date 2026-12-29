@@ -546,3 +546,40 @@ test("the activity protocol sends tool names and one validated result without ar
     { result: expect.objectContaining({ proposal: { draft: { ...draft, title: "Ready" } } }) },
   ]);
 });
+
+test("editing an English survey in Telugu retries Kannada additions in the source language", async () => {
+  const add = (text: string) => ({
+    name: "editSurvey",
+    input: { surveyId: "current", fields: [{ id: "name", kind: "text", text }] },
+  });
+  const { turn, requests } = await runAgent("Add a name question in Telgu", [
+    add("ನಿಮ್ಮ ಪೂರ್ಣ ಹೆಸರೇನು?"),
+    add("What is your full name?"),
+  ]);
+  expect(JSON.stringify(requests[1]?.messages)).toContain("Write question 3");
+  expect(turn.proposal?.draft.language).toBe("English");
+  expect(turn.proposal?.draft.fields.slice(0, 2)).toEqual(draft.fields);
+  expect(turn.proposal?.draft.fields[2]?.text).toBe("What is your full name?");
+});
+
+test("a blank survey can start in Telugu and rejects Kannada mislabeled as Telugu", async () => {
+  async function generate(text: string) {
+    const client = assistant(
+      { SARVAM_MODELS_API_KEY: "test", BOLI_AI_USER_IDS: "local" },
+      async () =>
+        completion(
+          JSON.stringify({
+            title: "పరిచయం",
+            language: "Telugu",
+            fields: [{ id: "name", text, kind: "text" }],
+          }),
+        ),
+    );
+    return client?.propose("local", {
+      current: { title: "", language: "English", fields: [] },
+      prompt: "Ask for a name in Telugu",
+    });
+  }
+  expect((await generate("మీ పూర్తి పేరు ఏమిటి?"))?.language).toBe("Telugu");
+  await expect(generate("ನಿಮ್ಮ ಪೂರ್ಣ ಹೆಸರೇನು?")).rejects.toThrow("Telugu");
+});

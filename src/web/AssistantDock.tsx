@@ -71,6 +71,7 @@ export default function AssistantDock({
   screen,
   view,
   apply,
+  translate,
   close,
   initialMode,
 }: {
@@ -78,7 +79,8 @@ export default function AssistantDock({
   form?: Form;
   screen: Screen;
   view?: AssistantView;
-  apply: (draft: Form) => void;
+  translate?: (target: Form["language"]) => void;
+  apply: (draft: Form, target?: Form["language"]) => void;
   close: () => void;
   initialMode?: "draft" | "chat";
 }) {
@@ -359,6 +361,7 @@ export default function AssistantDock({
             ).draft
           }
           close={close}
+          translate={translate}
           apply={apply}
         />
       ) : (

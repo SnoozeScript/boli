@@ -72,6 +72,7 @@ import {
   surveyVersion,
   type Workspace,
 } from "../../shared";
+import { scriptMismatches } from "../../survey-language";
 import { ActionButton, ActionTip } from "../ActionTip";
 import AssistantDock from "../AssistantDock";
 import { useAssistantSession } from "../AssistantSession";
@@ -171,6 +172,7 @@ export default function Studio({
     if (error) document.querySelector(".studio [role=alert]")?.scrollIntoView({ block: "nearest" });
   }, [error]);
   const fields = form.fields;
+  const mismatches = useMemo(() => scriptMismatches(form), [form]);
   const questions = useQuestionMotion();
   const callable = phoneCompatible(fields);
   const canDial = live && callable && hasCalling(form.language);
@@ -242,7 +244,9 @@ export default function Studio({
       onSave(survey);
     }
   }
+  const [translationTarget, setTranslationTarget] = useState<Form["language"]>();
   function openTranslation() {
+    setTranslationTarget(undefined);
     if (!valid && assistant === "Sarvam")
       return setError(`${t("Finish the survey before translating it.")} ${t(reason)}`);
     setDialog("translate");
@@ -635,6 +639,12 @@ export default function Studio({
                   {t("Draft with AI")}
                 </button>
               </div>
+              {mismatches.length > 0 && (
+                <small role="status">
+                  {t("Survey language")} · {t(form.language)} · {t("Review")}{" "}
+                  {mismatches.map((n) => `Q${n}`).join(", ")}
+                </small>
+              )}
               {fields.map((f, i) => (
                 <Question
                   key={f.id}
@@ -696,8 +706,20 @@ export default function Studio({
             }}
             initialMode={assistantPanel === "draft" ? "draft" : undefined}
             close={() => setAssistantPanel(false)}
-            apply={(proposal) => {
+            translate={(target) => {
+              setAssistantPanel(false);
+              const version = saved && surveyVersion(existing, target);
+              if (version) return change(toForm(version));
+              openTranslation();
+              setTranslationTarget(target);
+            }}
+            apply={(proposal, target) => {
               change(proposal);
+              if (target && target !== proposal.language) {
+                setTranslationTarget(target);
+                setDialog("translate");
+                setAssistantPanel(false);
+              }
               select(proposal.fields[0]?.id);
               if (narrowRight) setAssistantPanel(false);
               setOutline(false);
@@ -1015,6 +1037,7 @@ export default function Studio({
         ))}
       {dialog === "translate" && (
         <Translation
+          initialTarget={translationTarget}
           save={saveTranslations}
           saveLabel={saved ? "Add languages" : saveLabel}
           stored={saved || rename ? existing?.translations : undefined}

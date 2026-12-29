@@ -49,6 +49,7 @@ import { blank, type Form, fieldNames } from "../../builder";
 import type { ModelProfile } from "../../model-tasks";
 import { speechLocales } from "../../shared";
 import { surveyWarnings } from "../../survey-audit";
+import { requestedSurveyLanguage, translationOnly } from "../../survey-language";
 import { AssistantPicker } from "../AssistantPicker";
 import { ChatHistory } from "../ChatHistory";
 import { extractDocument } from "./document";
@@ -88,7 +89,8 @@ type Props = {
     progress: (name: string) => void,
   ) => Promise<AssistantReply>;
   close: () => void;
-  apply: (form: Form) => void;
+  translate?: (target: Form["language"]) => void;
+  apply: (form: Form, target?: Form["language"]) => void;
   expanded: boolean;
   onExpand?: () => void;
   initialMode?: Mode;
@@ -283,6 +285,7 @@ export async function readBrief(file: File): Promise<Brief> {
 }
 
 export function ReviewDraft({
+  target,
   draft,
   source,
   changed,
@@ -292,6 +295,7 @@ export function ReviewDraft({
   busy = false,
 }: {
   draft: Form;
+  target?: Form["language"];
   source?: Form;
   changed: boolean;
   open: boolean;
@@ -318,6 +322,7 @@ export function ReviewDraft({
       <small>
         {source?.title ? `${t("Editing")} ${source.title}` : t("Draft for review")} ·{" "}
         {t(draft.language)}
+        {target && ` → ${t("Translate to")} ${t(target)}`}
       </small>
       <h3>{draft.title}</h3>
       <ol>
@@ -451,6 +456,7 @@ export function ReviewDraft({
           onClick={() => apply(draft)}
         >
           {open ? t("Open in builder") : t("Apply draft")}
+          {target && ` → ${t("Translate")}`}
         </button>
       </div>
     </section>
@@ -483,6 +489,7 @@ export function Assist({
   routes,
   generate,
   chat,
+  translate,
   close,
   apply,
   expanded,
@@ -511,6 +518,7 @@ export function Assist({
     AssistantProposal & {
       messageIndex: number;
       request: string;
+      target?: Form["language"];
       basis: string;
       activity?: string[];
     }
@@ -742,15 +750,31 @@ export function Assist({
   }
   async function send() {
     if (!ready || job.current || stale || listening || !outgoing || over) return;
-    const controller = new AbortController();
-    job.current = controller;
-    const { signal } = controller;
     const first = form.fields[0];
     const empty =
       form.fields.length === 1 &&
       first &&
       JSON.stringify(first) === JSON.stringify(blank("", first.id));
     const current = proposal?.draft ?? (empty ? { ...form, fields: [] } : form);
+    const explicit = requestedSurveyLanguage(outgoing);
+    const requested = explicit ?? proposal?.target;
+    const target =
+      !pageLabel && current.fields.length && requested !== current.language ? requested : undefined;
+    if (explicit && translate && mode !== "chat" && translationOnly(outgoing)) {
+      if (proposal) {
+        setProposal({ ...proposal, target });
+        setPrompt("");
+        return;
+      }
+      if (!brief && target) {
+        translate(target);
+        setPrompt("");
+        return;
+      }
+    }
+    const controller = new AbortController();
+    job.current = controller;
+    const { signal } = controller;
     const selectedQuestionId = current.fields.find((f) => f.id === form.fields[selected]?.id)?.id;
     following.current = true;
     setBusy(activeMode);
@@ -768,6 +792,7 @@ export function Assist({
             source: proposal ? proposal.source : current.fields.length ? current : undefined,
             messageIndex: messages.length,
             request: outgoing,
+            target,
             basis,
           });
       } else {
@@ -803,6 +828,7 @@ export function Assist({
             activity: [...new Set([...(proposal?.activity ?? []), ...(reply.activity ?? [])])],
             messageIndex: messages.length,
             request: outgoing,
+            target,
             basis,
           });
         } else {
@@ -1043,6 +1069,7 @@ export function Assist({
                 <ReviewDraft
                   source={proposal.source}
                   draft={proposal.draft}
+                  target={proposal.target}
                   changed={stale}
                   busy={!!busy || listening}
                   open={!!pageLabel}
@@ -1052,7 +1079,7 @@ export function Assist({
                     setPrompt(proposal.request);
                   }}
                   apply={(draft) => {
-                    apply(draft);
+                    apply(draft, proposal.target);
                     // Leave the review state before the new form becomes the
                     // next editing target. Restore all the refinement turns.
                     setProposal(undefined);

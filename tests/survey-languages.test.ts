@@ -25,6 +25,7 @@ import { database, migrate } from "../src/server/db";
 import { user } from "../src/server/schema";
 import { surveys } from "../src/server/surveys";
 import { callingLanguages, type Survey, surveyLanguages, surveyVersion } from "../src/shared";
+import { requestedSurveyLanguage, scriptMismatches, translationOnly } from "../src/survey-language";
 import { readTranslation } from "../src/web/builder/TranslatedSurvey";
 
 const english: Form = {
@@ -154,3 +155,36 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
     }
   },
 );
+
+test("a Telugu preview cannot silently accept Kannada wording", async () => {
+  const version = {
+    ...english,
+    language: "Telugu",
+    fields: [{ ...english.fields[0], text: "ನಿಮ್ಮ ಹೆಸರೇನು?", options: ["PG", "UG"] }],
+  };
+  await expect(readTranslation(Response.json(version), english, "Telugu")).rejects.toThrow(
+    "validated",
+  );
+  version.fields = [{ ...english.fields[0], text: "మీ విద్యార్హత ఏమిటి?", options: ["PG", "UG"] }];
+  expect((await readTranslation(Response.json(version), english, "Telugu")).fields[0]?.id).toBe(
+    "q1",
+  );
+});
+
+test("translation commands stay distinct from additions and mentions", () => {
+  expect(requestedSurveyLanguage("Do it in telgu")).toBe("Telugu");
+  expect(requestedSurveyLanguage("Translate to తెలుగు")).toBe("Telugu");
+  expect(requestedSurveyLanguage("తెలుగులో ప్రశ్నలు అడగండి")).toBe("Telugu");
+  expect(requestedSurveyLanguage("Ask if they speak Telugu")).toBeUndefined();
+  expect(requestedSurveyLanguage("Ask in Telugu or in Kannada")).toBeUndefined();
+  expect(translationOnly("Translate this survey to Telugu")).toBe(true);
+  expect(translationOnly("Add 3 questions in Telugu")).toBe(false);
+});
+
+test("flag legacy mixed wording without blocking edits to another question", () => {
+  const mixed = { ...english, fields: [...english.fields, blank("ನಿಮ್ಮ ಹೆಸರೇನು?", "q2")] };
+  expect(scriptMismatches(mixed)).toEqual([2]);
+  expect(
+    scriptMismatches({ ...mixed, fields: [...mixed.fields, blank("Where?", "q3")] }, mixed),
+  ).toEqual([]);
+});

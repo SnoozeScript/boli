@@ -116,11 +116,13 @@ export function Translation({
   close,
   save,
   stored = [],
+  initialTarget,
   saveLabel,
   enabled,
 }: Props & {
   save: (versions: Form[]) => Promise<void>;
   stored?: Form[];
+  initialTarget?: Language;
   saveLabel: string;
   enabled: boolean;
 }) {
@@ -128,7 +130,9 @@ export function Translation({
 
   const available = [form.language, ...stored.map((version) => version.language)];
   const choices = languages.filter((l) => !available.includes(l));
-  const [targets, setTargets] = useState<Language[]>([]);
+  const [targets, setTargets] = useState<Language[]>(
+    initialTarget && choices.includes(initialTarget) ? [initialTarget] : [],
+  );
   const [review, setReview] = useState<Language>();
   const [progress, setProgress] = useState<{ language: Language; fraction: number }>();
   const [results, setResults] = useState<Partial<Record<Language, Form>>>({});

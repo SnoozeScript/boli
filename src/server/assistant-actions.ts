@@ -24,6 +24,7 @@ import type { AssistantProposal, Discussion } from "../assistant";
 import { proposedField, validatedProposal } from "../assistant-schema";
 import { type Form, field, formSchema, mapRules, multiValue, toForm } from "../builder";
 import { surveyWarnings } from "../survey-audit";
+import { requestedSurveyLanguage, wordingError } from "../survey-language";
 import { examples, inspectSurvey, testSurvey } from "./assistant-inspect";
 import { type WorkspaceScope, workspaceTools } from "./assistant-tools";
 import type { Database } from "./db";
@@ -231,7 +232,10 @@ export function assistantTurn(
   scope: WorkspaceScope = {},
   progress?: (name: string) => void,
 ) {
+  const requested = requestedSurveyLanguage(input.messages.at(-1)?.content ?? "");
+  const language = !input.current.fields.length && requested ? requested : input.current.language;
   const turn: {
+    builderLanguage?: string;
     tools: ToolSet;
     activity: string[];
     proposal?: AssistantProposal;
@@ -243,6 +247,7 @@ export function assistantTurn(
     includeAnswers: boolean;
     document: boolean;
   } = {
+    builderLanguage: builder ? language : undefined,
     tools: input.document
       ? {}
       : workspaceTools(db, uid, { includeAnswers: input.includeAnswers === true }, scope),
@@ -257,7 +262,7 @@ export function assistantTurn(
   async function resolve(id?: string) {
     if (id === "current" || !id) {
       if (turn.working) return turn.working.draft;
-      if (builder) return input.current;
+      if (builder) return { ...input.current, language };
       if (id === "current") return;
       id = scope.surveyId;
     }
@@ -320,6 +325,8 @@ export function assistantTurn(
     if (!result.draft) return { error: result.error };
     if (turn.proposal) return { error: "Only one proposal per message." };
     const draft = result.draft;
+    const error = wordingError(draft, source);
+    if (error) return { error };
     if (source && isDeepStrictEqual(source, draft))
       return { error: "The proposed survey is unchanged." };
     if (more) {
@@ -345,8 +352,8 @@ export function assistantTurn(
         if (turn.working) return { error: "Edit the working survey using current." };
         if (JSON.stringify(draft).includes("[redacted]"))
           return { error: "Remove redaction markers. Use editSurvey to preserve private details." };
-        if (builder && draft.language !== input.current.language)
-          return { error: "Use the selected builder language." };
+        if (builder && draft.language !== language)
+          return { error: `Use ${language} for the whole survey.` };
         return stage(
           validate(draft),
           iterative && continueEditing,
