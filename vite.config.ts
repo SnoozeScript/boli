@@ -59,12 +59,12 @@ export default defineConfig({
               : source,
           );
         }
-        for (const folder of ["checkpoint2", "checkpoint3", "docs"]) {
+        for (const folder of ["demo", "checkpoint2", "checkpoint3", "docs"]) {
           const page = join(dir, folder, "index.html");
           // The CDN also caches MP4s. Keep the walkthrough, its poster and
           // its caption track together when replacing a clip at the same URL.
           const html = readFileSync(page, "utf8").replace(
-            /\/(?:checkpoint2|checkpoint3|docs)\/[\w-]+\.(?:css|js|webp)(?=")|\/checkpoint3\/[\w-]+\.(?:mp4|vtt)(?=")/g,
+            /\/(?:demo|checkpoint2|checkpoint3|docs)\/[\w-]+\.(?:css|js|webp)(?=")|\/(?:demo|checkpoint3)\/[\w-]+\.(?:mp4|vtt)(?=")/g,
             (url) => {
               const hash = createHash("sha256")
                 .update(readFileSync(join(dir, url)))

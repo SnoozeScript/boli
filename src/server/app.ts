@@ -121,6 +121,7 @@ export function createApp(db: Database) {
     "apple-touch-icon.png",
     "demo/index.html",
     "demo/en.vtt",
+    "demo/hi.vtt",
     "demo/feedback.vtt",
     "demo/feedback-hi.vtt",
     "demo/feedback.webp",

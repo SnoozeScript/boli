@@ -50,7 +50,7 @@ async function localizeRecording() {
   }
   document.title = t(document.title);
   const track = document.querySelector<HTMLTrackElement>('track[srclang="en"]');
-  if (track) {
+  if (track && !track.hasAttribute("data-fixed-language")) {
     track.srclang = speechLocales[language];
     track.label = nativeName(language);
     if (track.readyState === track.LOADED) localizeCaptions(track, t);

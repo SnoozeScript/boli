@@ -50,10 +50,12 @@ scripts=$(grep -Eo '/assets/[^"]+\.js' <<< "$page")
 while IFS= read -r asset; do
   curl -fsS "$base$asset" -o /dev/null
 done <<< "$scripts"
-curl -fsS "$base/demo/" | grep -q '<video'
+demo=$(curl -fsS "$base/demo/")
+grep -Eq 'src="/demo/boli-demo\.mp4\?v=[0-9a-f]{12}"' <<< "$demo"
+grep -Fq 'poster="/demo/poster.webp?v=' <<< "$demo"
 test "$(curl -fsS -r 0-1 -o /dev/null -w '%{http_code} %{content_type} %{size_download}' "$base/demo/boli-demo.mp4")" = "206 video/mp4 2"
 test "$(curl -fsS -r 0-1 -o /dev/null -w '%{http_code} %{content_type} %{size_download}' "$base/demo/feedback.mp4")" = "206 video/mp4 2"
-for track in feedback feedback-hi; do
+for track in en hi feedback feedback-hi; do
   curl -fsS "$base/demo/$track.vtt" | grep -q '^WEBVTT'
 done
 walkthrough=$(curl -fsSL "$base/checkpoint3")

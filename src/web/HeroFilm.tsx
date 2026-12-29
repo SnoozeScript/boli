@@ -19,16 +19,13 @@
 
 import { Pause, Play, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { nativeName } from "../language";
-import { localizeCaptions } from "./catalog";
-import poster from "./film-intro.webp";
-import { useInterfaceLanguage, useInterfaceLocale, useTranslation } from "./Language";
+import { useTranslation } from "./Language";
 import "./hero-film.css";
+
+const poster = "/demo/poster.webp";
 
 export function HeroFilm() {
   const t = useTranslation();
-  const language = useInterfaceLanguage();
-  const locale = useInterfaceLocale();
 
   const player = useRef<HTMLVideoElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -66,11 +63,7 @@ export function HeroFilm() {
         <h2 id="film-title">
           {t("Boli in")} <em>{t("action")}</em>
         </h2>
-        <p>
-          {t(
-            "A village is planning a digital skills workshop. See how local trainers use a phone survey to decide what to teach.",
-          )}
-        </p>
+        <p>{t("Run phone surveys in the language people speak at home.")}</p>
         <div className="film-action">
           {unavailable ? (
             <a className="cta" href="/demo/#title">
@@ -88,7 +81,7 @@ export function HeroFilm() {
               {playing ? t("Pause video") : t("Play video")}
             </button>
           )}
-          {!unavailable && <small>0:36</small>}
+          {!unavailable && <small>1:04</small>}
         </div>
       </div>
       <div className="film-frame">
@@ -99,11 +92,11 @@ export function HeroFilm() {
           <button
             className="film-poster"
             type="button"
-            aria-label={t("Play Digital skills for everyone")}
+            aria-label={t("Watch the Boli demo")}
             aria-controls="boli-film"
             onClick={watch}
           >
-            <img src={poster} alt="" width="1280" height="720" loading="lazy" />
+            <img src={poster} alt="" width="1920" height="1080" loading="lazy" />
             <Play aria-hidden="true" />
           </button>
         )}
@@ -120,7 +113,7 @@ export function HeroFilm() {
             <video
               id="boli-film"
               ref={player}
-              aria-label={t("Digital skills for everyone, a Boli phone survey")}
+              aria-label={t("Run phone surveys in the language people speak at home.")}
               src="/demo/boli-demo.mp4"
               poster={poster}
               width="1920"
@@ -133,14 +126,8 @@ export function HeroFilm() {
               onEnded={() => setPlaying(false)}
               onError={() => setUnavailable(true)}
             >
-              <track
-                key={locale}
-                kind="captions"
-                src="/demo/en.vtt"
-                srcLang={locale}
-                label={nativeName(language)}
-                onLoad={(event) => localizeCaptions(event.currentTarget, t)}
-              />
+              <track kind="captions" src="/demo/en.vtt" srcLang="en" label="English" />
+              <track kind="captions" src="/demo/hi.vtt" srcLang="hi" label="हिन्दी" />
             </video>
           </div>
         )}

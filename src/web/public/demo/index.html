@@ -22,8 +22,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Digital skills for everyone · Boli</title>
-    <meta name="description" content="Watch a village use Boli phone surveys to plan a digital skills program. A 36-second animated demo in Hindi and English.">
+    <title>Boli · AI voice surveys on any phone</title>
+    <meta name="description" content="What if a survey could call you? Meet Boli, an open-source platform for AI voice surveys in 11 languages. Hear a sample conversation in Hindi.">
     <meta name="theme-color" content="#fcfaf5">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="stylesheet" href="/demo/player.css">
@@ -43,22 +43,25 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
         height="1080"
         controls
         playsinline
-        autoplay
+        preload="none"
       >
-        <track kind="captions" src="/demo/en.vtt" srclang="en" label="English">
+        <track kind="captions" src="/demo/en.vtt" srclang="en" label="English" data-fixed-language>
+        <track kind="captions" src="/demo/hi.vtt" srclang="hi" label="हिन्दी">
         <a href="/demo/boli-demo.mp4">Watch the Boli demo</a>
       </video>
       <section>
-        <h1 id="title">Digital skills <em>for everyone</em></h1>
-        <p>36 seconds · Hindi with English translations · Music only</p>
+        <h1 id="title">Surveys you can answer by phone.</h1>
+        <p lang="en">1 min 4 sec · Hindi sample call · English and Hindi captions</p>
       </section>
       <details>
-        <summary>Read the story</summary>
-        <p>A village is planning a digital skills program. The organizers use Boli to turn a short brief into a phone survey. They ask everyone if they’ve used a phone for work or study. People who say yes get a follow-up about how they used it.</p>
-        <p>Everyone gets the same final question. In a sample call, a farmer answers in Hindi.</p>
-        <p><strong>Boli</strong> · <span lang="hi">आपको क्या सीखना है?</span><br>What would you like to learn?</p>
-        <p><strong>Farmer</strong> · <span lang="hi">घर से ही मंडी के भाव पता करना।</span><br>How to check crop prices from home.</p>
-        <p>A shopkeeper wants to send digital receipts. A student wants to apply for scholarships online. Local trainers use these three ideas to plan practical lessons.</p>
+        <summary lang="en">About the film</summary>
+        <div lang="en">
+          <p>Boli turns a prompt into a voice survey. Teams can schedule calls in 11 languages and review answers alongside the conversation. Respondents only need a phone.</p>
+          <p>In this sample, a workshop participant gives a rating of 9 out of 10. Her suggestion tells the organizers what to change.</p>
+          <p><strong>Boli</strong> · <span lang="hi">अगली बार हम एक ऐसी चीज़ क्या कर सकते हैं जिससे हम सुधार कर सकें?</span><br>What’s one thing we could improve next time?</p>
+          <p><strong>Participant</strong> · <span lang="hi">हमें असली यूज़र्स के साथ टेस्ट करने के लिए थोड़ा और समय मिलना चाहिए।</span><br>We could use a little more time to test with real users.</p>
+          <p>The film uses illustrative data and a recorded sample from Boli’s voice test.</p>
+        </div>
       </details>
     </main>
   </body>
