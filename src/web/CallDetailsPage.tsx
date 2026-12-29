@@ -12,11 +12,11 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { arrayAnswer, automatic, choices, toForm } from "../builder";
-import { type Call, type CallDetails, type Survey, surveyVersion } from "../shared";
+import { type Call, type CallDetails, type Survey, surveyVersion, type Workspace } from "../shared";
 import { CallLoader } from "./CallLoader";
 import { CallTimeline, elapsed } from "./CallTimeline";
 import { turnClip } from "./call-timing";
-import type { CallRequest } from "./DirectCall";
+import { CallAgain, type CallRequest } from "./DirectCall";
 import { useInterfaceLocale, useTranslation } from "./Language";
 import { AnswerList, surveyAnswers } from "./Records";
 import { reviewDraft, translatedDraft, unmatchedChoice } from "./review-choices";
@@ -44,10 +44,11 @@ type Props = {
   id: string;
   surveys: Survey[];
   request: CallRequest;
+  agent?: Workspace["liveAgent"];
   fromHistory?: boolean;
   onConfirmed: () => void;
 };
-export function CallViewer({ id, surveys, request, onConfirmed, fromHistory }: Props) {
+export function CallViewer({ agent, id, surveys, request, onConfirmed, fromHistory }: Props) {
   const t = useTranslation();
   const locale = useInterfaceLocale();
   const [call, setCall] = useState<Call>();
@@ -130,6 +131,7 @@ export function CallViewer({ id, surveys, request, onConfirmed, fromHistory }: P
   const [sending, send] = useState(false);
   const [issue, report] = useState("");
   const path = `calls/${id}`;
+  const attemptTime = call?.attempts?.find((a) => a.id === id)?.at ?? call?.createdAt;
   const source = surveys.find((s) => s.id === call?.surveyId);
   const survey = surveyVersion(source, call?.surveyLanguage);
   useEffect(() => {
@@ -150,6 +152,9 @@ export function CallViewer({ id, surveys, request, onConfirmed, fromHistory }: P
       }
       if (
         (next.mediaAvailable && !next.mediaComplete) ||
+        next.retryAt ||
+        next.queued ||
+        ["pending", "submitted"].includes(next.attempts?.at(-1)?.status ?? "") ||
         ["pending", "submitted"].includes(next.status)
       )
         timer = setTimeout(() => read().catch(fail), 15000);
@@ -204,6 +209,11 @@ export function CallViewer({ id, surveys, request, onConfirmed, fromHistory }: P
       send(false);
     }
   }
+  const missed =
+    fromHistory &&
+    !!call?.attempts?.length &&
+    !call.mediaAvailable &&
+    (call.status === "busy" || call.status === "no_answer");
   const review = call?.quality === "review";
   const fields = !fromHistory && survey ? toForm(survey).fields : [];
   const unmatched = fields.flatMap((f, i) => (unmatchedChoice(f, draft?.[i]) ? [i] : []));
@@ -251,7 +261,7 @@ export function CallViewer({ id, surveys, request, onConfirmed, fromHistory }: P
         <>
           <div className="call-title">
             {fromHistory ? (
-              <time dateTime={call.createdAt}>{date(call.createdAt)}</time>
+              <time dateTime={attemptTime}>{date(attemptTime ?? call.createdAt)}</time>
             ) : (
               <span className="call-tag" data-review={review} data-confirmed={!!call.confirmedAt}>
                 {t(callStatus(call))}
@@ -259,6 +269,44 @@ export function CallViewer({ id, surveys, request, onConfirmed, fromHistory }: P
             )}
             <h2 dir="auto">{survey.title}</h2>
           </div>
+          {fromHistory &&
+            !!call.attempts?.length &&
+            (call.attempts.length > 1 || call.status !== "connected") && (
+              <div className="call-attempts" data-missed={missed}>
+                <strong>
+                  {call.attempts.length} {call.attempts.length === 1 ? "attempt" : "attempts"}
+                </strong>
+                {call.attempts.map((a, i) => (
+                  <a
+                    key={a.id}
+                    href={`#calls/${a.id}`}
+                    aria-current={a.id === call.id ? "page" : undefined}
+                  >
+                    <b>
+                      {i + 1} · {t(a.status.replaceAll("_", " "))}
+                    </b>
+                    <time dateTime={a.at}>{date(a.at)}</time>
+                  </a>
+                ))}
+                {call.retryAt ? (
+                  <span className="retry-note">Next retry · {date(call.retryAt)}</span>
+                ) : call.queued ? (
+                  <span>Retry queued</span>
+                ) : null}
+                {call.canRetry && agent && !survey.deletedAt && (
+                  <CallAgain
+                    agent={agent}
+                    call={call}
+                    survey={survey}
+                    request={request}
+                    refresh={() => {
+                      refresh((x) => x + 1);
+                      onConfirmed();
+                    }}
+                  />
+                )}
+              </div>
+            )}
           {!fromHistory && (
             <details className="call-overview">
               <summary>
@@ -322,7 +370,7 @@ export function CallViewer({ id, surveys, request, onConfirmed, fromHistory }: P
             </details>
           )}
           {call.mediaError && <p role="status">{call.mediaError} Automatic retry scheduled.</p>}
-          <div className="call-columns">
+          <div className="call-columns" hidden={missed}>
             {!fromHistory && (
               <section className="call-answers" aria-label="Survey answers">
                 <div className="call-tools">
@@ -533,7 +581,13 @@ export function CallViewer({ id, surveys, request, onConfirmed, fromHistory }: P
                     {call.mediaAvailable && !details ? (
                       !error && <CallLoader compact label="Waiting for call details…" />
                     ) : (
-                      <p>No transcript available.</p>
+                      <p>
+                        {call.status === "no_answer"
+                          ? "No one answered."
+                          : call.status === "busy"
+                            ? "The line was busy."
+                            : "No transcript available."}
+                      </p>
                     )}
                   </div>
                 )}

@@ -206,7 +206,8 @@
 .dashboard[data-overview="true"] .search {
   width: min(100%, 240px);
 }
-#survey-list-title {
+#survey-list-title,
+#trash-title {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -333,7 +334,7 @@
 .dashboard .survey-action :where(button) + button {
   margin-inline-start: 8px;
 }
-.trash-item,
+.trash-actions,
 .trash-notice,
 .trash-confirmation > div:last-child {
   display: flex;
@@ -350,10 +351,73 @@
 .trash-empty p {
   margin: 0;
 }
-.trash-item {
-  padding: 14px 8px;
-  justify-content: space-between;
+#trash-title {
+  margin: 0 0 16px;
+}
+.trash-list,
+.trash-empty {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: clip;
+}
+.trash-list table {
+  width: 100%;
+  border-spacing: 0;
+  text-align: start;
+}
+.trash-list :where(th, td) {
+  text-align: start;
+  padding: 14px 20px;
+  font-size: 15px;
+}
+.trash-list thead :where(th) {
+  background: var(--hover);
+  padding-block: 11px;
+  font-weight: 500;
+}
+.trash-list thead :where(th:last-child) {
+  text-align: end;
+}
+.trash-list thead :where(th),
+.trash-list time {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.trash-item > * {
   border-top: 1px solid var(--line);
+}
+.trash-item > :where(th) {
+  width: 46%;
+}
+.trash-actions {
+  justify-content: flex-end;
+  gap: 8px;
+}
+.trash-list .trash-actions button {
+  gap: 6px;
+  padding: 7px 12px;
+  min-height: 34px;
+  font-size: 13px;
+  font-weight: 550;
+  border-radius: 20px;
+}
+.trash-actions .restore-survey {
+  color: var(--green);
+  background: var(--tint);
+  border: 1px solid transparent;
+}
+.trash-actions .restore-survey:hover:not(:disabled) {
+  border-color: currentColor;
+}
+.trash-actions .purge-survey {
+  background: transparent;
+  color: var(--danger);
+  border: 0;
+}
+.trash-actions .purge-survey:hover:not(:disabled) {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
 }
 .trash-name {
   min-width: 0;
@@ -366,18 +430,41 @@
   color: var(--muted);
   font-weight: 400;
 }
-.trash-item .trash-name {
-  flex: 1;
-}
-.trash-item .plain.purge-survey {
-  color: var(--danger);
-}
-@media (max-width: 640px) {
-  .trash-item {
-    flex-wrap: wrap;
+@container workspace (max-width: 800px) {
+  .trash-list thead {
+    display: none;
   }
-  .trash-item .trash-name {
-    flex-basis: 100%;
+  .trash-list :is(table, tbody) {
+    display: block;
+  }
+  .trash-item {
+    display: grid;
+    gap: 4px;
+    padding: 16px;
+  }
+  .trash-item + .trash-item {
+    border-top: 1px solid var(--line);
+  }
+  .trash-list .trash-item > * {
+    border: 0;
+    padding: 0;
+    width: auto;
+    min-width: 0;
+  }
+  .trash-actions {
+    justify-content: start;
+    flex-wrap: wrap;
+    margin-top: 8px;
+  }
+  .trash-list .trash-actions button {
+    max-width: 100%;
+    white-space: normal;
+    padding-inline: 9px;
+  }
+}
+@media (pointer: coarse) {
+  .trash-list .trash-actions button {
+    min-height: 44px;
   }
 }
 .trash-confirmation {
@@ -426,8 +513,7 @@
 .dashboard .trash-notice button {
   flex-shrink: 0;
 }
-.trash-notice .plain,
-.trash-item .plain {
+.trash-notice .plain {
   color: var(--green);
   font-weight: 550;
   padding-inline: 10px;

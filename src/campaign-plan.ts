@@ -29,6 +29,18 @@ export function windowMinutes(count: number) {
   return Math.max(2, Math.ceil(count / (attemptsPerSecond * 60)));
 }
 
+// Reserve time for dialing the list, with five minutes of slack for a slow
+// start. A campaign cannot cross midnight in either its own zone or IST.
+export function dialingEnd(from: string, zone: Zone, count: number, closeIST = "24:00") {
+  if (!from) return "";
+  const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+  const start = minutes(from);
+  const ist = (start + (zone === "UTC" ? 330 : 0)) % 1440;
+  const available = Math.min(1439 - start, minutes(closeIST) - ist);
+  const end = start + Math.max(0, Math.min(available, windowMinutes(count) + 5));
+  return `${String(Math.floor(end / 60)).padStart(2, "0")}:${String(end % 60).padStart(2, "0")}`;
+}
+
 export function callingWindow({
   date,
   from,

@@ -53,7 +53,13 @@ import { ActionButton } from "./ActionTip";
 import { Dialog } from "./builder/Dialog";
 import { callStatus } from "./CallDetailsPage";
 import { CallLoader } from "./CallLoader";
-import { CallPreviewNotice, type CallRequest, DirectCall, hasResponse } from "./DirectCall";
+import {
+  CallAgain,
+  CallPreviewNotice,
+  type CallRequest,
+  DirectCall,
+  hasResponse,
+} from "./DirectCall";
 import { DispatchPanel } from "./DispatchPanel";
 import { Dropdown } from "./Dropdown";
 import { surveyOptions, useInterfaceLocale, useTranslation } from "./Language";
@@ -605,7 +611,9 @@ export function Dashboard({
             <Records calls>
               {visibleCalls.map((call) => {
                 const survey = surveyVersion(byId.get(call.surveyId), call.surveyLanguage);
-                return (
+                const attempt = call.attempts?.findIndex((a) => a.id === call.id) ?? -1;
+                const at = call.attempts?.[attempt]?.at ?? call.createdAt;
+                const entry = (
                   <a key={call.id} className="call-entry" href={`#calls/${call.id}`}>
                     <div>
                       <b dir="auto">{survey?.title ?? t("Survey")}</b>
@@ -616,7 +624,22 @@ export function Dashboard({
                           : call.mode === "phone"
                             ? t("Phone")
                             : t("Practice")}
+                        {attempt >= 0 &&
+                          call.attempts &&
+                          (call.attempts.length > 1 || call.status !== "connected") &&
+                          (call.attempts.length === 1
+                            ? " · 1 attempt"
+                            : ` · Attempt ${attempt + 1} of ${call.attempts.length}`)}
                       </small>
+                      {call.retryAt && call.attempts?.at(-1)?.id === call.id && (
+                        <small>
+                          Next retry ·{" "}
+                          {new Date(call.retryAt).toLocaleString(uiLocale, {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                          })}
+                        </small>
+                      )}
                     </div>
                     <span data-connected={call.status === "connected"}>
                       {t(call.status.replaceAll("_", " "))}
@@ -625,13 +648,31 @@ export function Dashboard({
                       )}
                       {call.confirmedAt && <small>{t(callStatus(call))}</small>}
                     </span>
-                    <time dateTime={call.createdAt}>
-                      {new Date(call.createdAt).toLocaleString(uiLocale, {
+                    <time dateTime={at}>
+                      {new Date(at).toLocaleString(uiLocale, {
                         dateStyle: "medium",
                         timeStyle: "short",
                       })}
                     </time>
                   </a>
+                );
+                return call.canRetry &&
+                  workspace.live &&
+                  workspace.liveAgent &&
+                  survey &&
+                  !survey.deletedAt ? (
+                  <div key={call.id} className="retry-row">
+                    {entry}
+                    <CallAgain
+                      call={call}
+                      agent={workspace.liveAgent}
+                      survey={survey}
+                      request={request}
+                      refresh={refresh}
+                    />
+                  </div>
+                ) : (
+                  entry
                 );
               })}
             </Records>
@@ -646,6 +687,8 @@ export function Dashboard({
       {selected && (
         <DirectCall
           key={`${selected.id}:${workspace.liveAgent?.binding}`}
+          canTranslate={workspace.assistant === "Sarvam"}
+          onSurvey={onSurvey}
           survey={selected}
           agent={workspace.liveAgent}
           request={request}

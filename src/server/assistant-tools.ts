@@ -32,6 +32,7 @@ import {
   toForm,
 } from "../builder";
 import { type ResponseFilter, responsePageSize } from "../shared";
+import { reportingCampaign } from "./attempt-history";
 import type { Database } from "./db";
 import { hasResponse, phoneCallFilter } from "./responses";
 import { calls, campaigns, modelProfiles, surveysTable as surveys } from "./schema";
@@ -207,7 +208,7 @@ export function workspaceTools(
       // and replace them with placeholders before returning tool results.
       selection === "visible" && !id ? eq(surveys.ownerId, uid) : owned(id ?? undefined),
       eq(calls.mode, source),
-      campaignId ? eq(calls.campaignId, campaignId) : undefined,
+      campaignId ? eq(reportingCampaign, campaignId) : undefined,
       selection === "attempts"
         ? undefined
         : selection === "visible" && source === "phone"
@@ -389,7 +390,7 @@ export function workspaceTools(
           .leftJoin(
             calls,
             and(
-              eq(calls.campaignId, campaigns.id),
+              eq(reportingCampaign, campaigns.id),
               eq(calls.surveyId, campaigns.surveyId),
               eq(calls.mode, "phone"),
             ),

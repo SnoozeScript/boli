@@ -19,7 +19,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { discussion, proposalRequest } from "../assistant";
@@ -37,16 +37,19 @@ import {
   threadRequest,
   threadRoutes,
 } from "./assistant-threads";
+import { series, withAttempts } from "./attempt-history";
 import type { Auth } from "./auth";
 import { mediaColumns, mediaRoutes } from "./call-media";
 import { campaignClient, campaignRoutes } from "./campaigns";
 import type { Database } from "./db";
 import { demoRoutes } from "./demo";
 import {
+  clearRetry,
   type DispatchConfig,
   dispatchConfig,
   dispatchRoutes,
   queueDirect,
+  retryFields,
   suppressRun,
 } from "./dispatch";
 import { modelConfig, modelId } from "./model-config";
@@ -59,6 +62,7 @@ import {
   callMedia,
   calls,
   campaigns,
+  dispatchInvitations,
   dispatchJobs,
   surveysTable as table,
   turnSessions,
@@ -94,6 +98,8 @@ const invalidTranslation = {
   error: "The translation could not be validated. Your survey is unchanged.",
 };
 const start = z.object({
+  ...retryFields,
+  retryOf: z.uuid().optional(),
   language: z.enum(languages).optional(),
   mode: z.literal("phone"),
   id: z.uuid(),
@@ -180,6 +186,7 @@ export function surveys(
   api.route("/workspace/demo", demoRoutes(ai, models.speech, models.analysis));
   api.route("/workspace", mediaRoutes(db, process.env.SARVAM_DISPATCH_KEY));
   const summary = {
+    series,
     ...mediaColumns,
     reason: dispatchJobs.reason,
     id: calls.id,
@@ -207,12 +214,15 @@ export function surveys(
     const [row] = await db
       .select(summary)
       .from(calls)
+      .leftJoin(dispatchInvitations, eq(dispatchInvitations.runId, calls.runId))
       .innerJoin(table, eq(table.id, calls.surveyId))
       .leftJoin(dispatchJobs, eq(dispatchJobs.id, calls.id))
       .where(
         and(eq(table.ownerId, c.get("userId")), eq(calls.mode, "phone"), eq(calls.id, id.data)),
       );
-    return row ? c.json(row) : c.json({ error: "Call not found." }, 404);
+    return row
+      ? c.json((await withAttempts(db, c.get("userId"), [row]))[0])
+      : c.json({ error: "Call not found." }, 404);
   });
   api.get("/workspace/data", async (c) => {
     const id = c.get("userId");
@@ -234,6 +244,7 @@ export function surveys(
     const history = await db
       .select(summary)
       .from(calls)
+      .leftJoin(dispatchInvitations, eq(dispatchInvitations.runId, calls.runId))
       .innerJoin(table, eq(table.id, calls.surveyId))
       .leftJoin(dispatchJobs, eq(dispatchJobs.id, calls.id))
       .where(and(owner, eq(calls.mode, "phone")))
@@ -242,7 +253,7 @@ export function surveys(
     return c.json({
       surveys: all.filter((s) => !s.deletedAt),
       deletedSurveys: deletedSurveys.length ? deletedSurveys : undefined,
-      calls: history,
+      calls: await withAttempts(db, id, history),
       analysis: report || turn ? { report, turn } : undefined,
       assistant: profiles.some((profile) => profile.speech)
         ? "Sarvam"
@@ -506,6 +517,19 @@ export function surveys(
             },
             409,
           );
+        if (deleting)
+          await tx
+            .update(dispatchInvitations)
+            .set(clearRetry)
+            .where(
+              inArray(
+                dispatchInvitations.jobId,
+                tx
+                  .select({ id: dispatchJobs.id })
+                  .from(dispatchJobs)
+                  .where(eq(dispatchJobs.surveyId, row.id)),
+              ),
+            );
         if (action === "purge") {
           // Media and turn events cascade. Keep dispatch accounting and opt-outs intact.
           await tx.delete(turnSessions).where(eq(turnSessions.surveyId, row.id));
@@ -594,6 +618,8 @@ export function surveys(
     const { dial, dispatch } = await calling(c.get("userId"));
     if (!dial) return c.json({ error: "Phone calls are disabled" }, 503);
     if (dispatch) return queueDirect(c, db, dispatch, survey, input);
+    if (input.retryOf || input.maxRetries)
+      return c.json({ error: "Retries require the dispatch worker." }, 503);
     // Reserve the client-generated request ID before dialing. Never retry an ambiguous delivery.
     const token = randomBytes(32).toString("hex");
     const reserved = await db.transaction(async (tx) => {

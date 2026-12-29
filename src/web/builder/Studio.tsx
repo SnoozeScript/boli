@@ -978,6 +978,8 @@ export default function Studio({
       {dialog === "direct" && canDial && saved && existing && (
         <DirectCall
           key={agent?.binding}
+          canTranslate={assistant === "Sarvam"}
+          onSurvey={onSurvey}
           survey={existing}
           initialLanguage={form.language}
           request={request}

@@ -18,12 +18,13 @@
  */
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { missedCall } from "../retries";
 import { surveyVersion } from "../shared";
 import type { Database } from "./db";
-import { recoverCohort, settleDispatch } from "./dispatch";
+import { clearRetry, recoverCohort, settleDispatch } from "./dispatch";
 import { resultSchema, transcript } from "./sarvam";
 import {
   callMedia,
@@ -374,6 +375,31 @@ export async function ingestResult(db: Database, ev: Event, source: Source) {
         createdAt: finish,
       });
     if (job && !campaign) await settleDispatch(tx, job.id, ev.attempt);
+    if (job && runId && ev.status) {
+      const retryAt = new Date(
+        Math.max(
+          job.end.getTime(),
+          (values.finishedAt ?? finish).getTime() + job.retryMinutes * 60000,
+        ),
+      );
+      const eligible =
+        job.maxRetries > 0 && missedCall(values) && !terminal(result?.quality ?? null);
+      await tx
+        .update(dispatchInvitations)
+        .set(eligible ? { retryAt } : clearRetry)
+        .where(
+          and(
+            eq(dispatchInvitations.runId, runId),
+            eligible
+              ? and(
+                  gt(dispatchInvitations.retryUntil, retryAt),
+                  isNotNull(dispatchInvitations.encryptedPhone),
+                  isNull(dispatchInvitations.retryAt),
+                )
+              : undefined,
+          ),
+        );
+    }
     if (campaign)
       await tx
         .update(resultsInbox)

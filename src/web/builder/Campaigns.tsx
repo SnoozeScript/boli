@@ -19,12 +19,21 @@
 
 import { PhoneOutgoing, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { callingWindow, windowError, windowMinutes, type Zone, zones } from "../../campaign-plan";
+import {
+  callingWindow,
+  dialingEnd,
+  windowError,
+  windowMinutes,
+  type Zone,
+  zones,
+} from "../../campaign-plan";
+import { defaultRetries } from "../../retries";
 import { type Call, type CallPause, type Language, type Survey, surveyVersion } from "../../shared";
 import { CallLoader } from "../CallLoader";
 import {
   type CallLanguageMode,
   CallLanguagePicker,
+  CallModeSwitch,
   CallPreviewNotice,
   type CallRequest,
   DirectCall,
@@ -33,10 +42,12 @@ import { Dropdown } from "../Dropdown";
 import { useInterfaceLocale, useTranslation } from "../Language";
 import { Participation } from "../Participation";
 import { campaignResponsesHref } from "../ResponsesPage";
+import { RetryOptions } from "../RetryOptions";
 import { CampaignTranslation } from "./CampaignTranslation";
 import { Dialog } from "./Dialog";
 import { RecipientList } from "./RecipientList";
 import { type RecipientSource, recipients } from "./recipient-import";
+import "./builder.css";
 import "./campaigns.css";
 
 type Campaign = {
@@ -59,6 +70,7 @@ type Campaign = {
   rejectedRecords?: number | null;
 };
 type Details = {
+  closeIST?: string;
   agent: { phone: string; version: number; binding: string; turnTools?: boolean };
   campaigns: Campaign[];
 };
@@ -129,6 +141,7 @@ export function campaignPollDelay(c: Campaign) {
 }
 
 export function Campaigns({
+  bulkMode,
   id,
   title,
   language: initialLanguage,
@@ -143,6 +156,7 @@ export function Campaigns({
   close,
   request,
 }: {
+  bulkMode?: { active: boolean; onSingle: () => void };
   id: string;
   title: string;
   language: Language;
@@ -170,6 +184,7 @@ export function Campaigns({
   const [data, setData] = useState<Details>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [retries, setRetries] = useState(defaultRetries);
   const [consented, setConsented] = useState(false);
   const [participation, setParticipation] = useState<string>();
   const [submitted, setSubmitted] = useState(false);
@@ -179,17 +194,16 @@ export function Campaigns({
     name: title.slice(0, 80),
     date: "",
     from: "",
-    to: "",
     timezone: "Asia/Kolkata" as Zone,
   });
   const list = useMemo(() => recipients(source), [source]);
   const count = list.phones.length;
   const [scheduled, setScheduled] = useState<boolean>();
   const single = !!original && count === 1 && !list.error;
-  const direct = single && !(scheduled ?? !!(fields.date || fields.from || fields.to));
-  const { start, end } = callingWindow(fields);
-  const timing =
-    !direct && fields.date && fields.from && fields.to && windowError(start, end, count);
+  const direct = !bulkMode && single && !(scheduled ?? !!(fields.date || fields.from));
+  const to = dialingEnd(fields.from, fields.timezone, count, data?.closeIST);
+  const { start, end } = callingWindow({ ...fields, to });
+  const timing = !direct && fields.date && fields.from && windowError(start, end, count);
   const timingLabel =
     timing &&
     (timing.startsWith("Allow at least ")
@@ -202,9 +216,14 @@ export function Campaigns({
     (live && !agent?.binding) ||
     !count ||
     !!list.error ||
-    (!direct && (!fields.date || !fields.from || !fields.to || !fields.name.trim() || !!timing));
+    (!direct && (!fields.date || !fields.from || !fields.name.trim() || !!timing));
 
   useEffect(() => {
+    if (bulkMode?.active === false) {
+      setData(undefined);
+      setError("");
+      return;
+    }
     if (!live || !details) return;
     let active = true;
     request<Details>(details)
@@ -217,7 +236,7 @@ export function Campaigns({
     return () => {
       active = false;
     };
-  }, [live, request, details]);
+  }, [bulkMode?.active, live, request, details]);
 
   const refresh = useCallback(
     async (check?: string) => {
@@ -252,10 +271,12 @@ export function Campaigns({
     try {
       await request(path, {
         ...fields,
+        to,
         language,
         phones: list.phones,
         id: key,
         consent: true,
+        ...retries,
         agentBinding: agent.binding,
         participationFieldId: agent.turnTools ? participation : undefined,
       });
@@ -270,6 +291,7 @@ export function Campaigns({
     }
   }
 
+  if (bulkMode?.active === false) return null;
   if (view === "direct" && original && single)
     return (
       <DirectCall
@@ -305,12 +327,15 @@ export function Campaigns({
 
   return (
     <Dialog
-      title={t("Call campaigns")}
+      title={bulkMode ? t("Call") : t("Call campaigns")}
       close={close}
       pending={busy && (view === "review" || !surveyId)}
     >
+      {bulkMode && view === "edit" && (
+        <CallModeSwitch bulk disabled={busy} change={bulkMode.onSingle} />
+      )}
       <div className="campaign-panel">
-        {live && (
+        {live && !bulkMode && (
           <div className="campaign-nav">
             {!submitted && (
               <button
@@ -437,9 +462,11 @@ export function Campaigns({
             {agent?.binding ? (
               <>
                 <p>
-                  {t(
-                    "Boli queues your request for Sarvam to dial during this window, up to one number per second with no retries. If Sarvam rejects some numbers, it can still call the rest. Manage scheduled calls in Sarvam.",
-                  )}
+                  {retries.maxRetries
+                    ? `Up to ${count * (retries.maxRetries + 1)} paid attempts across ${count} recipients. Busy or unanswered numbers get up to ${retries.maxRetries} retries, at least ${retries.retryMinutes} minutes apart, after the initial dialing window and within calling hours.`
+                    : t(
+                        "Boli queues your request for Sarvam to dial during this window, up to one number per second with no retries. If Sarvam rejects some numbers, it can still call the rest. Manage scheduled calls in Sarvam.",
+                      )}
                 </p>
                 {agent.turnTools && (
                   <small>{t("Language switches may incur Sarvam translation charges.")}</small>
@@ -536,7 +563,7 @@ export function Campaigns({
               busy={busy}
               setBusy={setBusy}
             />
-            {single && (
+            {single && !bulkMode && (
               <div className="campaign-nav">
                 <button
                   type="button"
@@ -571,6 +598,17 @@ export function Campaigns({
                     />
                   </label>
                   <label>
+                    {t("Start")}
+                    <input
+                      type="time"
+                      required
+                      value={fields.from}
+                      onChange={(e) => setFields({ ...fields, from: e.target.value })}
+                    />
+                  </label>
+                </div>
+                <div className="row">
+                  <label>
                     {t("Time zone")}
                     <Dropdown
                       value={fields.timezone}
@@ -584,34 +622,25 @@ export function Campaigns({
                     />
                   </label>
                 </div>
-                <div className="row">
-                  <label>
-                    {t("Start")}
-                    <input
-                      type="time"
-                      required
-                      value={fields.from}
-                      onChange={(e) => setFields({ ...fields, from: e.target.value })}
-                    />
-                  </label>
-                  <label>
-                    {t("End")}
-                    <input
-                      type="time"
-                      required
-                      value={fields.to}
-                      onChange={(e) => setFields({ ...fields, to: e.target.value })}
-                    />
-                  </label>
-                </div>
                 {timing ? (
                   <p role="alert">{timingLabel}</p>
-                ) : (
-                  <small>
-                    {t("Allow at least")} {windowMinutes(count)} {t("minutes on the same day.")}
+                ) : fields.date && fields.from && count > 0 && !list.error ? (
+                  <small aria-live="polite">
+                    {uiLocale.startsWith("en") ? "Dialing window" : t("Schedule calls")} ·{" "}
+                    {fields.from}–{to} {zones[fields.timezone]}
                   </small>
-                )}
+                ) : null}
               </>
+            )}
+            {live && !direct && (
+              <RetryOptions
+                value={retries}
+                disabled={busy}
+                change={(v) => {
+                  setRetries(v);
+                  setConsented(false);
+                }}
+              />
             )}
             <div className="row">
               {live && surveyId && !data && !error ? (

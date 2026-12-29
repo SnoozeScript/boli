@@ -25,7 +25,12 @@ import { dispatchConfig } from "./dispatch";
 import { expireDispatch, runDispatch } from "./dispatch-worker";
 import { cleanup, reconcile } from "./reconcile";
 import { sarvam } from "./sarvam";
-import { dispatchJobs as jobs, syncState, voiceProfiles } from "./schema";
+import {
+  dispatchInvitations as invites,
+  dispatchJobs as jobs,
+  syncState,
+  voiceProfiles,
+} from "./schema";
 import { voiceEnvironment } from "./voice-profile";
 
 const env = process.env;
@@ -84,6 +89,13 @@ async function personal(task: "outbound" | "dnd" | "analytics") {
                 .from(jobs)
                 .where(
                   or(
+                    inArray(
+                      jobs.id,
+                      db
+                        .select({ id: invites.jobId })
+                        .from(invites)
+                        .where(lte(invites.retryAt, now)),
+                    ),
                     and(eq(jobs.state, "queued"), lte(jobs.dueAt, now)),
                     and(inArray(jobs.state, ["leased", "sending"]), lte(jobs.leaseUntil, now)),
                   ),

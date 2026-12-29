@@ -126,6 +126,10 @@ export type CallDetails = {
   answers: (string | null)[];
 };
 export type Call = {
+  attempts?: { id: string; at: string; status: string }[];
+  retryAt?: string | null;
+  queued?: boolean;
+  canRetry?: boolean;
   capturedCount?: number | null;
   confirmedAt?: string | null;
   finishedAt?: string | null;

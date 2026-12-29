@@ -17,11 +17,13 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { ArrowUpRight, PhoneOff, PhoneOutgoing, RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowUpRight, CalendarClock, PhoneOff, PhoneOutgoing, RefreshCw } from "lucide-react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { phoneCompatible } from "../builder";
 import { internationalNumber } from "../campaign-plan";
 import { decimalDigits } from "../language";
+import { defaultRetries, type RetrySettings } from "../retries";
 import {
   type Call,
   type CallPause,
@@ -33,17 +35,22 @@ import {
   type Workspace,
 } from "../shared";
 import { Dialog } from "./builder/Dialog";
+import { CallLoader } from "./CallLoader";
 import { Dropdown } from "./Dropdown";
-import { surveyOptions, useTranslation } from "./Language";
+import { surveyOptions, useInterfaceLanguage, useTranslation } from "./Language";
 import { Participation } from "./Participation";
+import { RetryOptions } from "./RetryOptions";
 
 export type CallRequest = <T>(path: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
 type Props = {
   survey: Survey;
+  canTranslate?: boolean;
+  onSurvey?: (survey: Survey) => void;
   request: CallRequest;
   agent?: Workspace["liveAgent"];
   onUpdate?: (call: Call) => void;
   back?: () => void;
+  retryOf?: string;
   initialPhone?: string;
   initialLanguage?: Language;
   initialMode?: CallLanguageMode;
@@ -89,7 +96,12 @@ export function prepareCall(survey: Survey, request: CallRequest, agent?: Worksp
     get reason() {
       return reason;
     },
-    submit(phone: string, consent: boolean, participationFieldId?: string) {
+    submit(
+      phone: string,
+      consent: boolean,
+      participationFieldId?: string,
+      options?: RetrySettings & { retryOf?: string },
+    ) {
       if (blocked || submitted || !consent || !internationalNumber.test(phone)) return;
       submitted = true;
       return request<{ id: string }>(
@@ -100,6 +112,7 @@ export function prepareCall(survey: Survey, request: CallRequest, agent?: Worksp
           language: survey.language,
           phone,
           consent,
+          ...options,
           ...(agent ? { agentBinding: agent.binding } : {}),
           ...(participationFieldId ? { participationFieldId } : {}),
         },
@@ -281,13 +294,53 @@ export function CallLanguagePicker({
   );
 }
 
+const BulkCalls = lazy(async () => ({ default: (await import("./builder/Campaigns")).Campaigns }));
+
+export function CallModeSwitch({
+  bulk,
+  change,
+  disabled,
+}: {
+  bulk: boolean;
+  change: () => void;
+  disabled: boolean;
+}) {
+  const t = useTranslation();
+  const english = useInterfaceLanguage() === "English";
+  return (
+    <fieldset className="call-mode" aria-label={t("Calls")}>
+      <button
+        type="button"
+        aria-pressed={!bulk}
+        disabled={disabled}
+        onClick={bulk ? change : undefined}
+      >
+        <PhoneOutgoing aria-hidden="true" />
+        {english ? "Single call" : t("Direct call")}
+      </button>
+      <button
+        type="button"
+        aria-pressed={bulk}
+        disabled={disabled}
+        onClick={!bulk ? change : undefined}
+      >
+        <CalendarClock aria-hidden="true" />
+        {english ? "Schedule bulk calls" : t("Schedule calls")}
+      </button>
+    </fieldset>
+  );
+}
+
 export function DirectCall({
+  canTranslate,
+  onSurvey,
   survey: original,
   request,
   onUpdate,
   close,
   agent,
   back,
+  retryOf,
   initialPhone = "",
   initialLanguage,
   initialMode = "auto",
@@ -295,6 +348,10 @@ export function DirectCall({
   callPause,
 }: Props) {
   const t = useTranslation();
+  const [retries, setRetries] = useState(
+    retryOf ? { ...defaultRetries, maxRetries: 0 } : defaultRetries,
+  );
+  const [bulk, setBulk] = useState<boolean>();
   const choices = surveyLanguages(original).filter(hasCalling);
   const greeting = initialLanguage ?? choices[0] ?? original.language;
   const [mode, setMode] = useState(initialMode);
@@ -345,15 +402,42 @@ export function DirectCall({
 
   async function submit() {
     if (previewOnly) return;
-    const result = attempt.submit(phone, consent, field);
+    const result = attempt.submit(
+      phone,
+      consent,
+      field,
+      agent ? { ...retries, retryOf } : undefined,
+    );
     if (!result) return;
     setSending(true);
     setSubmitted(await result);
     setSending(false);
   }
 
-  return (
-    <Dialog title={status ? t("Call status") : t("Direct call")} close={close} pending={sending}>
+  const singleDialog = (
+    <Dialog
+      title={
+        status
+          ? t("Call status")
+          : retryOf
+            ? "Call again"
+            : back || previewOnly
+              ? t("Direct call")
+              : t("Call")
+      }
+      close={close}
+      pending={sending}
+    >
+      {!status && !retryOf && !back && !previewOnly && !attempt.blocked && (
+        <CallModeSwitch
+          bulk={false}
+          disabled={sending}
+          change={() => {
+            setConsent(false);
+            setBulk(true);
+          }}
+        />
+      )}
       <div className="direct-call">
         <div className="call-survey">
           <b>{survey.title}</b>
@@ -363,7 +447,7 @@ export function DirectCall({
             {status && ` · ${t("to")} •••• ${phone.slice(-4)}`}
           </small>
         </div>
-        {!status && !attempt.blocked && (
+        {!status && !retryOf && !attempt.blocked && (
           <CallLanguagePicker
             greeting={greeting}
             mode={mode}
@@ -397,6 +481,7 @@ export function DirectCall({
         ) : status ? (
           <>
             <CallResult survey={survey} status={status} call={call} />
+            {call?.retryAt && <small>Next retry · {new Date(call.retryAt).toLocaleString()}</small>}
             {attempt.reason && <p role="alert">{t(attempt.reason)}</p>}
             {error && <p role="alert">{t(error)}</p>}
             {!complete && (
@@ -458,6 +543,7 @@ export function DirectCall({
               />
             </label>
             <small id="phone-format">
+              {retryOf && "Re-enter the original number. This replaces any pending retry. "}
               {t("Include + and the country code, with 8–15 digits in total.")}
             </small>
             {agent && (
@@ -472,6 +558,16 @@ export function DirectCall({
                 value={field}
                 onChange={(id) => {
                   setField(id);
+                  setConsent(false);
+                }}
+              />
+            )}
+            {agent && (
+              <RetryOptions
+                value={retries}
+                disabled={sending}
+                change={(v) => {
+                  setRetries(v);
                   setConsent(false);
                 }}
               />
@@ -503,5 +599,73 @@ export function DirectCall({
         )}
       </div>
     </Dialog>
+  );
+  return (
+    <>
+      {bulk !== undefined && (
+        <Suspense
+          fallback={
+            <Dialog title={t("Schedule calls")} close={close}>
+              <CallLoader />
+            </Dialog>
+          }
+        >
+          <BulkCalls
+            id={original.id}
+            title={original.title}
+            survey={original}
+            language={greeting}
+            live
+            request={request}
+            canTranslate={canTranslate}
+            onSurvey={onSurvey}
+            close={close}
+            bulkMode={{ active: bulk, onSingle: () => setBulk(false) }}
+          />
+        </Suspense>
+      )}
+      {!bulk && singleDialog}
+    </>
+  );
+}
+
+export function CallAgain({
+  call,
+  agent,
+  request,
+  survey,
+  refresh,
+}: {
+  call: Call;
+  agent: Workspace["liveAgent"];
+  request: CallRequest;
+  survey: Survey;
+  refresh: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="call-again" type="button" onClick={() => setOpen(true)}>
+        <PhoneOutgoing size={15} aria-hidden="true" />
+        Call again
+      </button>
+      {open &&
+        createPortal(
+          <div className="dashboard" style={{ display: "contents" }}>
+            <DirectCall
+              retryOf={call.id}
+              initialLanguage={call.surveyLanguage ?? undefined}
+              agent={agent}
+              survey={survey}
+              request={request}
+              close={() => {
+                setOpen(false);
+                refresh();
+              }}
+            />
+          </div>,
+          document.querySelector(".shell") ?? document.body,
+        )}
+    </>
   );
 }

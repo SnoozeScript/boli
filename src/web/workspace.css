@@ -1116,6 +1116,47 @@ body:has(.drawer[open]) {
 body:has(.dashboard dialog[open]) {
   overflow: hidden;
 }
+.builder-dialog:has(.call-mode) {
+  width: min(94%, 560px);
+}
+.call-mode {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  background: var(--paper);
+  border-radius: 12px;
+  padding: 4px;
+  gap: 4px;
+  margin: 16px 0;
+}
+.builder-dialog .call-mode button {
+  min-height: 36px;
+  padding: 6px 8px;
+  white-space: normal;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--muted);
+  border: 0;
+  background: transparent;
+  border-radius: 9px;
+}
+.builder-dialog .call-mode button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 1px 4px #0002;
+}
+.call-mode button[aria-pressed="false"]:hover:not(:disabled) {
+  color: var(--ink);
+}
+.call-mode svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 460px) {
+  .call-mode svg {
+    display: none;
+  }
+}
 .direct-call,
 .direct-call form {
   display: grid;

@@ -233,6 +233,7 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
       <CallViewer
         key={page}
         id={callId}
+        agent={workspace.live ? workspace.liveAgent : undefined}
         fromHistory={!responses}
         surveys={workspace.surveys.concat(workspace.deletedSurveys ?? [])}
         request={request}

@@ -22,7 +22,7 @@ import { useState } from "react";
 import { type Survey, surveyLanguages } from "../shared";
 import { Dialog } from "./builder/Dialog";
 import type { CallRequest } from "./DirectCall";
-import { useTranslation } from "./Language";
+import { useInterfaceLocale, useTranslation } from "./Language";
 
 function SurveyName({ survey }: { survey: Survey }) {
   const t = useTranslation();
@@ -52,6 +52,7 @@ export function SurveyTrash({
   busy: boolean;
 }) {
   const t = useTranslation();
+  const locale = useInterfaceLocale();
   const [saving, setSaving] = useState<string>();
   const [purging, setPurging] = useState<Survey>();
   const selected = purging ?? removing;
@@ -147,13 +148,11 @@ export function SurveyTrash({
         </Dialog>
       )}
       {showList && (
-        <section className="history survey-trash">
-          <div className="row">
-            <h2>
-              {t("Trash")} <span className="survey-total">{surveys.length}</span>
-            </h2>
-          </div>
-          {!surveys.length && (
+        <section className="survey-trash">
+          <h2 id="trash-title">
+            {t("Trash")} <span className="survey-total">{surveys.length}</span>
+          </h2>
+          {!surveys.length ? (
             <div className="trash-empty">
               <Trash2 aria-hidden="true" />
               <p>{t("Trash is empty.")}</p>
@@ -161,36 +160,66 @@ export function SurveyTrash({
                 {t("View all surveys")}
               </a>
             </div>
-          )}
-          {surveys.map((survey) => (
-            <div className="trash-item" key={survey.id}>
-              <SurveyName survey={survey} />
-              <button
-                type="button"
-                className="plain"
-                disabled={pending}
-                aria-label={`${t("Restore")} ${survey.title}`}
-                onClick={() => change(survey.id, "restore")}
-              >
-                <RotateCcw aria-hidden="true" />
-                {saving === survey.id && !purging ? t("Saving…") : t("Restore")}
-              </button>
-              <button
-                type="button"
-                className="plain purge-survey"
-                disabled={pending}
-                aria-haspopup="dialog"
-                aria-label={`${t("Delete permanently")} ${survey.title}`}
-                onClick={() => {
-                  setNotice(undefined);
-                  setPurging(survey);
-                }}
-              >
-                <Trash2 aria-hidden="true" />
-                {t("Delete permanently")}
-              </button>
+          ) : (
+            <div className="trash-list">
+              <table aria-labelledby="trash-title">
+                <thead>
+                  <tr>
+                    <th scope="col">{t("Survey")}</th>
+                    <th scope="col">{t("Date and time")}</th>
+                    <th scope="col">{t("Actions")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {surveys.map((survey) => (
+                    <tr className="trash-item" key={survey.id}>
+                      <th scope="row">
+                        <SurveyName survey={survey} />
+                      </th>
+                      <td>
+                        {survey.deletedAt && (
+                          <time dateTime={survey.deletedAt}>
+                            {new Date(survey.deletedAt).toLocaleString(locale, {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            })}
+                          </time>
+                        )}
+                      </td>
+                      <td>
+                        <div className="trash-actions">
+                          <button
+                            type="button"
+                            className="restore-survey"
+                            disabled={pending}
+                            aria-label={`${t("Restore")} ${survey.title}`}
+                            onClick={() => change(survey.id, "restore")}
+                          >
+                            <RotateCcw aria-hidden="true" />
+                            {saving === survey.id && !purging ? t("Saving…") : t("Restore")}
+                          </button>
+                          <button
+                            type="button"
+                            className="purge-survey"
+                            disabled={pending}
+                            aria-haspopup="dialog"
+                            aria-label={`${t("Delete permanently")} ${survey.title}`}
+                            onClick={() => {
+                              setNotice(undefined);
+                              setPurging(survey);
+                            }}
+                          >
+                            <Trash2 aria-hidden="true" />
+                            {t("Delete permanently")}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          ))}
+          )}
         </section>
       )}
       {notice && (

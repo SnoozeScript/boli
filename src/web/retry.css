@@ -1,0 +1,101 @@
+.retry-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  width: 100%;
+}
+.retry-options > small {
+  grid-column: 1 / -1;
+}
+.retry-options > label {
+  min-width: 0;
+}
+.call-attempts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px var(--gutter);
+  max-height: 25vh;
+  overflow: auto;
+  flex: none;
+  font-size: 13px;
+}
+.call-view .call-attempts > a {
+  display: grid;
+  gap: 3px;
+  padding: 8px 12px;
+  font-size: 13px;
+  justify-items: start;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  text-decoration: none;
+  color: inherit;
+}
+.call-view .call-attempts > a:is(:hover, [aria-current]) {
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.call-attempts time {
+  opacity: 0.75;
+  font-weight: 400;
+  font-size: 12px;
+}
+.retry-note {
+  color: var(--muted);
+  font-size: 13px;
+}
+.retry-row {
+  position: relative;
+}
+.retry-row .call-entry time {
+  padding-block-end: 36px;
+}
+button.call-again,
+.call-view .call-attempts button.call-again {
+  color: var(--green);
+  background: var(--tint);
+  font-size: 13px;
+  min-height: 30px;
+  padding: 4px 12px;
+}
+.retry-row .call-again {
+  position: absolute;
+  inset-inline-end: var(--record-inset);
+  bottom: 10px;
+}
+@container workspace (max-width: 700px) {
+  .retry-row .call-again {
+    inset-inline-start: var(--record-inset);
+    inset-inline-end: auto;
+  }
+}
+.call-view[data-history="true"] .call-columns[hidden] {
+  display: none;
+}
+.call-attempts[data-missed="true"] {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  max-height: none;
+  flex: 0 1 auto;
+  row-gap: 8px;
+}
+.call-attempts[data-missed="true"] > strong {
+  grid-area: 1 / 1;
+}
+.call-attempts[data-missed="true"] > button {
+  grid-area: 1 / 2;
+}
+.call-attempts[data-missed="true"] > .retry-note {
+  grid-column: 1 / -1;
+}
+.call-view .call-attempts[data-missed="true"] > a {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 14px;
+  padding: 14px;
+}
+.call-attempts b {
+  text-transform: capitalize;
+}

@@ -141,7 +141,9 @@ test("delete is available beside each saved survey and the last survey can be re
   expect(render(data, "#trash")).toContain("Trash is empty.");
   const list = render(after, "#trash");
   expect(list).toContain(`aria-label="Delete permanently ${survey.title}"`);
-  expect(list).toContain("Trash");
+  expect(list).toContain('id="trash-title">Trash <span class="survey-total">1</span>');
+  expect(list).toContain('aria-labelledby="trash-title"');
+  expect(list).toContain(`dateTime="${deleted.deletedAt}"`);
   expect(list).toContain("English · Hindi");
   expect(list).toContain(`aria-label="Restore ${survey.title}"`);
   expect(list).not.toContain("Delete survey");
@@ -270,6 +272,9 @@ test("only live accounts can open a paid call from dashboard or surveys", () => 
   const form = renderToStaticMarkup(<DirectCall survey={survey} {...passive} />);
   expect(form).toContain('aria-labelledby="dialog-heading"');
   expect(form).toContain('type="tel"');
+  expect(form).toContain("Single call");
+  expect(form).toContain("Schedule bulk calls");
+  expect(form.indexOf("Single call")).toBeLessThan(form.indexOf("Starting language"));
   expect(form).toContain('type="checkbox" required=""');
   expect(form).toContain("Call charges apply");
   expect(form).toContain('data-value="auto"');
@@ -287,6 +292,7 @@ test("single-number review keeps the saved language and never offers a paid call
   };
   const preview = renderToStaticMarkup(<DirectCall {...props} previewOnly />);
   expect(preview).toContain(props.initialPhone);
+  expect(preview).not.toContain("Schedule bulk calls");
   expect(preview).toContain("Phone calls are disabled for this account.");
   expect(preview).toContain("Connect Sarvam Voice Agents");
   expect(preview).not.toContain("Place paid call");

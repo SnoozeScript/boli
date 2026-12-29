@@ -37,6 +37,7 @@ import {
   type Survey,
   surveyVersion,
 } from "../shared";
+import { reportingCampaign } from "./attempt-history";
 import { mediaColumns } from "./call-media";
 import type { Database } from "./db";
 import { calls, campaigns, dispatchJobs, surveysTable as surveys } from "./schema";
@@ -164,7 +165,7 @@ export function responseRoutes(db: Database) {
       .leftJoin(
         campaigns,
         and(
-          eq(calls.campaignId, campaigns.id),
+          eq(reportingCampaign, campaigns.id),
           eq(calls.surveyId, campaigns.surveyId),
           eq(calls.mode, "phone"),
         ),

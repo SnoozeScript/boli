@@ -25,6 +25,7 @@ import type { Database } from "./db";
 import {
   approvalHash,
   callbackToken,
+  clearRetry,
   type DispatchConfig,
   type DispatchJob,
   type DispatchTx,
@@ -32,6 +33,8 @@ import {
   eligibility,
   phoneHash,
   purgePhones,
+  queueDueRetry,
+  retryParent,
   validParticipation,
 } from "./dispatch";
 import { DispatchRejected, localTime, openPhone } from "./dispatch-policy";
@@ -75,6 +78,7 @@ async function stop(
 // Retention also runs when dialing is disabled. Expired destinations may
 // never be recovered into a fresh approval or resubmitted automatically.
 export async function expireDispatch(db: Database) {
+  await db.update(invites).set(clearRetry).where(lte(invites.retryUntil, new Date()));
   for (;;) {
     const expired = await db.transaction(async (tx) => {
       const now = new Date();
@@ -171,6 +175,15 @@ async function checkpoint(db: Database, config: DispatchConfig, job: Lease) {
       job.kind === "direct" ? await tx.select().from(calls).where(eq(calls.id, job.id)) : [];
     const survey = surveyVersion(original, call?.surveyLanguage ?? campaign?.surveyLanguage);
     if (
+      (current.retryOf &&
+        !(await retryParent(
+          tx,
+          config,
+          current.retryOf,
+          current.surveyId,
+          hashes[0] ?? "",
+          current.id,
+        ))) ||
       !survey ||
       !hasCalling(survey.language) ||
       !phoneCompatible(survey.fields) ||
@@ -253,7 +266,7 @@ async function checkpoint(db: Database, config: DispatchConfig, job: Lease) {
       .update(jobs)
       .set({ state: "sending", leaseUntil: later(leaseMs), sentAt, updatedAt: sentAt })
       .where(owns(job, "leased"));
-    if (job.phase !== "create") await purgePhones(tx, job.id);
+    if (job.phase !== "create" && !current.maxRetries) await purgePhones(tx, job.id);
     return { survey, phones, runs, campaign };
   });
 }
@@ -297,6 +310,7 @@ async function saveImport(tx: DispatchTx, job: Lease, info: Inspection, initial:
     .where(owns(job, initial ? "sending" : "leased"))
     .returning({ id: jobs.id });
   if (!rows.length) return;
+  if (status === "cancelled" || group.status === "failed") await purgePhones(tx, job.id);
   await tx
     .update(campaigns)
     .set({ cohortId: group.cohort_id, status: description })
@@ -333,6 +347,7 @@ export async function runDispatch(
   client: Client,
 ) {
   if (client.agent.binding !== config.binding) throw new Error("Dispatch route mismatch");
+  await queueDueRetry(db, config);
   const job = await claimDispatch(db, config.ownerId);
   if (job === undefined) return false;
   if (job === null) return true;

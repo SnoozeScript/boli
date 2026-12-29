@@ -22,6 +22,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { callGreetings } from "../src/call-languages";
 import {
   callingWindow,
+  dialingEnd,
   importLimit,
   parseRecipients,
   windowError,
@@ -98,6 +99,21 @@ const window = {
   to: "00:12",
   timezone: "Asia/Kolkata",
 } as const;
+test("automatic dialing windows scale with list size and stay within local and IST hours", () => {
+  expect(dialingEnd("", "UTC", 2)).toBe("");
+  expect(dialingEnd("10:00", "Asia/Kolkata", 1)).toBe("10:07");
+  expect(dialingEnd("10:00", "Asia/Kolkata", 1000)).toBe("10:22");
+  expect(dialingEnd("17:55", "Asia/Kolkata", 1, "18:00")).toBe("18:00");
+  expect(dialingEnd("18:27", "UTC", 1)).toBe("18:30");
+  expect(dialingEnd("23:55", "UTC", 1)).toBe("23:59");
+  expect(dialingEnd("18:10", "UTC", 20, "22:00")).toBe("18:10");
+  const short = callingWindow({
+    ...window,
+    from: "23:58",
+    to: dialingEnd("23:58", "Asia/Kolkata", 10),
+  });
+  expect(windowError(short.start, short.end, 10)).toContain("same day");
+});
 test("same-day windows use explicit zones and allow enough time to dial the entire list", () => {
   const { start, end } = callingWindow(window);
   expect(start.toISOString()).toBe("2098-12-31T18:40:00.000Z");
@@ -404,6 +420,8 @@ test("call history can preview lists offline and only opens the scheduler for a 
   };
   const preview = renderToStaticMarkup(<ScheduleCalls {...props} surveys={surveys} live={false} />);
   expect(preview).toContain("Upload Excel or CSV");
+  expect(preview.match(/type="time"/g)).toHaveLength(1);
+  expect(preview).not.toContain(">End<");
   expect(preview).toContain('aria-label="Starting language"');
   expect(preview).toContain('data-value="auto"');
   expect(preview).toContain("Greeting");

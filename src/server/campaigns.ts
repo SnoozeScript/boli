@@ -25,8 +25,9 @@ import { phoneCompatible } from "../builder";
 import { callOverrides } from "../call-languages";
 import { attemptsPerSecond, callingWindow, recipientLimit, windowError } from "../campaign-plan";
 import { hasCalling, languages, type Survey, surveyVersion } from "../shared";
+import { reportingCampaign } from "./attempt-history";
 import type { Database } from "./db";
-import { type DispatchConfig, queueCampaign } from "./dispatch";
+import { type DispatchConfig, queueCampaign, retryFields } from "./dispatch";
 import { DispatchRejected, isDispatchRejection, routeBinding } from "./dispatch-policy";
 import { hasResponse } from "./responses";
 import { agentQuestions, phone, settings } from "./sarvam";
@@ -37,6 +38,7 @@ import { lockActiveSurvey } from "./survey-access";
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const schedule = z
   .object({
+    ...retryFields,
     id: z.uuid(),
     name: z.string().trim().min(1).max(80),
     language: z.enum(languages).optional(),
@@ -275,7 +277,7 @@ export function campaignRoutes(
       .leftJoin(
         calls,
         and(
-          eq(calls.campaignId, table.id),
+          eq(reportingCampaign, table.id),
           eq(calls.surveyId, table.surveyId),
           eq(calls.mode, "phone"),
         ),
@@ -283,8 +285,10 @@ export function campaignRoutes(
       .where(and(eq(table.surveyId, c.get("survey").id), eq(surveysTable.ownerId, c.get("userId"))))
       .groupBy(table.id, dispatchJobs.id)
       .orderBy(desc(table.createdAt));
-    if (c.req.query("details") === "true")
-      return c.json({ agent: c.get("route").client?.agent, campaigns: list });
+    if (c.req.query("details") === "true") {
+      const { client, dispatch } = c.get("route");
+      return c.json({ agent: client?.agent, campaigns: list, closeIST: dispatch?.to });
+    }
     return c.json(list);
   });
   api.post(path, async (c) => {
@@ -350,6 +354,8 @@ export function campaignRoutes(
         409,
       );
     if (dispatch) return queueCampaign(c, db, dispatch, survey, parsed.data);
+    if (parsed.data.maxRetries)
+      return c.json({ error: "Retries require the dispatch worker." }, 503);
     if (!client.injected) return c.json({ error: "The dispatch worker is not configured." }, 503);
     const { id, name, start, end, phones } = parsed.data;
     const timingError = windowError(start, end, phones.length);
