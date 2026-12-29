@@ -640,11 +640,42 @@ fieldset [role="status"] {
   border-radius: 50%;
   color: var(--ink);
 }
-.shell .icon.assistant-trigger {
-  color: var(--green);
+.shell button.ai-pill {
+  flex: none;
+  min-height: 32px;
+  padding: 6px 14px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background:
+    linear-gradient(110deg, #f2eaff, #e2f5ff) padding-box,
+    linear-gradient(110deg, #c3a4fa, #87cffa) border-box;
+  color: #342968;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+  box-shadow:
+    -2px 1px 8px #9256eb1a,
+    2px 1px 8px #369bff1a;
 }
-.shell .icon.assistant-trigger[aria-expanded="true"] {
-  background: var(--tint);
+.assistant-trigger svg {
+  color: var(--assistant-icon, #5540c6);
+}
+.shell button.ai-pill:is(:hover, :focus-visible, [aria-expanded="true"]):not(:disabled) {
+  --assistant-icon: currentColor;
+  background: linear-gradient(110deg, #7041d8, #315cce);
+  color: white;
+  box-shadow:
+    -2px 1px 12px #9256eb42,
+    2px 1px 12px #369bff38;
+}
+@media (max-width: 660px) {
+  .shell button.assistant-trigger {
+    padding-inline: 8px;
+  }
+  .assistant-trigger span {
+    display: none;
+  }
 }
 .studio-page :where(button, .cta) {
   font-size: 13px;

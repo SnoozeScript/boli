@@ -17,6 +17,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { AssistantTrigger } from "../AssistantTrigger";
 import { Dropdown } from "../Dropdown";
 import { LanguagePicker, surveyOptions, useTranslation } from "../Language";
 import "./builder.css";
@@ -33,7 +34,6 @@ import {
   Languages,
   LayoutGrid,
   List,
-  MessageCircle,
   Network,
   PanelLeft,
   PanelRight,
@@ -41,7 +41,6 @@ import {
   Plus,
   Redo2,
   SlidersHorizontal,
-  Sparkles,
   SquarePen,
   SquareStack,
   Undo2,
@@ -90,6 +89,16 @@ import { Section } from "./Section";
 import { AudioPreview, Insights, type Rows, Translation } from "./SurveyTools";
 
 const Flow = lazy(() => import("./Flow"));
+function DraftIcon() {
+  return (
+    <span aria-hidden="true" className="draft-wave">
+      <i />
+      <i />
+      <i />
+    </span>
+  );
+}
+
 export default function Studio({
   existing,
   rows,
@@ -449,16 +458,11 @@ export default function Studio({
             <AudioLines />
             <span>{t("Try the agent")}</span>
           </ActionButton>
-          <ActionButton
-            type="button"
-            className="icon assistant-trigger"
-            aria-label={t("Assistant")}
-            aria-expanded={!!assistantPanel}
+          <AssistantTrigger
+            expanded={!!assistantPanel}
             disabled={busy}
             onClick={() => (assistantPanel ? setAssistantPanel(false) : openAssistant("auto"))}
-          >
-            <MessageCircle />
-          </ActionButton>
+          />
           <button
             type="button"
             className="cta"
@@ -630,12 +634,12 @@ export default function Studio({
                   </ActionButton>
                 )}
                 <button
-                  className="assist"
+                  className="assist ai-pill"
                   type="button"
                   disabled={busy}
                   onClick={() => openAssistant("draft")}
                 >
-                  <Sparkles />
+                  <DraftIcon />
                   {t("Draft with AI")}
                 </button>
               </div>
@@ -825,8 +829,13 @@ export default function Studio({
               {tab === "tools" && (
                 <>
                   <div className="model-tools">
-                    <button type="button" disabled={busy} onClick={() => openAssistant("draft")}>
-                      <Sparkles />
+                    <button
+                      className="ai-pill"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => openAssistant("draft")}
+                    >
+                      <DraftIcon />
                       {t("Draft with AI")}
                     </button>
                     <button type="button" onClick={() => setDialog("section")}>

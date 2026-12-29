@@ -27,7 +27,6 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  MessageCircle,
   MessageSquareText,
   PanelLeft,
   PhoneCall,
@@ -53,6 +52,7 @@ import type { Form } from "../builder";
 import { ActionTip } from "./ActionTip";
 import { ThemePicker } from "./Appearance";
 import { useAssistantSession } from "./AssistantSession";
+import { AssistantTrigger } from "./AssistantTrigger";
 import type { Member } from "./auth";
 import { LanguagePicker, useTranslation } from "./Language";
 import { Brand } from "./pages";
@@ -295,16 +295,10 @@ export function Sidebar({
               <h1>{t(screen === "Account" ? "Profile" : screen)}</h1>
             </div>
             <div ref={setSlot} className="toolbar-slot" />
-            <button
-              type="button"
-              className="icon assistant-trigger"
-              title={t("Assistant")}
-              aria-label={t("Assistant")}
-              aria-expanded={!!assistant}
+            <AssistantTrigger
+              expanded={!!assistant}
               onClick={() => showAssistant((v) => (v ? false : "auto"))}
-            >
-              <MessageCircle />
-            </button>
+            />
           </div>
           <div
             className="workspace-pane"
