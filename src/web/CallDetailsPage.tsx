@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   ArrowLeft,
-  ArrowUpRight,
   Check,
   Copy,
   Download,
@@ -10,7 +9,6 @@ import {
   PhoneCall,
   PhoneOff,
   Play,
-  X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { arrayAnswer, automatic, choices, toForm } from "../builder";
@@ -41,30 +39,8 @@ type Props = {
   surveys: Survey[];
   request: CallRequest;
   onConfirmed: () => void;
-  close?: () => void;
 };
-export function CallViewer(props: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const el = dialog.current;
-    if (!el) return;
-    el.showModal();
-    return () => el.close();
-  }, []);
-  if (!props.close)
-    return (
-      <main className="workspace">
-        <CallContent {...props} />
-      </main>
-    );
-  return (
-    <dialog className="call-drawer" ref={dialog} aria-label="Call details" onCancel={props.close}>
-      <CallContent {...props} />
-    </dialog>
-  );
-}
-
-function CallContent({ id, surveys, request, onConfirmed, close }: Props) {
+export function CallViewer({ id, surveys, request, onConfirmed }: Props) {
   const t = useTranslation();
   const locale = useInterfaceLocale();
   const [call, setCall] = useState<Call>();
@@ -112,7 +88,6 @@ function CallContent({ id, surveys, request, onConfirmed, close }: Props) {
     el.play().catch(() => setError("Could not play the recording."));
   }
   const [error, setError] = useState("");
-  const [section, select] = useState("Transcript");
   const [copy, setCopy] = useState("Copy link");
   const [revision, refresh] = useState(0);
   const [draft, edit] = useState<(string | null)[]>();
@@ -137,7 +112,7 @@ function CallContent({ id, surveys, request, onConfirmed, close }: Props) {
         setDetails(undefined);
         setRecording(undefined);
         if (url) URL.revokeObjectURL(url);
-        if (!next.mediaAvailable) select("Overview");
+        url = "";
       }
       if (
         (next.mediaAvailable && !next.mediaComplete) ||
@@ -207,20 +182,12 @@ function CallContent({ id, surveys, request, onConfirmed, close }: Props) {
   const canConfirm =
     review && call?.status === "connected" && call.userSpeech !== false && !!details;
   return (
-    <article className="call-view">
+    <main className="call-view">
       <header>
-        <strong>Call details</strong>
-        {close ? (
-          <a href={callHref(id)}>
-            <ArrowUpRight />
-            Open full page
-          </a>
-        ) : (
-          <a href="#responses">
-            <ArrowLeft />
-            {t("Responses")}
-          </a>
-        )}
+        <a href="#responses">
+          <ArrowLeft />
+          {t("Responses")}
+        </a>
         <button
           type="button"
           onClick={async () => {
@@ -235,11 +202,6 @@ function CallContent({ id, surveys, request, onConfirmed, close }: Props) {
           <Copy />
           {copy}
         </button>
-        {close && (
-          <button type="button" aria-label="Close call details" onClick={close}>
-            <X />
-          </button>
-        )}
       </header>
       {error && (
         <div role="alert">
@@ -271,253 +233,260 @@ function CallContent({ id, surveys, request, onConfirmed, close }: Props) {
             </div>
           </div>
           {call.mediaError && <p role="status">{call.mediaError} Automatic retry scheduled.</p>}
-          <nav aria-label="Call details">
-            {["Transcript", "Overview", "Answers"].map((name) => (
-              <button
-                key={name}
-                type="button"
-                aria-pressed={section === name}
-                onClick={() => select(name)}
-              >
-                {name}
-                {name === "Answers" && count > 0 && ` (${count})`}
-              </button>
-            ))}
-          </nav>
-          {review && section !== "Answers" && (
-            <div className="review-note">
-              Excluded from survey results until confirmed.{" "}
-              <button type="button" onClick={() => select("Answers")}>
-                Review answers
-              </button>
-            </div>
-          )}
-          <section hidden={section !== "Transcript"}>
-            {items.length > 0 ? (
-              <>
-                <div className="call-tools">
-                  <strong>
-                    {items.length} turns{starts.length > 0 ? " · Approximate timing" : ""}
-                  </strong>
-                  <a
-                    download="transcript.txt"
-                    href={`data:text/plain;charset=utf-8,${encodeURIComponent(items.map((m) => `${m.name}\n${m.text}`).join("\n\n"))}`}
-                  >
-                    <Download />
-                    Download transcript
-                  </a>
-                </div>
-                <div className="turn-event">
-                  <PhoneCall />
-                  Call started
-                </div>
-                <ol ref={transcript} aria-label="Call transcript">
-                  {items.map((m, i) => {
-                    const before = items
-                      .slice(0, i)
-                      .findLast((other) => !other.caller && other.language);
-                    const changed =
-                      !m.caller && m.language && before?.language && before.language !== m.language;
-                    const start = starts[i];
-                    return (
-                      <li key={i} data-turn={i} data-caller={m.caller}>
-                        {changed && (
-                          <div className="turn-event language-change">
-                            <Languages />
-                            {before.language} → {m.language}
-                          </div>
-                        )}
-                        <button
-                          type="button"
-                          disabled={start === undefined}
-                          className="turn-jump"
-                          aria-current={active === i}
-                          onClick={() => jump(i)}
-                          title={
-                            start !== undefined
-                              ? `Play from approximately ${elapsed(start)}`
-                              : undefined
-                          }
-                        >
-                          {start !== undefined && (active === i && playing ? <Pause /> : <Play />)}
-                          <span>
-                            <strong>
-                              {m.caller ? "Caller" : "Agent"}
-                              {start !== undefined && ` · ≈${elapsed(start)}`}
-                            </strong>
-                            <bdi>{m.text}</bdi>
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ol>
-                <div className="turn-event">
-                  <PhoneOff />
-                  Call ended
-                </div>
-              </>
-            ) : (
-              <p>
-                {call.mediaAvailable && !details
-                  ? "Waiting for call details…"
-                  : "No transcript available."}
-              </p>
-            )}
-          </section>
-          <section hidden={section !== "Overview"}>
-            <dl>
-              {Object.entries({
-                "Call ID": id,
-                "Call status": t(call.status.replaceAll("_", " ")),
-                Started: date(call.createdAt),
-                Finished: call.finishedAt && date(call.finishedAt),
-                "Survey language": survey.language,
-                "Spoken language": call.spokenLanguage ?? details?.language,
-                "Agent version": call.agentVersion,
-                "Campaign ID": call.campaignId,
-                Completion: call.completion,
-                Participation: call.participation,
-                "Ended by": details?.endedBy
-                  ?.toLowerCase()
-                  .replace("_ends", "")
-                  .replace("user", "caller")
-                  .replaceAll("_", " "),
-                "Conversation turns": details?.messages.length,
-                "Avg. agent reply":
-                  details?.agentDelay != null ? `${details.agentDelay.toFixed(2)} s` : null,
-                "Avg. caller reply":
-                  details?.callerDelay != null ? `${details.callerDelay.toFixed(2)} s` : null,
-                Confirmed: call.confirmedAt && date(call.confirmedAt),
-                "Last sync": call.reconciledAt && date(call.reconciledAt),
-                Reason: call.reason,
-              }).map(
-                ([label, value]) =>
-                  value != null && (
-                    <div key={label}>
-                      <dt>{label}</dt>
-                      <dd>{value}</dd>
-                    </div>
-                  ),
-              )}
-            </dl>
-            {!survey.deletedAt && <a href={`#studio/${survey.id}`}>{t("Open survey")}</a>}
-            {call.campaignId && (
-              <a href={`#responses/campaign/${call.campaignId}`}>{t("View campaign responses")}</a>
-            )}
-          </section>
-          <section hidden={section !== "Answers"}>
-            {review && (
-              <p>
-                Check the captured answers against the recording. Confirmed answers will be included
-                in survey results.
-              </p>
-            )}
-            {draft ? (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void confirm();
-                }}
-              >
-                {fields.map((f, i) => {
-                  if (f.participation || automatic(f.kind) || f.kind === "note") return null;
-                  const options = choices(f);
-                  const value = draft[i] ?? "";
-                  const change = (v: string) => edit(draft.with(i, v || null));
-                  const original = details?.answers[i];
-                  return (
-                    <label key={f.id} htmlFor={`review-${i}`}>
-                      Q{i + 1} · <bdi>{f.text}</bdi>
-                      {original && (
-                        <small>
-                          Captured · <bdi>{original}</bdi>
-                        </small>
-                      )}
-                      {options.length && !arrayAnswer(f.kind) && !f.other ? (
-                        <select
-                          id={`review-${i}`}
-                          value={value}
-                          onChange={(e) => change(e.target.value)}
-                        >
-                          <option value="">No answer recorded</option>
-                          {value && !options.includes(value) && (
-                            <option disabled value={value}>
-                              Choose a matching option
-                            </option>
-                          )}
-                          {options.map((o) => (
-                            <option key={o} value={o}>
-                              {o}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <>
-                          {arrayAnswer(f.kind) && (
-                            <small>Use a JSON list in survey order. {options.join(" · ")}</small>
-                          )}
-                          <textarea
-                            id={`review-${i}`}
-                            rows={2}
-                            dir="auto"
-                            maxLength={2000}
-                            value={value}
-                            onChange={(e) => change(e.target.value)}
-                          />
-                        </>
-                      )}
-                    </label>
-                  );
-                })}
-                {issue && <p role="alert">{issue}</p>}
-                <div className="call-tools">
+          <div className="call-columns">
+            <section className="call-answers" aria-label="Survey answers">
+              <div className="call-tools">
+                <h3>
+                  Answers <small>({count})</small>
+                </h3>
+                {canConfirm && !draft && (
                   <button
-                    type="button"
-                    disabled={sending}
-                    onClick={() => {
-                      edit(undefined);
-                      report("");
-                    }}
-                  >
-                    Cancel
-                  </button>
-                  <button className="cta" type="submit" disabled={sending}>
-                    <Check />
-                    {sending ? "Confirming…" : "Confirm response"}
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <>
-                {count ? <AnswerList questions={rows} /> : <p>{t("No answers recorded.")}</p>}
-                {canConfirm && (
-                  <button
-                    className="cta"
                     type="button"
                     onClick={() => edit(fields.map((_, i) => details?.answers[i] ?? null))}
                   >
-                    Review and correct answers
+                    Review answers
                   </button>
                 )}
-                {call.confirmedAt && <p role="status">Confirmed · {date(call.confirmedAt)}</p>}
-                {review && call.userSpeech === false && (
-                  <p>No speech recognized. Confirmation unavailable.</p>
+              </div>
+              {review && (
+                <p>
+                  Check the answers against the recording before confirming them for survey results.
+                </p>
+              )}
+              {draft ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void confirm();
+                  }}
+                >
+                  {fields.map((f, i) => {
+                    if (f.participation || automatic(f.kind) || f.kind === "note") return null;
+                    const options = choices(f);
+                    const value = draft[i] ?? "";
+                    const change = (v: string) => edit(draft.with(i, v || null));
+                    const original = details?.answers[i];
+                    return (
+                      <label key={f.id} htmlFor={`review-${i}`}>
+                        Q{i + 1} · <bdi>{f.text}</bdi>
+                        {original && (
+                          <small>
+                            Captured · <bdi>{original}</bdi>
+                          </small>
+                        )}
+                        {options.length && !arrayAnswer(f.kind) && !f.other ? (
+                          <select
+                            id={`review-${i}`}
+                            value={value}
+                            onChange={(e) => change(e.target.value)}
+                          >
+                            <option value="">No answer recorded</option>
+                            {value && !options.includes(value) && (
+                              <option disabled value={value}>
+                                Choose a matching option
+                              </option>
+                            )}
+                            {options.map((o) => (
+                              <option key={o} value={o}>
+                                {o}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <>
+                            {arrayAnswer(f.kind) && (
+                              <small>Use a JSON list in survey order. {options.join(" · ")}</small>
+                            )}
+                            <textarea
+                              id={`review-${i}`}
+                              rows={2}
+                              dir="auto"
+                              maxLength={2000}
+                              value={value}
+                              onChange={(e) => change(e.target.value)}
+                            />
+                          </>
+                        )}
+                      </label>
+                    );
+                  })}
+                  {issue && <p role="alert">{issue}</p>}
+                  <div className="call-tools">
+                    <button
+                      type="button"
+                      disabled={sending}
+                      onClick={() => {
+                        edit(undefined);
+                        report("");
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button className="cta" type="submit" disabled={sending}>
+                      <Check />
+                      {sending ? "Confirming…" : "Confirm response"}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  {review && call.mediaSaved && !details ? (
+                    <p role="status">Loading answers…</p>
+                  ) : (
+                    <AnswerList questions={surveyAnswers(survey, answers ?? [])} />
+                  )}
+
+                  {call.confirmedAt && <p role="status">Confirmed · {date(call.confirmedAt)}</p>}
+                  {review && call.userSpeech === false && (
+                    <p>No speech recognized. Confirmation unavailable.</p>
+                  )}
+                </>
+              )}
+              <details className="call-overview">
+                <summary>{t("Overview")}</summary>
+                <dl>
+                  {Object.entries({
+                    "Call ID": id,
+                    "Call status": t(call.status.replaceAll("_", " ")),
+                    Started: date(call.createdAt),
+                    Finished: call.finishedAt && date(call.finishedAt),
+                    "Survey language": survey.language,
+                    "Spoken language": call.spokenLanguage ?? details?.language,
+                    "Agent version": call.agentVersion,
+                    "Campaign ID": call.campaignId,
+                    Completion: call.completion,
+                    Participation: call.participation,
+                    "Ended by": details?.endedBy
+                      ?.toLowerCase()
+                      .replace("_ends", "")
+                      .replace("user", "caller")
+                      .replaceAll("_", " "),
+                    "Conversation turns": details?.messages.length,
+                    "Avg. agent reply":
+                      details?.agentDelay != null ? `${details.agentDelay.toFixed(2)} s` : null,
+                    "Avg. caller reply":
+                      details?.callerDelay != null ? `${details.callerDelay.toFixed(2)} s` : null,
+                    Confirmed: call.confirmedAt && date(call.confirmedAt),
+                    "Last sync": call.reconciledAt && date(call.reconciledAt),
+                    Reason: call.reason,
+                  }).map(
+                    ([label, value]) =>
+                      value != null && (
+                        <div key={label}>
+                          <dt>{label}</dt>
+                          <dd>{value}</dd>
+                        </div>
+                      ),
+                  )}
+                </dl>
+                {!survey.deletedAt && <a href={`#studio/${survey.id}`}>{t("Open survey")}</a>}
+                {call.campaignId && (
+                  <a href={`#responses/campaign/${call.campaignId}`}>
+                    {t("View campaign responses")}
+                  </a>
                 )}
-              </>
-            )}
-          </section>
-          {recording && details && (
-            <CallTimeline
-              audio={audio}
-              recording={recording}
-              messages={details.messages}
-              onStarts={setStarts}
-              onActive={setActive}
-            />
-          )}
+              </details>
+            </section>
+            <div className="call-conversation">
+              <section className="call-transcript" aria-label="Transcript">
+                {items.length > 0 ? (
+                  <>
+                    <div className="call-tools">
+                      <h3>
+                        Transcript <small>{items.length} turns</small>
+                      </h3>
+                      <a
+                        aria-label="Download transcript"
+                        download="transcript.txt"
+                        href={`data:text/plain;charset=utf-8,${encodeURIComponent(items.map((m) => `${m.name}\n${m.text}`).join("\n\n"))}`}
+                      >
+                        <Download />
+                        <span>Download transcript</span>
+                      </a>
+                    </div>
+                    {starts.length > 0 && (
+                      <small className="turn-hint">
+                        Select a line to play from there. Times are approximate.
+                      </small>
+                    )}
+                    <div className="turn-event">
+                      <PhoneCall />
+                      Call started
+                    </div>
+                    <ol ref={transcript} aria-label="Call transcript">
+                      {items.map((m, i) => {
+                        const before = items
+                          .slice(0, i)
+                          .findLast((other) => !other.caller && other.language);
+                        const changed =
+                          !m.caller &&
+                          m.language &&
+                          before?.language &&
+                          before.language !== m.language;
+                        const start = starts[i];
+                        return (
+                          <li key={i} data-turn={i} data-caller={m.caller}>
+                            {changed && (
+                              <div className="turn-event language-change">
+                                <Languages />
+                                {before.language} → {m.language}
+                              </div>
+                            )}
+                            <button
+                              type="button"
+                              disabled={start === undefined}
+                              className="turn-jump"
+                              aria-current={active === i}
+                              onClick={() => jump(i)}
+                              title={
+                                start !== undefined
+                                  ? `Play from approximately ${elapsed(start)}`
+                                  : undefined
+                              }
+                            >
+                              {start !== undefined &&
+                                (active === i && playing ? <Pause /> : <Play />)}
+                              <span>
+                                <strong>
+                                  {m.caller ? "Caller" : "Agent"}
+                                  {start !== undefined && ` · ≈${elapsed(start)}`}
+                                </strong>
+                                <bdi>{m.text}</bdi>
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                    <div className="turn-event">
+                      <PhoneOff />
+                      Call ended
+                    </div>
+                  </>
+                ) : (
+                  <div>
+                    <h3>Transcript</h3>
+                    <p>
+                      {call.mediaAvailable && !details
+                        ? "Waiting for call details…"
+                        : "No transcript available."}
+                    </p>
+                  </div>
+                )}
+              </section>
+              {recording && details && (
+                <CallTimeline
+                  audio={audio}
+                  recording={recording}
+                  messages={details.messages}
+                  onStarts={setStarts}
+                  onActive={setActive}
+                />
+              )}
+            </div>
+          </div>
         </>
       )}
-    </article>
+    </main>
   );
 }

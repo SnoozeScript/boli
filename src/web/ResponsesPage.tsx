@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import { useContext, useEffect, useLayoutEffect, useState } from "react";
 import { type Call, type Survey, surveyVersion } from "../shared";
-import { CallViewer, callHref } from "./CallDetailsPage";
+import { callHref } from "./CallDetailsPage";
 import { CallMedia } from "./CallMedia";
 import type { CallRequest } from "./DirectCall";
 import { useInterfaceLocale, useTranslation } from "./Language";
@@ -115,10 +115,8 @@ export function ResponseRow({
   survey,
   item,
   filtered,
-  openCall,
   request,
 }: {
-  openCall?: (id: string) => void;
   request?: CallRequest;
   survey: Survey;
   item: RecordRow;
@@ -136,15 +134,10 @@ export function ResponseRow({
       <summary>
         <ChevronDown aria-hidden="true" />
         <div>
-          {openCall && item.mode === "phone" ? (
-            <button
-              className="call-open"
-              type="button"
-              aria-haspopup="dialog"
-              onClick={() => openCall(item.id)}
-            >
+          {item.mode === "phone" ? (
+            <a className="call-open" href={callHref(item.id)}>
               <b dir="auto">{survey.title}</b>
-            </button>
+            </a>
           ) : (
             <b dir="auto">{survey.title}</b>
           )}
@@ -235,7 +228,6 @@ export function ResponsesPage({
 }) {
   const t = useTranslation();
 
-  const [viewing, view] = useState<string>();
   const [filter, setFilter] = useState("");
   const [query, load] = useState({ page: 1, survey: "" });
   const { survey, page } = query;
@@ -282,15 +274,6 @@ export function ResponsesPage({
   }, [query, tests, campaignId, request, filter]);
   return (
     <main className="workspace responses">
-      {viewing && (
-        <CallViewer
-          id={viewing}
-          surveys={surveys}
-          request={request}
-          close={() => view(undefined)}
-          onConfirmed={() => go(1)}
-        />
-      )}
       <Toolbar>
         <button type="button" disabled={!data && !error} onClick={() => load({ ...query })}>
           <RefreshCw />
@@ -358,7 +341,6 @@ export function ResponsesPage({
                 const s = surveyVersion(byId.get(item.surveyId), item.surveyLanguage);
                 return s ? (
                   <ResponseRow
-                    openCall={view}
                     request={request}
                     key={item.id}
                     item={item}

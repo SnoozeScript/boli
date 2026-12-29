@@ -51,7 +51,7 @@ import {
   type Workspace,
 } from "../shared";
 import { ActionButton } from "./ActionTip";
-import { CallViewer, callHref } from "./CallDetailsPage";
+import { callHref } from "./CallDetailsPage";
 import { CallMedia } from "./CallMedia";
 import {
   CallPreviewNotice,
@@ -200,7 +200,6 @@ export function Dashboard({
   const uiLocale = useInterfaceLocale();
   const overview = page === "#dashboard";
   const { surveys, calls, deletedSurveys = [] } = workspace;
-  const [viewing, view] = useState<string>();
   const [removing, setRemoving] = useState<string>();
   const showStarter = overview || (page === "#surveys" && !surveys.length);
   const [sort, setSort] = useState<SurveySort>();
@@ -281,15 +280,6 @@ export function Dashboard({
   );
   return (
     <main className="workspace dashboard" data-overview={overview}>
-      {viewing && (
-        <CallViewer
-          id={viewing}
-          surveys={historySurveys}
-          request={request}
-          close={() => view(undefined)}
-          onConfirmed={refresh}
-        />
-      )}
       <Toolbar>
         {page === "#calls" && surveys.length > 0 ? (
           <button
@@ -613,14 +603,9 @@ export function Dashboard({
                       <ChevronRight aria-hidden="true" />
                       <div>
                         {call.mode === "phone" ? (
-                          <button
-                            className="call-open"
-                            type="button"
-                            aria-haspopup="dialog"
-                            onClick={() => view(call.id)}
-                          >
+                          <a className="call-open" href={callHref(call.id)}>
                             <b dir="auto">{survey?.title ?? t("Survey")}</b>
-                          </button>
+                          </a>
                         ) : (
                           <b dir="auto">{survey?.title ?? t("Survey")}</b>
                         )}

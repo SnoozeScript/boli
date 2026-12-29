@@ -544,6 +544,16 @@ test("captured review responses count separately from empty connected calls and 
   });
   expect(html).toContain("Needs review · 1");
   expect(html).toContain('id="responses-review">1');
+  for (const list of [
+    html,
+    renderToStaticMarkup(
+      <ResponseRow survey={survey} item={{ ...call, finishedAt: null, campaignName: null }} />,
+    ),
+  ]) {
+    expect(list).toContain("<details");
+    expect(list).toContain(`class="call-open" href="#responses/call/${call.id}"`);
+    expect(list).not.toContain('class="call-drawer"');
+  }
   expect(responseRoute(`#responses/call/${call.id}`)).toEqual({ tests: false, callId: call.id });
   expect(responseRoute("#responses/call/invalid")).toBeUndefined();
 });
