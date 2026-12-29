@@ -66,6 +66,7 @@ export default defineConfig({
           const html = readFileSync(page, "utf8").replace(
             /\/(?:demo|checkpoint2|checkpoint3|docs)\/[\w-]+\.(?:css|js|webp)(?=")|\/(?:demo|checkpoint3)\/[\w-]+\.(?:mp4|vtt)(?=")/g,
             (url) => {
+              if (!url.startsWith(`/${folder}/`)) return url;
               const hash = createHash("sha256")
                 .update(readFileSync(join(dir, url)))
                 .digest("hex");
