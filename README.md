@@ -1,4 +1,4 @@
-<h1 align="center"><img src="docs/assets/boli-logo.png" width="42" height="42" align="center" alt=""> Boli</h1>
+<h1 align="center"><img src="src/web/public/favicon.svg" width="36" height="36" align="middle" alt=""> Boli</h1>
 
 <p align="center">
   <strong>Open-source phone surveys in the languages people speak at home.</strong><br>
@@ -12,16 +12,17 @@
   <a href="SETUP.md">Setup guide</a>
 </p>
 
-Built for the **Open Initiative** track of the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon#tracks).
+<p align="center">
+  Built for the <strong>Open Initiative</strong> track of the <a href="https://www.sarvam.ai/year-end-hackathon#tracks">Sarvam Year-End Hackathon</a>
+</p>
 
-## Watch the demo
-
-<a href="https://boli.snoozescript.dev/docs/#walkthrough">
-  <img src="src/web/public/demo/feedback.webp" width="720" alt="Play the Boli walkthrough with Hindi audio and Hindi and English captions"><br>
-  <strong>From an AI draft to five saved answers</strong> · 1 min 52 sec
-</a>
-
-The walkthrough shows how to draft a hackathon feedback survey, translate it into Hindi and Tamil, run a Hindi voice interview in practice mode and review the answers. Hindi and English captions are available.
+<p align="center">
+  <a href="https://boli.snoozescript.dev/docs/#walkthrough">
+    <img src="src/web/public/demo/feedback.webp" width="100%" alt="Boli’s survey editor during a Hindi practice interview"><br>
+    <strong>▶ Watch the demo</strong> · 1 min 52 sec
+  </a><br>
+  Hindi audio · Hindi and English captions
+</p>
 
 ## How Boli works
 
