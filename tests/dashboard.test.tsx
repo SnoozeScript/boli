@@ -168,9 +168,13 @@ test("history still shows translated answers without linking to a trashed survey
   };
   const version = surveyVersion(survey, "Hindi");
   if (!version) throw new Error("Missing translated survey");
+  const phone = renderToStaticMarkup(<ResponseRow survey={version} item={call} />);
+  expect(phone).toContain(translation.title);
+  expect(phone).not.toContain("अच्छा");
+  expect(phone).not.toContain('href="#studio/sample"');
   for (const html of [
     render({ surveys: [], deletedSurveys: [survey], calls: [call], live: true }, "#calls"),
-    renderToStaticMarkup(<ResponseRow survey={version} item={call} />),
+    renderToStaticMarkup(<ResponseRow survey={version} item={{ ...call, mode: "practice" }} />),
   ]) {
     expect(html).toContain(translation.title);
     expect(html).toContain("कैसा था?");
@@ -219,11 +223,15 @@ test("call history and responses show the same public answers and calculated val
   };
   const workspace = { surveys: [survey, { ...survey, id: "other" }], calls: [item], live: false };
   const history = render(workspace, "#calls");
+  const phone = renderToStaticMarkup(<ResponseRow survey={survey} item={item} />);
+  expect(phone).not.toContain("private");
+  expect(phone).not.toContain("five");
+  expect(phone).toContain("1 answer");
   expect(history).toContain('aria-label="Filter by survey"');
   for (const html of [
     history,
     render(workspace),
-    renderToStaticMarkup(<ResponseRow survey={survey} item={item} />),
+    renderToStaticMarkup(<ResponseRow survey={survey} item={{ ...item, mode: "practice" }} />),
   ]) {
     expect(html).not.toContain("private");
     expect(html).not.toContain("Internal");
@@ -500,7 +508,9 @@ test("a campaign response links to matching results and offers a way out of the 
     finishedAt: null,
   };
   const row = renderToStaticMarkup(<ResponseRow survey={survey} item={item} />);
-  expect(row).toContain("Campaign · North district");
+  expect(row).toContain("North district");
+  expect(row).toContain("Open call");
+  expect(row).not.toContain("Pump");
   expect(row).toContain(`href="${hash}"`);
   expect(renderToStaticMarkup(<ResponseRow survey={survey} item={item} filtered />)).not.toContain(
     hash,
@@ -553,7 +563,12 @@ test("captured review responses count separately from empty connected calls and 
       <ResponseRow survey={survey} item={{ ...call, finishedAt: null, campaignName: null }} />,
     ),
   ]) {
-    expect(list).toContain("<details");
+    if (list === html) expect(list).toContain("<details");
+    else {
+      expect(list).not.toContain("<details");
+      expect(list).toContain("Open call");
+      expect(list).toContain("Needs review");
+    }
     expect(list).toContain(`class="call-open" href="#responses/call/${call.id}"`);
     expect(list).not.toContain('class="call-drawer"');
   }

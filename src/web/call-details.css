@@ -510,3 +510,74 @@
     bottom: 0;
   }
 }
+
+.records:has(> .phone-response) .record-columns,
+.records .phone-response {
+  grid-template-columns: minmax(0, 1fr) minmax(142px, 21%) minmax(165px, 20%) 112px;
+  gap: 6px 12px;
+}
+.records:has(> .phone-response) .record-columns span:first-child {
+  grid-column: 1;
+}
+.records .phone-response {
+  display: grid;
+  position: relative;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding: 14px var(--record-inset);
+  overflow-wrap: anywhere;
+}
+.phone-response > .response-count {
+  color: var(--muted);
+  font-size: 14px;
+}
+.phone-response > .response-count[data-partial="true"] {
+  color: var(--warning);
+}
+.records .phone-response small a {
+  position: relative;
+  z-index: 1;
+  color: inherit;
+  text-decoration: underline;
+}
+.records .phone-response .call-open {
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--field-line);
+  border-radius: 20px;
+  color: var(--ink);
+  background: var(--panel);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.phone-response .call-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.records .phone-response .call-open:is(:hover, :focus-visible) {
+  background: var(--ink);
+  color: var(--panel);
+}
+@container workspace (max-width: 760px) {
+  .records:has(> .phone-response) .record-columns {
+    display: none;
+  }
+  .records .phone-response {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .phone-response > span,
+  .records .phone-response time {
+    grid-column: 1;
+    text-align: start;
+  }
+  .phone-response .call-open {
+    grid-column: 2;
+    grid-row: 1 / 4;
+  }
+}

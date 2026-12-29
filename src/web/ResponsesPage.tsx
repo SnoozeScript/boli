@@ -18,6 +18,7 @@
  */
 
 import {
+  ArrowRight,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -28,8 +29,6 @@ import {
 import { useContext, useEffect, useLayoutEffect, useState } from "react";
 import { type Call, type Survey, surveyVersion } from "../shared";
 import { callHref } from "./CallDetailsPage";
-import { CallMedia } from "./CallMedia";
-import type { CallRequest } from "./DirectCall";
 import { useInterfaceLocale, useTranslation } from "./Language";
 import { AnswerList, Records, SurveyFilter, surveyAnswers } from "./Records";
 import { SetAssistantView, Toolbar } from "./Sidebar";
@@ -115,9 +114,7 @@ export function ResponseRow({
   survey,
   item,
   filtered,
-  request,
 }: {
-  request?: CallRequest;
   survey: Survey;
   item: RecordRow;
   filtered?: boolean;
@@ -129,77 +126,83 @@ export function ResponseRow({
   const review = item.quality === "review";
   const questions = surveyAnswers(survey, item.answers ?? []);
   const count = questions.filter((q) => !q.derived && q.value?.trim()).length;
+  const summary = (
+    <>
+      <div>
+        <b dir="auto">{survey.title}</b>
+        <small>
+          {t(item.spokenLanguage ?? survey.language)} ·{" "}
+          {item.mode === "practice"
+            ? t("Test run")
+            : item.campaignId
+              ? t("Campaign")
+              : t("Direct call")}
+          {item.durationSeconds != null &&
+            ` · ${Math.floor(item.durationSeconds / 60)}:${String(item.durationSeconds % 60).padStart(2, "0")}`}
+          {item.mediaAvailable && " · Recording & transcript"}
+          {item.mode === "phone" && item.campaignId && item.campaignName && (
+            <>
+              {" "}
+              ·{" "}
+              {filtered ? (
+                item.campaignName
+              ) : (
+                <a href={campaignResponsesHref(item.campaignId)}>{item.campaignName}</a>
+              )}
+            </>
+          )}
+        </small>
+      </div>
+      <span className="response-count" data-partial={review || item.quality === "partial"}>
+        {!count && !review && item.status ? (
+          t(item.status.replaceAll("_", " "))
+        ) : review ? (
+          <>
+            <em className="call-tag" data-review="true">
+              {t("Needs review")}
+            </em>
+            {!!item.capturedCount && (
+              <small>
+                {item.capturedCount} {t(item.capturedCount === 1 ? "answer" : "answers")}
+              </small>
+            )}
+          </>
+        ) : (
+          <>
+            {item.confirmedAt && <small>Confirmed</small>}
+            {item.quality === "partial" ? t("Partial · ") : ""}
+            {count} {count === 1 ? t("answer") : t("answers")}
+          </>
+        )}
+      </span>
+      <time dateTime={date}>
+        {new Date(date).toLocaleString(uiLocale, { dateStyle: "medium", timeStyle: "short" })}
+      </time>
+    </>
+  );
+  if (item.mode === "phone") {
+    return (
+      <div className="phone-response">
+        {summary}
+        <a
+          className="call-open"
+          href={callHref(item.id)}
+          aria-label={`Open call · ${survey.title} · ${new Date(date).toLocaleString(uiLocale)}`}
+        >
+          Open call <ArrowRight aria-hidden="true" size={15} />
+        </a>
+      </div>
+    );
+  }
   return (
     <details className="response-row">
       <summary>
         <ChevronDown aria-hidden="true" />
-        <div>
-          {item.mode === "phone" ? (
-            <a className="call-open" href={callHref(item.id)}>
-              <b dir="auto">{survey.title}</b>
-            </a>
-          ) : (
-            <b dir="auto">{survey.title}</b>
-          )}
-          <small>
-            {t(item.spokenLanguage ?? survey.language)} ·{" "}
-            {item.mode === "practice"
-              ? t("Test run")
-              : item.campaignId
-                ? t("Campaign")
-                : t("Direct call")}
-            {item.durationSeconds != null &&
-              ` · ${Math.floor(item.durationSeconds / 60)}:${String(item.durationSeconds % 60).padStart(2, "0")}`}
-            {item.mediaAvailable && " · Recording & transcript"}
-            {item.campaignId && item.campaignName && ` · ${item.campaignName}`}
-          </small>
-        </div>
-        <span data-partial={review || item.quality === "partial"}>
-          {!count && !review && item.status ? (
-            t(item.status.replaceAll("_", " "))
-          ) : review ? (
-            <>
-              <em className="call-tag" data-review="true">
-                {t("Needs review")}
-              </em>
-              {!!item.capturedCount && (
-                <small>
-                  {item.capturedCount} {t(item.capturedCount === 1 ? "answer" : "answers")}
-                </small>
-              )}
-            </>
-          ) : (
-            <>
-              {item.confirmedAt && <small>Confirmed</small>}
-              {item.quality === "partial" ? t("Partial · ") : ""}
-              {count} {count === 1 ? t("answer") : t("answers")}
-            </>
-          )}
-        </span>
-        <time dateTime={date}>
-          {new Date(date).toLocaleString(uiLocale, { dateStyle: "medium", timeStyle: "short" })}
-        </time>
+        {summary}
       </summary>
       <div className="response-detail">
         {!review && count > 0 && <AnswerList questions={questions} />}
-        {item.mode === "phone" && !item.mediaAvailable && (
-          <p>
-            {["withdrawn", "declined"].includes(item.quality ?? "")
-              ? "Participation declined or withdrawn. No media retained."
-              : item.status === "connected"
-                ? "No call media available yet."
-                : "No conversation recorded."}
-          </p>
-        )}
-        {item.mediaAvailable && request && (
-          <CallMedia call={item} survey={survey} request={request} />
-        )}
         <div className="response-actions">
-          {item.mode === "phone" && (
-            <a className="view-all" href={callHref(item.id)}>
-              Open full page
-            </a>
-          )}
           {!survey.deletedAt && (
             <a className="view-all" href={`#studio/${survey.id}`}>
               {t("Open survey")}
@@ -340,13 +343,7 @@ export function ResponsesPage({
               {data.items.map((item) => {
                 const s = surveyVersion(byId.get(item.surveyId), item.surveyLanguage);
                 return s ? (
-                  <ResponseRow
-                    request={request}
-                    key={item.id}
-                    item={item}
-                    survey={s}
-                    filtered={filtered}
-                  />
+                  <ResponseRow key={item.id} item={item} survey={s} filtered={filtered} />
                 ) : null;
               })}
             </Records>
