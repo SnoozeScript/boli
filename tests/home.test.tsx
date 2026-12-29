@@ -21,7 +21,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Footer, Header, Home } from "../src/web/pages";
 
-test("the homepage leads directly to survey creation and setup", () => {
+test("the homepage leads directly to survey creation", () => {
   const html = renderToStaticMarkup(
     <>
       <Header home logout={() => {}} />
@@ -36,7 +36,7 @@ test("the homepage leads directly to survey creation and setup", () => {
   expect(html.split("</header>")[0]).toMatch(
     /class="nav-github" href="https:\/\/github.com\/SnoozeScript\/boli".*<svg/,
   );
-  expect(html).toContain('id="guide-heading">Docs</h2>');
+  expect(html).toContain('id="use-cases-heading">Use cases</h2>');
   expect(html).toContain('aria-label="Survey language"');
   expect(html).toContain("What would you like to ask?");
   expect(html).toContain("Open builder");
@@ -45,7 +45,7 @@ test("the homepage leads directly to survey creation and setup", () => {
   expect(html).not.toMatch(/<audio|<dialog|sample call/i);
 });
 
-test("the homepage explains the workflow and links to each setup topic", () => {
+test("the homepage shows the demo and three illustrated survey examples", () => {
   const html = renderToStaticMarkup(<Home start={() => {}} />);
   expect(html.match(/<video/g)).toHaveLength(1);
   expect(html).toContain('src="/demo/feedback.mp4"');
@@ -54,8 +54,11 @@ test("the homepage explains the workflow and links to each setup topic", () => {
   expect(html).toContain('src="/demo/feedback-hi.vtt" srcLang="hi"');
   expect(html).toContain('controls=""');
   expect(html).not.toMatch(/Quick demo|How Boli works|demo-stage/);
-  for (const topic of ["test", "languages", "connect"]) {
-    expect(html).toContain(`href="/docs/#${topic}"`);
+  const cards = html.match(/<article>.*?<\/article>/g) ?? [];
+  expect(cards).toHaveLength(3);
+  for (const card of cards) expect(card.match(/<li>/g)).toHaveLength(3);
+  for (const image of ["feedback", "skills", "ngo"]) {
+    expect(html).toContain(`src="/use-cases/${image}.webp"`);
   }
 });
 
@@ -83,12 +86,12 @@ test("the footer keeps resources and omits account, tools and the repository lin
   for (const path of [
     "#home",
     "/docs/",
-    "/docs/#help",
     "https://github.com/SnoozeScript/boli/issues",
     "/THIRD_PARTY_NOTICES.md",
   ])
     expect(html).toContain(`href="${path}"`);
   expect(html).toContain('href="/docs/">Docs</a>');
+  expect(html).not.toContain("/docs/#help");
   expect(html.match(/class="footer-group"/g)).toHaveLength(1);
   expect(html).not.toMatch(/Watch demo|Tools|Account|Get started|GitHub|Setup guide/);
   expect(html).toContain("Sarvam Year-End Hackathon");

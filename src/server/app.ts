@@ -72,8 +72,9 @@ export function createApp(db: Database) {
     return c.json({ error: "Request failed" }, 500);
   });
   app.get("/docs/stars.json", async (c) => {
-    c.header("Cache-Control", "public, max-age=60");
-    return c.json({ stars: await githubStars() });
+    const stars = await githubStars();
+    c.header("Cache-Control", stars === null ? "no-store" : "public, max-age=60");
+    return c.json({ stars });
   });
   app.get("/api/health", async (c) => {
     try {
@@ -118,6 +119,9 @@ export function createApp(db: Database) {
     "demo/feedback.vtt",
     "demo/feedback-hi.vtt",
     "demo/feedback.webp",
+    "use-cases/feedback.webp",
+    "use-cases/skills.webp",
+    "use-cases/ngo.webp",
     "demo/player.css",
     "demo/poster.webp",
     "checkpoint2/index.html",

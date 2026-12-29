@@ -12,7 +12,7 @@ export function createStarCounter(
     try {
       const response = await request("https://api.github.com/repos/SnoozeScript/boli", {
         headers: { "User-Agent": "Boli-Docs" },
-        signal: AbortSignal.timeout(3500),
+        signal: AbortSignal.timeout(7000),
       });
       if (response.ok) {
         const data = (await response.json()) as { stargazers_count?: number };
@@ -22,7 +22,7 @@ export function createStarCounter(
     } catch {
       // Keep the last known count if GitHub is unavailable.
     }
-    nextRefresh = Date.now() + 300_000;
+    nextRefresh = Date.now() + (count === null ? 60_000 : 300_000);
     return count;
   }
 

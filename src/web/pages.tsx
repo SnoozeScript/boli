@@ -17,15 +17,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import {
-  AudioLines,
-  Globe2,
-  Languages,
-  LogOut,
-  MessageSquareText,
-  PhoneCall,
-  UserRound,
-} from "lucide-react";
+import { AudioLines, Globe2, LogOut, UserRound } from "lucide-react";
 import { type ComponentProps, useEffect, useState } from "react";
 import { type Form, toForm } from "../builder";
 import { type CallingLanguage, callingLanguages, hasCalling } from "../shared";
@@ -186,21 +178,54 @@ export function Home({ start }: { start: (form: Form) => void }) {
         <track kind="captions" src="/demo/feedback-hi.vtt" srcLang="hi" label="हिन्दी" />
         <track kind="subtitles" src="/demo/feedback.vtt" srcLang="en" label="English" />
       </video>
-      <section className="home-guide" aria-labelledby="guide-heading">
-        <h2 id="guide-heading">Docs</h2>
+      <section className="use-cases" aria-labelledby="use-cases-heading">
+        <h2 id="use-cases-heading">{t("Use cases")}</h2>
         <div>
-          <a href="/docs/#test">
-            <MessageSquareText aria-hidden="true" />
-            {t("Test with text")}
-          </a>
-          <a href="/docs/#languages">
-            <Languages aria-hidden="true" />
-            {t("Add languages")}
-          </a>
-          <a href="/docs/#connect">
-            <PhoneCall aria-hidden="true" />
-            {t("Connect Sarvam Voice Agents")}
-          </a>
+          {[
+            {
+              image: "feedback",
+              title: t("Customer feedback"),
+              uses: [
+                t("Collect ratings after a visit"),
+                t("Spot delivery problems"),
+                t("Ask how to improve service"),
+              ],
+            },
+            {
+              image: "skills",
+              title: t("Digital skills"),
+              uses: [
+                t("Check who has access to a phone"),
+                t("Ask what learners want to study"),
+                t("Check which skills get used at home"),
+              ],
+            },
+            {
+              image: "ngo",
+              title: t("NGO follow-ups"),
+              uses: [
+                t("Confirm families received aid"),
+                t("Track paid work after training"),
+                t("Ask what support is still needed"),
+              ],
+            },
+          ].map(({ image, title, uses }) => (
+            <article key={image}>
+              <img
+                src={`/use-cases/${image}.webp`}
+                width="800"
+                height="400"
+                loading="lazy"
+                alt=""
+              />
+              <h3>{title}</h3>
+              <ul>
+                {uses.map((use) => (
+                  <li key={use}>{use}</li>
+                ))}
+              </ul>
+            </article>
+          ))}
         </div>
       </section>
     </main>

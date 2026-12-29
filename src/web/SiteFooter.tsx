@@ -20,7 +20,6 @@ export function GitHubMark() {
 
 export function SiteFooter({ docs = false, t = (key) => key }: Props) {
   const app = docs ? "/" : "";
-  const guide = docs ? "" : "/docs/";
   const repo = "https://github.com/SnoozeScript/boli";
   return (
     <footer className="site-footer">
@@ -33,16 +32,14 @@ export function SiteFooter({ docs = false, t = (key) => key }: Props) {
             lang="en"
             dir="ltr"
           >
-            <img src="/favicon.svg" width="36" height="36" alt="" loading="lazy" /> Boli
+            <img src="/favicon.svg" width="30" height="30" alt="" loading="lazy" /> Boli
           </a>
           <p>{t("Surveys you can answer by phone.")}</p>
         </div>
-        <div className="footer-group">
-          <strong>{t("Resources")}</strong>
+        <nav className="footer-group" aria-label={t("Resources")}>
           <a href={docs ? "#start" : "/docs/"}>Docs</a>
-          <a href={`${guide}#help`}>{t("Troubleshooting")}</a>
           <a href={`${repo}/issues`}>{t("Report an issue")}</a>
-        </div>
+        </nav>
       </div>
       <div className="footer-base">
         <a href="https://www.sarvam.ai/year-end-hackathon#tracks" lang="en" dir="ltr">

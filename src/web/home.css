@@ -239,11 +239,14 @@ html:not(:lang(en)) .pitch h1 {
 .question-tools .cta {
   white-space: normal;
 }
-.home-guide {
+.use-cases {
+  margin-block: clamp(64px, 7vw, 108px);
   width: var(--page-width);
   margin-inline: auto;
 }
-.home-guide h2 {
+.use-cases h2 {
+  text-align: center;
+  margin-bottom: clamp(26px, 3vw, 42px);
   font:
     normal clamp(38px, 4.1vw, 58px) / 1.14 Georgia,
     var(--indic),
@@ -276,40 +279,50 @@ html:not(:lang(en)) .pitch h1 {
   fill: white;
   filter: drop-shadow(0 3px 2px #26304509) drop-shadow(0 9px 10px #26304517);
 }
-.home-guide {
-  margin-block: clamp(64px, 7vw, 108px);
+.use-cases > div {
   display: grid;
-  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
-  align-items: center;
-  gap: 6%;
-  padding: clamp(34px, 4vw, 64px) 6%;
-  border-radius: 24px;
-  background:
-    radial-gradient(ellipse 65% 175% at -3% 122%, #ffbc86, transparent 67%),
-    radial-gradient(ellipse 62% 175% at 19% -22%, #bccbfc, transparent 70%), #f5f7fc;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(16px, 2vw, 28px);
 }
-.home-guide a {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding-block: 21px;
-  font-size: clamp(16px, 1.4vw, 20px);
-  font-weight: 520;
-  letter-spacing: -0.02em;
+.use-cases article {
+  overflow: hidden;
+  border-radius: 20px;
+  background: #fff6ec;
 }
-.home-guide a + a {
-  border-top: 1px solid #143e3526;
+.use-cases article:nth-child(2) {
+  background: #f1f4fd;
 }
-.pitch a:hover,
-.home-guide a:hover {
+.use-cases article:nth-child(3) {
+  background: #edf7f1;
+}
+.use-cases img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.use-cases h3 {
+  margin: 20px 6% 0;
+  font-size: clamp(19px, 1.6vw, 23px);
+  font-weight: 630;
+  letter-spacing: -0.035em;
+}
+.use-cases ul {
+  margin: 12px 6% 24px;
+  padding-inline-start: 1.15em;
+  color: #42564f;
+  font-size: 15px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.use-cases li + li {
+  margin-top: 8px;
+}
+.use-cases li::marker {
+  color: #477467;
+}
+.pitch a:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
-}
-.home-guide :where(a) svg {
-  flex: none;
-  width: 21px;
-  height: 21px;
-  stroke-width: 1.65;
 }
 html:not(:lang(en)) .home :is(h2, h3) {
   line-height: 1.35;
@@ -352,19 +365,12 @@ html:not(:lang(en)) .home :is(h2, h3) {
     padding: 12px 15px;
     font-size: 14px;
   }
-  .home-guide {
+  .use-cases {
     max-width: 460px;
   }
-  .home-guide {
+  .use-cases > div {
     grid-template-columns: 1fr;
-    gap: 25px;
-    padding: 34px 24px 16px;
-    background:
-      radial-gradient(ellipse 105% 56% at 0 0, #ffc49b, transparent),
-      linear-gradient(#d6defe, #f5f7fc 55%);
-  }
-  .home-guide a {
-    gap: 12px;
+    gap: 24px;
   }
 }
 @media (max-width: 370px) {

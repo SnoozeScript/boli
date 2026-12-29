@@ -88,7 +88,7 @@ figcaption,
   width: 18px;
   height: 18px;
 }
-.repo > span:not([hidden]) {
+.repo > span {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -141,7 +141,7 @@ input:not(:placeholder-shown) + kbd,
   gap: clamp(32px, 5vw, 108px);
   margin-inline: var(--edge);
 }
-nav {
+:where(.layout) > nav {
   position: sticky;
   top: var(--header);
   align-self: start;
@@ -669,7 +669,28 @@ main[data-paged] section {
   }
 }
 @media (max-width: 480px) {
+  header > div,
+  .actions {
+    gap: 6px;
+  }
   .actions .repo {
-    display: none;
+    gap: 5px;
+    padding-inline: 7px;
+  }
+  .actions .repo > span {
+    gap: 2px;
+  }
+  header:has(input:focus) > div {
+    display: flex;
+    justify-content: space-between;
+  }
+  header label:focus-within {
+    position: absolute;
+    inset-inline: var(--edge);
+    z-index: 1;
+  }
+  header label svg {
+    z-index: 1;
+    pointer-events: none;
   }
 }

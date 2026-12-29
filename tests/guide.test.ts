@@ -60,6 +60,12 @@ test("choosing a greeting changes only the opening language", () => {
   expect(guide).not.toContain("hand pump");
 });
 
+test("the GitHub and star icons are visible before the count loads", () => {
+  const repo = guide.match(/<a class="repo"[\s\S]*?<\/a>/)?.[0] ?? "";
+  expect(repo.match(/<svg/g)).toHaveLength(2);
+  expect(repo).not.toContain(" hidden");
+});
+
 test("guide topics, footer links and the Hindi demo work from the docs path", () => {
   const topics = guide.match(/<nav[\s\S]*?<\/nav>/)?.[0] ?? "";
   const targets = [...topics.matchAll(/href="#([^"]+)"/g)].map((match) => match[1]);
@@ -69,8 +75,8 @@ test("guide topics, footer links and the Hindi demo work from the docs path", ()
   expect(guide).toContain('src="/demo/feedback-hi.vtt"');
   const footer = guide.split("<footer")[1];
   expect(footer).toContain('href="#start">Docs</a>');
-  expect(footer).not.toMatch(/Watch demo|Tools|Get started|GitHub/);
-  for (const path of ["/#home", "#start", "#help"]) expect(footer).toContain(`href="${path}"`);
+  expect(footer).not.toMatch(/Troubleshooting|Watch demo|Tools|Get started|GitHub/);
+  for (const path of ["/#home", "#start"]) expect(footer).toContain(`href="${path}"`);
 });
 
 test("the local setup excerpt matches the checked-in development defaults", async () => {

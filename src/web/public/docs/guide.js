@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Load the count independently of guide navigation and walkthrough setup.
+void showStars();
+
 const search = document.querySelector("header input");
 search.closest("label").hidden = false;
 const groups = Array.from(document.querySelectorAll(".group"));
@@ -91,12 +94,6 @@ function showTopic() {
 }
 showTopic();
 window.addEventListener("hashchange", showTopic);
-document.querySelector('footer a[href="#walkthrough"]').addEventListener("click", () => {
-  walkthrough.open = true;
-  void video.play().catch(() => {
-    // Native controls are still available.
-  });
-});
 function expand(open) {
   topics.setAttribute("aria-expanded", String(open));
 }
@@ -196,11 +193,9 @@ for (const code of document.querySelectorAll("pre > code")) {
 
 async function showStars() {
   const repo = document.querySelector(".actions .repo");
-  try {
-    const response = await fetch("/docs/stars.json");
-    if (!response.ok) return;
-    const { stars } = await response.json();
-    if (!Number.isSafeInteger(stars) || stars < 0) return;
+  const key = "boli.docs.githubStars";
+  function display(stars) {
+    if (!Number.isSafeInteger(stars) || stars < 0) return false;
     const label = `Boli on GitHub, ${stars.toLocaleString("en")} ${stars === 1 ? "star" : "stars"}`;
     repo.setAttribute("aria-label", label);
     repo.title = label;
@@ -208,9 +203,31 @@ async function showStars() {
       notation: "compact",
       maximumFractionDigits: 1,
     }).format(stars);
-    repo.querySelector("span").hidden = false;
+    return true;
+  }
+
+  try {
+    const cached = JSON.parse(localStorage.getItem(key));
+    if (cached && Date.now() - cached.time < 86400000) display(cached.stars);
   } catch {
-    // The repository link still works without the count.
+    // Storage may be disabled.
+  }
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, 65000));
+    try {
+      const response = await fetch("/docs/stars.json", { signal: AbortSignal.timeout(10000) });
+      if (!response.ok) continue;
+      const { stars } = await response.json();
+      if (!display(stars)) continue;
+      try {
+        localStorage.setItem(key, JSON.stringify({ stars, time: Date.now() }));
+      } catch {
+        // The live count still works without storage.
+      }
+      return;
+    } catch {
+      // Both icons are part of the static page even when the count is unavailable.
+    }
   }
 }
-void showStars();
