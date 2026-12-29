@@ -36,6 +36,11 @@ export const pages = {
       "Draft a customer satisfaction survey",
     ],
   },
+  Trash: {
+    description:
+      "Trash lists deleted surveys. Only the user can restore or permanently delete a survey here. Permanent deletion removes all versions, responses, call history, recordings and campaigns from Boli.",
+    suggestions: ["How do I restore a survey?", "What does permanent deletion remove?"],
+  },
   Responses: {
     description:
       "Responses shows saved answers. Switch between Calls and Test runs and filter by survey. Open a row to see the answers or return to its survey.",

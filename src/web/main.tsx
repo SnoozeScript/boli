@@ -57,6 +57,7 @@ function App() {
     !authPage &&
     page !== "#dashboard" &&
     page !== "#surveys" &&
+    page !== "#trash" &&
     page !== "#calls" &&
     !responseRoute(page) &&
     page !== "#account" &&

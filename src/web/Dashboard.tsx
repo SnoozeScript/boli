@@ -372,7 +372,7 @@ export function Dashboard({
           )}
         </div>
       )}
-      {page !== "#calls" && surveys.length > 0 && (
+      {(overview || page === "#surveys") && surveys.length > 0 && (
         <section className="history survey-history">
           <div className="row">
             <h2 id="survey-list-title">
@@ -547,7 +547,7 @@ export function Dashboard({
       {page !== "#calls" && (
         <SurveyTrash
           surveys={deletedSurveys}
-          showList={!overview}
+          showList={page === "#trash"}
           removing={surveys.find((s) => s.id === removing)}
           close={() => setRemoving(undefined)}
           request={request}

@@ -333,10 +333,6 @@
 .dashboard .survey-action :where(button) + button {
   margin-inline-start: 8px;
 }
-.survey-trash {
-  margin-top: 24px;
-}
-.survey-trash summary,
 .trash-item,
 .trash-notice,
 .trash-confirmation > div:last-child {
@@ -344,23 +340,15 @@
   gap: 10px;
   align-items: center;
 }
-.survey-trash summary {
-  width: fit-content;
-  min-height: 44px;
-  cursor: pointer;
-  list-style: none;
+.trash-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 64px 16px;
   color: var(--muted);
-  font-weight: 500;
 }
-.survey-trash summary::-webkit-details-marker {
-  display: none;
-}
-.survey-trash summary svg {
-  width: 16px;
-  height: 16px;
-}
-.survey-trash:where([open]) summary svg:where(:first-child) {
-  transform: rotate(90deg);
+.trash-empty p {
+  margin: 0;
 }
 .trash-item {
   padding: 14px 8px;
@@ -378,10 +366,30 @@
   color: var(--muted);
   font-weight: 400;
 }
+.trash-item .trash-name {
+  flex: 1;
+}
+.trash-item .plain.purge-survey {
+  color: var(--danger);
+}
+@media (max-width: 640px) {
+  .trash-item {
+    flex-wrap: wrap;
+  }
+  .trash-item .trash-name {
+    flex-basis: 100%;
+  }
+}
 .trash-confirmation {
   display: grid;
   gap: 18px;
   margin-top: 16px;
+}
+.trash-confirmation ul {
+  margin: 0;
+  padding-inline-start: 20px;
+  columns: 2 140px;
+  line-height: 1.7;
 }
 .trash-confirmation p {
   margin: 0;

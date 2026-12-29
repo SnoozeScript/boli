@@ -133,7 +133,10 @@ test("delete is available beside each saved survey and the last survey can be re
   expect(render(data, "#calls")).not.toContain("Delete survey");
   const deleted = { ...survey, deletedAt: "2026-12-27T12:00:00Z" };
   const after = { surveys: [], calls: [], deletedSurveys: [deleted], live: true };
-  const list = render(after, "#surveys");
+  expect(render(after, "#surveys")).not.toContain(survey.title);
+  expect(render(data, "#trash")).toContain("Trash is empty.");
+  const list = render(after, "#trash");
+  expect(list).toContain(`aria-label="Delete permanently ${survey.title}"`);
   expect(list).toContain("Trash");
   expect(list).toContain("English · Hindi");
   expect(list).toContain(`aria-label="Restore ${survey.title}"`);

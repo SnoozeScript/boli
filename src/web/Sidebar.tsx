@@ -31,6 +31,7 @@ import {
   MessageSquareText,
   PanelLeft,
   PhoneCall,
+  Trash2,
   UserRound,
   X,
 } from "lucide-react";
@@ -71,6 +72,7 @@ const items = [
   ["#surveys", "Surveys", Files],
   ["#responses", "Responses", MessageSquareText],
   ["#calls", "Call history", PhoneCall],
+  ["#trash", "Trash", Trash2],
   ["#models", "AI models", Cpu],
   ["#voice", "Voice Agents", AudioLines],
 ] as const;

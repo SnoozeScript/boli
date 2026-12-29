@@ -55,7 +55,14 @@ import { rehearsalRoutes } from "./rehearsal";
 import { responseRoutes } from "./responses";
 import { resultRoutes } from "./results";
 import { type Dial, phone, sarvam } from "./sarvam";
-import { callMedia, calls, dispatchJobs, surveysTable as table } from "./schema";
+import {
+  callMedia,
+  calls,
+  campaigns,
+  dispatchJobs,
+  surveysTable as table,
+  turnSessions,
+} from "./schema";
 import { activeSurvey, hasPendingCalls, lockActiveSurvey } from "./survey-access";
 import { sameStructure } from "./translate";
 import { savedQuestion } from "./turn-translation";
@@ -463,11 +470,18 @@ export function surveys(
       .returning();
     return c.json(survey, 201);
   });
-  for (const action of ["delete", "restore"] as const) {
+  for (const action of ["delete", "restore", "purge"] as const) {
     api.post(`/workspace/surveys/:id/${action}`, async (c) => {
       const id = z.uuid().safeParse(c.req.param("id"));
       if (!id.success) return c.json({ error: "Invalid survey." }, 400);
       const deleting = action === "delete";
+      const confirmation =
+        action === "purge"
+          ? z
+              .object({ deletedAt: z.string().min(1) })
+              .safeParse(await c.req.json().catch(() => null))
+          : undefined;
+      if (confirmation && !confirmation.success) return c.json({ error: "Invalid survey." }, 400);
       const scope = and(
         eq(table.id, id.data),
         eq(table.ownerId, c.get("userId")),
@@ -475,9 +489,16 @@ export function surveys(
       );
       return db.transaction(async (tx) => {
         // Serialize with translation saves and every path that reserves a call.
-        const [row] = await tx.select({ id: table.id }).from(table).where(scope).for("update");
+        const [row] = await tx
+          .select({ id: table.id, deletedAt: table.deletedAt })
+          .from(table)
+          .where(scope)
+          .for("update");
         if (!row) return c.json({ error: "Survey not found." }, 404);
-        if (deleting && (await hasPendingCalls(tx, row.id)))
+        // A restore followed by another move to Trash invalidates older confirmations.
+        if (confirmation && confirmation.data.deletedAt !== row.deletedAt)
+          return c.json({ error: "Survey not found." }, 404);
+        if (action !== "restore" && (await hasPendingCalls(tx, row.id)))
           return c.json(
             {
               error:
@@ -485,6 +506,14 @@ export function surveys(
             },
             409,
           );
+        if (action === "purge") {
+          // Media and turn events cascade. Keep dispatch accounting and opt-outs intact.
+          await tx.delete(turnSessions).where(eq(turnSessions.surveyId, row.id));
+          await tx.delete(calls).where(eq(calls.surveyId, row.id));
+          await tx.delete(campaigns).where(eq(campaigns.surveyId, row.id));
+          await tx.delete(table).where(scope);
+          return c.json({ ok: true });
+        }
         await tx
           .update(table)
           .set({ deletedAt: deleting ? sql`now()` : null })

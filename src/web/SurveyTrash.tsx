@@ -17,7 +17,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { ChevronRight, RotateCcw, Trash2, X } from "lucide-react";
+import { RotateCcw, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { type Survey, surveyLanguages } from "../shared";
 import { Dialog } from "./builder/Dialog";
@@ -53,29 +53,35 @@ export function SurveyTrash({
 }) {
   const t = useTranslation();
   const [saving, setSaving] = useState<string>();
-  const [notice, setNotice] = useState<{ deleted?: string; error?: string }>();
+  const [purging, setPurging] = useState<Survey>();
+  const selected = purging ?? removing;
+  const [notice, setNotice] = useState<{ deleted?: string; error?: string; purged?: boolean }>();
   const [deleteError, setDeleteError] = useState<string>();
   const pending = !!saving || busy;
   function dismiss() {
     setDeleteError(undefined);
+    setPurging(undefined);
     close();
   }
-  async function change(id: string, action: "delete" | "restore") {
+  async function change(id: string, action: "delete" | "restore" | "purge") {
     if (pending) return;
     setSaving(id);
     setDeleteError(undefined);
     setNotice(undefined);
     try {
-      await request(`surveys/${id}/${action}`, {});
+      await request(
+        `surveys/${id}/${action}`,
+        action === "purge" ? { deletedAt: purging?.deletedAt } : {},
+      );
       dismiss();
-      setNotice(action === "delete" ? { deleted: id } : {});
+      setNotice(action === "delete" ? { deleted: id } : { purged: action === "purge" });
       await onChange();
     } catch (error) {
       const message =
         error instanceof Error && "status" in error
           ? error.message
           : "Could not reach Boli. Try again.";
-      if (action === "delete") setDeleteError(message);
+      if (action !== "restore") setDeleteError(message);
       else setNotice({ error: message });
     } finally {
       setSaving(undefined);
@@ -83,15 +89,41 @@ export function SurveyTrash({
   }
   return (
     <>
-      {removing && (
-        <Dialog title={t("Move to trash?")} close={dismiss} pending={pending}>
+      {selected && (
+        <Dialog
+          title={purging ? t("Delete permanently") : t("Move to trash?")}
+          close={dismiss}
+          pending={pending}
+        >
           <div className="trash-confirmation">
-            <SurveyName survey={removing} />
-            <p>
-              {t(
-                "This moves all saved languages to the trash. Responses and call history stay available.",
-              )}
-            </p>
+            <SurveyName survey={selected} />
+            {purging ? (
+              <>
+                <p>
+                  {t(
+                    "This survey and the following data will be permanently deleted. You cannot undo this.",
+                  )}
+                </p>
+                <ul>
+                  {[
+                    "Languages",
+                    "Responses",
+                    "Test runs",
+                    "Call history",
+                    "Audio",
+                    "Campaigns",
+                  ].map((label) => (
+                    <li key={label}>{t(label)}</li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p>
+                {t(
+                  "This moves all saved languages to the trash. Responses and call history stay available.",
+                )}
+              </p>
+            )}
             {deleteError && <p role="alert">{t(deleteError)}</p>}
             <div>
               <button type="button" className="plain" disabled={pending} onClick={dismiss}>
@@ -101,22 +133,35 @@ export function SurveyTrash({
                 type="button"
                 className="confirm-delete"
                 disabled={pending}
-                onClick={() => change(removing.id, "delete")}
+                onClick={() => change(selected.id, purging ? "purge" : "delete")}
               >
                 <Trash2 aria-hidden="true" />
-                {saving === removing.id ? t("Saving…") : t("Delete survey")}
+                {saving === selected.id
+                  ? t("Saving…")
+                  : purging
+                    ? t("Delete permanently")
+                    : t("Delete survey")}
               </button>
             </div>
           </div>
         </Dialog>
       )}
-      {showList && surveys.length > 0 && (
-        <details className="survey-trash">
-          <summary>
-            <ChevronRight aria-hidden="true" />
-            <Trash2 aria-hidden="true" />
-            {t("Trash")} <span className="survey-total">{surveys.length}</span>
-          </summary>
+      {showList && (
+        <section className="history survey-trash">
+          <div className="row">
+            <h2>
+              {t("Trash")} <span className="survey-total">{surveys.length}</span>
+            </h2>
+          </div>
+          {!surveys.length && (
+            <div className="trash-empty">
+              <Trash2 aria-hidden="true" />
+              <p>{t("Trash is empty.")}</p>
+              <a className="return-link" href="#surveys">
+                {t("View all surveys")}
+              </a>
+            </div>
+          )}
           {surveys.map((survey) => (
             <div className="trash-item" key={survey.id}>
               <SurveyName survey={survey} />
@@ -128,11 +173,25 @@ export function SurveyTrash({
                 onClick={() => change(survey.id, "restore")}
               >
                 <RotateCcw aria-hidden="true" />
-                {saving === survey.id ? t("Saving…") : t("Restore")}
+                {saving === survey.id && !purging ? t("Saving…") : t("Restore")}
+              </button>
+              <button
+                type="button"
+                className="plain purge-survey"
+                disabled={pending}
+                aria-haspopup="dialog"
+                aria-label={`${t("Delete permanently")} ${survey.title}`}
+                onClick={() => {
+                  setNotice(undefined);
+                  setPurging(survey);
+                }}
+              >
+                <Trash2 aria-hidden="true" />
+                {t("Delete permanently")}
               </button>
             </div>
           ))}
-        </details>
+        </section>
       )}
       {notice && (
         <div className="trash-notice">
@@ -141,7 +200,9 @@ export function SurveyTrash({
               ? t(notice.error)
               : notice.deleted
                 ? t("Survey moved to trash.")
-                : t("Survey restored.")}
+                : notice.purged
+                  ? t("Survey permanently deleted.")
+                  : t("Survey restored.")}
           </span>
           {notice.deleted && surveys.some((s) => s.id === notice.deleted) && (
             <button

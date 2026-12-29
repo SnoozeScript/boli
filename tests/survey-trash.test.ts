@@ -24,7 +24,7 @@ import { workspaceTools } from "../src/server/assistant-tools";
 import type { Auth } from "../src/server/auth";
 import { campaignClient } from "../src/server/campaigns";
 import { database, migrate } from "../src/server/db";
-import { calls, campaigns, dispatchJobs, user } from "../src/server/schema";
+import { callMedia, calls, campaigns, dispatchJobs, user } from "../src/server/schema";
 import { surveys } from "../src/server/surveys";
 
 test.skipIf(!process.env.TEST_DATABASE_URL)(
@@ -209,6 +209,36 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         expect(results.map((result) => result.status).sort()).toEqual([200, 404]);
       }
       expect(await read()).toMatchObject({ surveys: [survey] });
+      const purge = `/${id}/purge`;
+      const confirmation = async () => {
+        const data = (await read()) as { deletedSurveys: { deletedAt: string }[] };
+        return { deletedAt: data.deletedSurveys[0]?.deletedAt };
+      };
+      expect((await post(purge, { deletedAt: "old" })).status).toBe(404);
+      expect((await post(remove)).status).toBe(200);
+      const stale = await confirmation();
+      expect((await post(purge)).status).toBe(400);
+      uid = other;
+      expect((await post(purge, stale)).status).toBe(404);
+      uid = owner;
+      expect((await post(restore)).status).toBe(200);
+      expect((await post(remove)).status).toBe(200);
+      expect((await post(purge, stale)).status).toBe(404);
+      const current = await confirmation();
+      await db.update(dispatchJobs).set({ state: "uncertain" }).where(eq(dispatchJobs.id, callId));
+      expect((await post(purge, current)).status).toBe(409);
+      await db.update(dispatchJobs).set({ state: "finished" }).where(eq(dispatchJobs.id, callId));
+      await db.insert(callMedia).values({ callId, details: "test", audio: "test" });
+      const results = await Promise.all([post(purge, current), post(purge, current)]);
+      expect(results.map((result) => result.status).sort()).toEqual([200, 404]);
+      expect((await post(restore)).status).toBe(404);
+      expect(await read()).toMatchObject({ surveys: [], calls: [] });
+      expect(await db.select().from(calls).where(eq(calls.surveyId, id))).toEqual([]);
+      expect(await db.select().from(callMedia).where(eq(callMedia.callId, callId))).toEqual([]);
+      expect(await db.select().from(campaigns).where(eq(campaigns.surveyId, id))).toEqual([]);
+      expect(await db.select().from(dispatchJobs).where(eq(dispatchJobs.id, callId))).toHaveLength(
+        1,
+      );
     } finally {
       await db.$client.close();
     }
