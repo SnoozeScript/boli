@@ -43,6 +43,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -205,6 +206,21 @@ export function Sidebar({
   }, []);
   const [{ compact, animate }, setRail] = useState({ compact: false, animate: false });
   const active = page.split("/")[0];
+  const selection = useRef<{ href: string; top: number } | null>(null);
+  const desktop = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const from = selection.current;
+    selection.current = null;
+    if (!from || from.href !== active) return;
+    const marker = desktop.current?.querySelector(".rail-selection");
+    if (!marker) return;
+    const distance = from.top - marker.getBoundingClientRect().top;
+    if (distance)
+      marker.animate([{ transform: `translateY(${distance}px)` }, { transform: "translateY(0)" }], {
+        duration: 200,
+        easing: "cubic-bezier(0.23, 1, 0.32, 1)",
+      });
+  }, [active]);
   const screen =
     active === profileHref
       ? "Account"
@@ -230,9 +246,27 @@ export function Sidebar({
             <a
               href={href}
               aria-label={t(label)}
-              onClick={() => drawer.current?.close()}
+              onClick={(event) => {
+                drawer.current?.close();
+                selection.current = null;
+                if (
+                  !event.detail ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey ||
+                  active === href ||
+                  !desktop.current?.contains(event.currentTarget) ||
+                  matchMedia("(prefers-reduced-motion: reduce)").matches
+                )
+                  return;
+                // Sample the moving pill so a second click continues from its current position.
+                const marker = desktop.current.querySelector(".rail-selection");
+                if (marker) selection.current = { href, top: marker.getBoundingClientRect().top };
+              }}
               aria-current={active === href ? "page" : undefined}
             >
+              {active === href && <i aria-hidden="true" className="rail-selection" />}
               <Icon />
               <span>{t(label)}</span>
             </a>
@@ -255,7 +289,7 @@ export function Sidebar({
   );
   return (
     <div className="shell" data-compact={compact} data-rail-motion={animate}>
-      <aside className="desktop">
+      <aside ref={desktop} className="desktop">
         <CompactRail.Provider value={compact}>
           <Tooltip.Provider delay={250}>{menu}</Tooltip.Provider>
         </CompactRail.Provider>

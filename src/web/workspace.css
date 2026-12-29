@@ -444,10 +444,12 @@ fieldset [role="status"] {
   height: 29px;
 }
 .rail nav {
+  isolation: isolate;
   --rail-row: 36px;
   row-gap: 4px;
 }
 .rail :where(nav) a {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -463,8 +465,15 @@ fieldset [role="status"] {
     background: var(--hover);
   }
 }
-.rail [aria-current][href] {
+.rail-selection {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
   background: var(--selected);
+  pointer-events: none;
+}
+.rail [aria-current][href] {
   font-weight: 500;
   transition: none;
 }
@@ -478,8 +487,10 @@ fieldset [role="status"] {
 /* Keep the leading icons in their 36px targets as the rail closes. */
 .desktop .rail :is(.brand, nav a, .account-trigger) {
   min-width: 0;
-  overflow: clip;
   white-space: nowrap;
+}
+.desktop .rail :is(.brand, nav a span, .account-trigger) {
+  overflow: clip;
 }
 .desktop :is(.brand b, nav span, .account-details) {
   [data-compact="true"] & {
