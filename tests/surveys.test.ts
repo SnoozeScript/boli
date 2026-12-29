@@ -202,6 +202,61 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       const sample = { id: crypto.randomUUID(), answers: ["No", null] };
       const read = async (path: string, headers = auth) =>
         await (await api.request(path, { headers })).json();
+      // A title edit must keep the original survey ID and its existing phone answers.
+      const rename = `${base}/${survey.id}/rename`;
+      const change = {
+        previousTitle: draft.title,
+        language: draft.language,
+        title: "  Updated water survey  ",
+      };
+      expect((await post(rename, { ...change, title: "  " })).status).toBe(400);
+      expect((await post(rename, { ...change, questions: ["Different?"] })).status).toBe(400);
+      expect(
+        (
+          await api.request(rename, {
+            method: "POST",
+            headers: other.headers,
+            body: JSON.stringify(change),
+          })
+        ).status,
+      ).toBe(404);
+      const renamed = await post(rename, change);
+      expect(renamed.status).toBe(200);
+      expect(await renamed.json()).toMatchObject({
+        id: survey.id,
+        title: "Updated water survey",
+        questions: draft.questions,
+      });
+      expect((await post(rename, { ...change, title: "Stale overwrite" })).status).toBe(409);
+      const after = (await read("/workspace/data")) as { surveys: Survey[] };
+      expect(after.surveys).toHaveLength(2);
+      expect(after.surveys.find((s) => s.id === survey.id)?.title).toBe("Updated water survey");
+      expect(await read(`${responses}?survey=${survey.id}`)).toMatchObject({
+        total: 1,
+        items: [{ answers: ["नहीं"] }],
+      });
+      const alternate = {
+        title: "Water",
+        language: "English",
+        fields: fields.map((f) => ({ ...f, text: "English question?" })),
+      };
+      const pathForTitle = `${base}/${paired.id}/rename`;
+      const withTranslation = await post(pathForTitle, {
+        ...change,
+        title: "New title",
+        translations: [alternate],
+      });
+      expect(withTranslation.status).toBe(200);
+      const localized = await post(pathForTitle, {
+        language: "English",
+        title: "Water supply",
+        previousTitle: "Water",
+      });
+      expect(await localized.json()).toMatchObject({
+        id: paired.id,
+        title: "New title",
+        translations: [{ ...alternate, title: "Water supply" }],
+      });
       expect((await api.request(responses)).status).toBe(401);
       expect((await api.request(`${responses}?page=-1`, { headers: auth })).status).toBe(400);
       expect(

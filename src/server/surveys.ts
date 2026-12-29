@@ -75,6 +75,14 @@ const additions = z.object({
     .min(1)
     .max(languages.length - 1),
 });
+const renameSurvey = additions
+  .partial()
+  .extend({
+    title: legacy.shape.title,
+    previousTitle: z.string().min(1).max(100),
+    language: z.enum(languages),
+  })
+  .strict();
 const invalidTranslation = {
   error: "The translation could not be validated. Your survey is unchanged.",
 };
@@ -485,19 +493,43 @@ export function surveys(
       });
     });
   }
-  api.post("/workspace/surveys/:id/translations", async (c) => {
+  api.post("/workspace/surveys/:id/:action{translations|rename}", async (c) => {
     const id = z.uuid().safeParse(c.req.param("id"));
-    const batch = additions.safeParse(await c.req.json().catch(() => null));
-    if (!id.success || !batch.success) return c.json(invalidTranslation, 400);
+    const body = await c.req.json().catch(() => null);
+    const renaming = c.req.param("action") === "rename";
+    const batch = renaming ? renameSurvey.safeParse(body) : additions.safeParse(body);
+    if (!id.success || !batch.success)
+      return c.json(
+        renaming ? { error: "Check the survey title and language." } : invalidTranslation,
+        400,
+      );
     const owner = activeSurvey(c.get("userId"), id.data);
     return db.transaction(async (tx) => {
       // Serialize concurrent additions without replacing a version already used by a call.
       const [survey] = await tx.select().from(table).where(owner).for("update");
       if (!survey) return c.json({ error: "Survey not found." }, 404);
-      const source = formSchema.safeParse(toForm(survey));
-      if (!source.success) return c.json(invalidTranslation, 400);
+      let title = survey.title;
+      let updateTranslations = !!batch.data.translations;
       const translations = [...survey.translations];
-      for (const version of batch.data.translations) {
+      if ("previousTitle" in batch.data) {
+        const change = batch.data;
+        const current = surveyVersion(survey, change.language);
+        if (!current) return c.json({ error: "Survey language not found." }, 404);
+        if (current.title !== change.previousTitle && current.title !== change.title)
+          return c.json(
+            { error: "The title changed elsewhere. Reload the survey before renaming it." },
+            409,
+          );
+        if (change.language === survey.language) title = change.title;
+        else {
+          updateTranslations = true;
+          const index = translations.findIndex((v) => v.language === change.language);
+          translations[index] = { ...toForm(current), title: change.title };
+        }
+      }
+      const source = formSchema.safeParse(toForm(survey));
+      for (const version of batch.data.translations ?? []) {
+        if (!source.success) return c.json(invalidTranslation, 400);
         if (version.language === survey.language || !sameStructure(source.data, version))
           return c.json(invalidTranslation, 400);
         const existing = translations.find((v) => v.language === version.language);
@@ -505,7 +537,11 @@ export function surveys(
           if (!isDeepStrictEqual(existing, version)) return c.json(invalidTranslation, 409);
         } else translations.push(version);
       }
-      const [updated] = await tx.update(table).set({ translations }).where(owner).returning();
+      const [updated] = await tx
+        .update(table)
+        .set({ title, translations: updateTranslations ? translations : undefined })
+        .where(owner)
+        .returning();
       return c.json(updated);
     });
   });

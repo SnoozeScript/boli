@@ -118,8 +118,10 @@ export default function Studio({
 }) {
   const t = useTranslation();
 
-  const [initial] = useState(() =>
-    existing ? toForm(existing) : toForm({ title: "", language: "English", questions: [""] }),
+  const initial = useMemo(
+    () =>
+      existing ? toForm(existing) : toForm({ title: "", language: "English", questions: [""] }),
+    [existing],
   );
   const [form, setForm] = useState(seed ?? initial);
   const { panel: assistantPanel, setPanel: setAssistantPanel } = useAssistantSession();
@@ -174,7 +176,13 @@ export default function Studio({
   const canDial = live && callable && hasCalling(form.language);
   const current = fields.find((f) => f.id === selected) ?? fields[0];
   const version = surveyVersion(existing, form.language);
-  const dirty = JSON.stringify(form) !== JSON.stringify(version ? toForm(version) : initial);
+  const baseline = version ? toForm(version) : initial;
+  const changedQuestions =
+    form.language !== baseline.language ||
+    JSON.stringify(form.fields) !== JSON.stringify(baseline.fields);
+  const dirty = changedQuestions || form.title !== baseline.title;
+  const rename = version && dirty && !changedQuestions ? version : undefined;
+  const saveLabel = rename ? "Save changes" : existing ? "Save as copy" : "Save survey";
   const saved = existing && !dirty ? existing.id : "";
   const available = saved && existing ? surveyLanguages(existing) : [];
   const multilingual = available.length > 1;
@@ -212,8 +220,19 @@ export default function Studio({
       : invalid?.code === "custom"
         ? invalid.message
         : "Complete the choices and conditions.";
+  async function renameSurvey(original: Survey, translations?: Form[]) {
+    const updated = await request<Survey>(`surveys/${original.id}/rename`, {
+      language: original.language,
+      previousTitle: original.title,
+      title: form.title.trim(),
+      translations,
+    });
+    onSurvey(updated);
+    setForm((current) => (current === form ? { ...current, title: form.title.trim() } : current));
+  }
   async function saveTranslations(translations: Form[]) {
     if (!valid) throw new Error("Finish the survey before translating it.");
+    if (rename) return renameSurvey(rename, translations);
     if (saved) {
       const updated = await request<Survey>(`surveys/${saved}/translations`, { translations });
       onSurvey(updated);
@@ -325,6 +344,7 @@ export default function Studio({
   function save() {
     if (!valid || saved) return;
     run(async () => {
+      if (rename) return renameSurvey(rename);
       const survey = await request<Survey>("surveys", toDraft(valid));
       committed.current = true;
       onSave(survey);
@@ -446,7 +466,7 @@ export default function Studio({
             title={saved ? t("Edit question") : valid ? undefined : t(reason)}
           >
             {saved && <SquarePen />}
-            {saved ? t("Edit") : existing ? t("Save as copy") : t("Save survey")}
+            {saved ? t("Edit") : t(saveLabel)}
           </button>
         </div>
       </div>
@@ -656,7 +676,7 @@ export default function Studio({
               {!valid && (form.title || fields.some((f) => f.text)) && (
                 <p className="validation">{t(reason)}</p>
               )}
-              {existing && !saved && (
+              {existing && !saved && !rename && (
                 <p>{t("Saving a copy keeps earlier responses with the original questions.")}</p>
               )}
             </fieldset>
@@ -996,10 +1016,12 @@ export default function Studio({
       {dialog === "translate" && (
         <Translation
           save={saveTranslations}
-          saveLabel={saved ? "Add languages" : existing ? "Save as copy" : "Save survey"}
-          stored={saved ? existing?.translations : undefined}
+          saveLabel={saved ? "Add languages" : saveLabel}
+          stored={saved || rename ? existing?.translations : undefined}
           enabled={assistant === "Sarvam"}
-          form={saved ? initial : (valid ?? form)}
+          form={
+            saved || (rename && rename.language !== initial.language) ? initial : (valid ?? form)
+          }
           close={() => setDialog(undefined)}
         />
       )}
