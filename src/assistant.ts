@@ -20,7 +20,7 @@
 import { z } from "zod";
 import { proposedField, validatedProposal } from "./assistant-schema";
 import { type Form, field } from "./builder";
-import { languages } from "./shared";
+import { languages, responseFilters } from "./shared";
 
 export const fieldInstructions = `Use 1–10 fields, each with a unique short id, text (1–400 characters) and kind. Preserve existing IDs. Omit unused properties. Phone kinds are text, long, email, phone, url, date, time, datetime, yesno, number, integer, decimal, percentage, counter, range, rating, single, multiple, dropdown, rank, score, matrix, note, acknowledge, calculate and hidden. Never request scans, sensor readings, GPS, media, files or signatures.
 Single, multiple, rank, matrix and dropdown need 2–10 distinct options. Score and matrix need 1–10 rows. Score and rating require max 5 or 10. Range needs min, max and positive step. New questions are optional by default. Omit required, requiredIf and checks unless the user explicitly requests mandatory answers or validation. Hidden needs defaultValue. Calculate needs calculation {fn:sum|difference|product|ratio|avg|min|max|count,sources:[earlier ids]}.
@@ -52,6 +52,7 @@ const assistantView = z.discriminatedUnion("page", [
     surveyId: z.uuid().optional(),
     campaignId: z.uuid().optional(),
     mode: z.enum(["phone", "practice"]),
+    filter: z.enum(responseFilters).optional(),
     pageNumber: z.number().int().min(1).max(1000000),
   }),
   z.strictObject({
@@ -124,7 +125,7 @@ export const discussion = z
     const ids = new Set(current.fields.map((f) => f.id));
     return (
       (view?.page !== "Builder" || !view.selectedQuestionId || ids.has(view.selectedQuestionId)) &&
-      (view?.page !== "Responses" || !view.campaignId || view.mode === "phone")
+      (view?.page !== "Responses" || (!view.campaignId && !view.filter) || view.mode === "phone")
     );
   });
 export type Discussion = z.infer<typeof discussion>;

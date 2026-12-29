@@ -18,11 +18,13 @@
  */
 
 import { expect, test } from "bun:test";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
+import { Hono } from "hono";
 import { blank, type Field } from "../src/builder";
 import { assistantContext } from "../src/server/assistant-context";
 import { surveyContext, workspaceTools } from "../src/server/assistant-tools";
 import { type Database, database, migrate } from "../src/server/db";
+import { responseRoutes } from "../src/server/responses";
 import {
   calls,
   campaigns,
@@ -30,6 +32,7 @@ import {
   surveysTable as surveys,
   user,
 } from "../src/server/schema";
+import { responseFilters } from "../src/shared";
 
 const context = { toolCallId: "unit", messages: [], context: {} };
 test("read tools reject unsafe filters and never pass database errors into model context", async () => {
@@ -332,6 +335,104 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       ]) {
         expect(JSON.stringify(outputs)).not.toContain(secret);
       }
+
+      const second = crypto.randomUUID();
+      await db.insert(campaigns).values({
+        id: second,
+        surveyId: own,
+        name: "Another campaign",
+        providerId: second,
+        cohortId: second,
+        callbackHash: second,
+        status: "pending",
+        recipients: 1,
+        start: createdAt,
+        end: new Date(createdAt.getTime() + 300000),
+      });
+      await db.insert(calls).values([
+        {
+          ...activity(),
+          campaignId: campaign,
+          status: "failed",
+          createdAt: new Date(createdAt.getTime() + 1000),
+        },
+        {
+          ...activity(),
+          campaignId: second,
+          status: "failed",
+          createdAt: new Date(createdAt.getTime() + 2000),
+        },
+      ]);
+      const attempts = (await scoped.listCalls.execute({}, context)) as {
+        items: { status: string }[];
+      };
+      expect(attempts.items.map((item) => item.status)).toEqual(["failed", "connected"]);
+      const across = (await scoped.listCalls.execute({ allCampaigns: true }, context)) as {
+        items: unknown[];
+      };
+      expect(across.items).toHaveLength(6);
+
+      // Distinct timestamps identify each row without sending call IDs to the model.
+      await db.insert(calls).values(
+        Array.from({ length: 120 }, (_, i) => ({
+          ...activity(),
+          campaignId: campaign,
+          createdAt: new Date(createdAt.getTime() + 3000 + i * 1000),
+          quality: i % 4 === 0 ? "review" : i % 4 === 1 ? null : "complete",
+          answers: i % 4 === 1 ? [] : ["Yes"],
+          confirmedAt: i % 4 === 2 ? createdAt : null,
+        })),
+      );
+      const app = new Hono<{ Variables: { userId: string } }>();
+      app.use("*", async (c, next) => {
+        c.set("userId", uid);
+        await next();
+      });
+      app.route("/", responseRoutes(db));
+      for (const filter of [undefined, ...responseFilters]) {
+        const params = new URLSearchParams({ campaign, allCalls: "1", page: "2" });
+        if (filter) params.set("filter", filter);
+        const table = await app.request(`/responses?${params}`);
+        expect(table.status).toBe(200);
+        type Row = { createdAt: string; answers?: unknown };
+        const expected = (await table.json()) as { items: Row[] };
+        expect(expected.items.length).toBeGreaterThan(0);
+        const view = { ...responses, filter, pageNumber: 2 };
+        const resolved = await assistantContext(db, uid, { ...input, view }, "Responses");
+        expect(resolved?.scope.responses).toEqual({ filter, page: 2 });
+        for (const includeAnswers of [true, false]) {
+          const reader = workspaceTools(db, uid, { includeAnswers }, resolved?.scope);
+          const result = await reader.listResponses.execute({}, context);
+          const rows = JSON.parse(JSON.stringify(result)) as { items: Row[]; page: number };
+          expect(rows.page).toBe(2);
+          expect(rows.items.map((r) => r.createdAt)).toEqual(
+            expected.items.map((r) => r.createdAt),
+          );
+          if (!includeAnswers || filter === "review" || filter === "unanswered")
+            expect(rows.items.some((row) => "answers" in row)).toBe(false);
+          else if (filter) expect(rows.items.every((row) => row.answers)).toBe(true);
+        }
+      }
+      await db
+        .update(surveys)
+        .set({ deletedAt: createdAt.toISOString() })
+        .where(eq(surveys.id, legacy));
+      await db.insert(calls).values({
+        ...activity(),
+        surveyId: legacy,
+        answers: ["Archived answer"],
+        createdAt: new Date(createdAt.getTime() + 200000),
+      });
+      const visible = workspaceTools(
+        db,
+        uid,
+        { includeAnswers: true },
+        { mode: "phone", responses: { page: 1 } },
+      );
+      const mixed = (await visible.listResponses.execute({}, context)) as { items: unknown[] };
+      expect(mixed.items).toHaveLength(25);
+      expect(mixed.items[0]).toEqual({ unavailable: "Survey in Trash" });
+      expect(JSON.stringify(mixed)).not.toContain("Archived answer");
     } finally {
       await db.delete(calls).where(inArray(calls.surveyId, all));
       await db.delete(campaigns).where(inArray(campaigns.surveyId, all));

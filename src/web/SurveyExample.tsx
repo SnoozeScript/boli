@@ -17,21 +17,13 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import {
-  ArrowRight,
-  AudioLines,
-  Check,
-  ChevronDown,
-  ClipboardList,
-  Languages,
-  ListChecks,
-  PhoneCall,
-} from "lucide-react";
+import { AudioLines, Check, ChevronDown, Languages } from "lucide-react";
 import { useRef, useState } from "react";
 import { Dropdown } from "./Dropdown";
 import { example } from "./example";
 import { useInterfaceLocale, useTranslation } from "./Language";
 import mark from "./mark.webp";
+import { steps } from "./surveySteps";
 import workshop from "./workshop.webp";
 
 const samples = [
@@ -78,30 +70,6 @@ const samples = [
 ] as const;
 
 const english = example("English");
-
-const steps = [
-  {
-    id: "write",
-    icon: ClipboardList,
-    label: "Write",
-    title: "Write your questions",
-    description: "Choose a language and decide which answers should lead to a follow-up.",
-  },
-  {
-    id: "call",
-    icon: PhoneCall,
-    label: "Call",
-    title: "Boli makes the call",
-    description: "People who opt in answer in their own words, one question at a time.",
-  },
-  {
-    id: "review",
-    icon: ListChecks,
-    label: "Review",
-    title: "Review the answers",
-    description: "Read each reply alongside its question or compare answers across calls.",
-  },
-] as const;
 
 type Step = (typeof steps)[number]["id"];
 type Sample = (typeof samples)[number];
@@ -195,7 +163,7 @@ export function SurveyExample() {
   return (
     <section className="walkthrough" aria-labelledby="how-it-works">
       <div>
-        <h2 id="how-it-works">
+        <h2 id="how-it-works" tabIndex={-1}>
           {englishUI ? (
             <>
               How <em>Boli</em> works
@@ -218,10 +186,7 @@ export function SurveyExample() {
                 <span className="step-icon">
                   <Icon aria-hidden="true" />
                 </span>
-                <span className="step-title">
-                  {t(title)}
-                  <ArrowRight aria-hidden="true" />
-                </span>
+                <span className="step-title">{t(title)}</span>
                 <span className="step-short">{t(label)}</span>
               </button>
               <p id={`step-${id}`}>{t(description)}</p>
@@ -289,7 +254,7 @@ export function SurveyExample() {
                 callStep.current?.focus({ preventScroll: true });
               }}
             >
-              {t("View sample call")} <ArrowRight aria-hidden="true" />
+              {t("View sample call")}
             </button>
           </>
         )}

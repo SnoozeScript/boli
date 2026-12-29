@@ -28,10 +28,10 @@ const revision = (
     .catch(() => "local")
 ).trim();
 
-export function demoVideo(request: Request, video: Blob) {
-  const size = video.size;
+export function demoMedia(request: Request, media: Blob, type: "video/mp4" | "audio/mpeg") {
+  const size = media.size;
   const headers = new Headers({
-    "Content-Type": "video/mp4",
+    "Content-Type": type,
     "Content-Disposition": "inline",
     "Accept-Ranges": "bytes",
     "Content-Length": String(size),
@@ -41,7 +41,7 @@ export function demoVideo(request: Request, video: Blob) {
   // Browsers probe the first few bytes and then seek with single ranges.
   const range = /^bytes=(\d*)-(\d*)$/i.exec(request.headers.get("Range") ?? "");
   if (!range || (!range[1] && !range[2]) || request.headers.has("If-Range")) {
-    return new Response(video, { headers });
+    return new Response(media, { headers });
   }
   const start = range[1] ? Number(range[1]) : Math.max(size - Number(range[2]), 0);
   const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
@@ -52,7 +52,7 @@ export function demoVideo(request: Request, video: Blob) {
   }
   headers.set("Content-Range", `bytes ${start}-${end}/${size}`);
   headers.set("Content-Length", String(end - start + 1));
-  return new Response(video.slice(start, end + 1), { status: 206, headers });
+  return new Response(media.slice(start, end + 1), { status: 206, headers });
 }
 
 export function createApp(db: Database) {
@@ -106,7 +106,7 @@ export function createApp(db: Database) {
     app.get(`/${file}`, async (c) => {
       const video = Bun.file(`dist/${file}`);
       if (!(await video.exists())) return c.notFound();
-      return demoVideo(c.req.raw, video);
+      return demoMedia(c.req.raw, video, "video/mp4");
     });
   }
   for (const file of [
@@ -130,6 +130,7 @@ export function createApp(db: Database) {
     "checkpoint2/interview.webp",
     "checkpoint2/answers.webp",
     "checkpoint2/boli.vtt",
+    "checkpoint2/hand-pump.vtt",
     "docs/footer.css",
     "docs/guide.css",
     "docs/guide.js",
@@ -142,10 +143,12 @@ export function createApp(db: Database) {
   ]) {
     app.get(`/${file}`, () => new Response(Bun.file(`dist/${file}`)));
   }
-  app.get("/assets/:name", (c) => {
+  app.get("/assets/:name", async (c) => {
     const name = c.req.param("name");
-    if (!/^[\w.-]+\.(css|js|woff2|svg|webp)$/.test(name)) return c.notFound();
-    return new Response(Bun.file(`dist/assets/${name}`));
+    if (!/^[\w.-]+\.(css|js|woff2|svg|webp|mp3)$/.test(name)) return c.notFound();
+    const file = Bun.file(`dist/assets/${name}`);
+    if (!(await file.exists())) return c.notFound();
+    return name.endsWith(".mp3") ? demoMedia(c.req.raw, file, "audio/mpeg") : new Response(file);
   });
   return app;
 }

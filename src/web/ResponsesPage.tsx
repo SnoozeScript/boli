@@ -26,7 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { useContext, useEffect, useLayoutEffect, useState } from "react";
-import { type Call, type Survey, surveyVersion } from "../shared";
+import { type Call, type ResponseFilter, type Survey, surveyVersion } from "../shared";
 import { callHref } from "./CallDetailsPage";
 import { useInterfaceLocale, useTranslation } from "./Language";
 import { AnswerList, Records, SurveyFilter, surveyAnswers } from "./Records";
@@ -234,7 +234,7 @@ export function ResponsesPage({
 }) {
   const t = useTranslation();
 
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState<ResponseFilter | "">("");
   const [query, load] = useState({ page: 1, survey: "" });
   const { survey, page } = query;
   const go = (page: number) => load({ survey, page });
@@ -251,9 +251,10 @@ export function ResponsesPage({
       campaignId,
       mode: tests ? "practice" : "phone",
       pageNumber: page,
+      filter: tests || !filter ? undefined : filter,
     });
     return () => setView?.();
-  }, [setView, survey, campaignId, tests, page]);
+  }, [setView, survey, campaignId, tests, page, filter]);
   useEffect(() => {
     const { survey, page } = query;
     const abort = new AbortController();
@@ -301,7 +302,7 @@ export function ResponsesPage({
             aria-label="Response status"
             value={filter}
             onChange={(e) => {
-              setFilter(e.target.value);
+              setFilter(e.target.value as ResponseFilter | "");
               go(1);
             }}
           >

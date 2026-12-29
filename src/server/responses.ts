@@ -29,7 +29,14 @@ import {
   toForm,
   walk,
 } from "../builder";
-import { languages, type Survey, surveyVersion } from "../shared";
+import {
+  languages,
+  type ResponseFilter,
+  responseFilters,
+  responsePageSize,
+  type Survey,
+  surveyVersion,
+} from "../shared";
 import { mediaColumns } from "./call-media";
 import type { Database } from "./db";
 import { calls, campaigns, dispatchJobs, surveysTable as surveys } from "./schema";
@@ -38,7 +45,7 @@ import { classifyAnswers } from "./turns-result";
 
 const query = z
   .object({
-    filter: z.enum(["review", "confirmed", "validated", "unanswered"]).optional(),
+    filter: z.enum(responseFilters).optional(),
     allCalls: z.literal("1").optional(),
     survey: z.uuid().optional(),
     campaign: z.uuid().optional(),
@@ -97,6 +104,21 @@ export const hasResponse = and(
     where btrim(a.value) <> '' and coalesce(${fields}->(a.n::int-1)->>'participation','false') <> 'true' and coalesce(${fields}->(a.n::int-1)->>'kind','text') not in ('hidden','calculate','note'))`,
 );
 
+export function phoneCallFilter(filter?: ResponseFilter) {
+  switch (filter) {
+    case "review":
+      return eq(calls.quality, "review");
+    case "confirmed":
+      return and(hasResponse, isNotNull(calls.confirmedAt));
+    case "validated":
+      return and(hasResponse, isNull(calls.confirmedAt));
+    case "unanswered":
+      return sql`coalesce(${calls.quality},'') <> 'review' and not coalesce(${hasResponse},false)`;
+    default:
+      return undefined;
+  }
+}
+
 export function responseRoutes(db: Database) {
   const router = new Hono<{ Variables: { userId: string } }>();
   router.get("/responses", async (c) => {
@@ -115,7 +137,7 @@ export function responseRoutes(db: Database) {
           .where(and(owner, scope, eq(campaigns.id, campaignId)))
       : [];
     if (campaignId && !campaign) return c.json({ error: "Campaign not found." }, 404);
-    const size = 25;
+    const size = responsePageSize;
     const results = await db
       .select({
         ...mediaColumns,
@@ -151,15 +173,7 @@ export function responseRoutes(db: Database) {
           scope,
           eq(calls.mode, mode),
           input.data.allCalls && mode === "phone"
-            ? input.data.filter === "review"
-              ? eq(calls.quality, "review")
-              : input.data.filter === "confirmed"
-                ? and(hasResponse, isNotNull(calls.confirmedAt))
-                : input.data.filter === "validated"
-                  ? and(hasResponse, isNull(calls.confirmedAt))
-                  : input.data.filter === "unanswered"
-                    ? sql`coalesce(${calls.quality},'') <> 'review' and not coalesce(${hasResponse},false)`
-                    : undefined
+            ? phoneCallFilter(input.data.filter)
             : hasResponse,
           campaign ? eq(campaigns.id, campaign.id) : undefined,
         ),

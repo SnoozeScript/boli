@@ -1,0 +1,212 @@
+<!doctype html>
+<!-- Boli · Copyright (C) 2026 SnoozeScript · SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:; img-src data:; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <title>Boli · Tab recorder</title>
+  <style>
+    * { box-sizing: border-box }
+    [hidden] { display: none !important }
+    :root { font: 16px/1.55 "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #171d1b; background: #f5f8f6; --green: #106452; --line: #dce5df; --muted: #50605a }
+    body { margin: 0; padding: clamp(24px, 7vh, 76px) 16px }
+    main { max-width: 630px; margin: 0 auto }
+    header, .row, .actions, label, button, a { display: flex; align-items: center; gap: 10px }
+    header, .row { justify-content: space-between }
+    header { margin: 0 2px 22px; color: var(--muted); font-size: 14px; font-weight: 550 }
+    header b { display: flex; align-items: center; gap: 9px; font-size: 24px; letter-spacing: -1px; color: #15291e }
+    section { background: white; border: 1px solid var(--line); border-radius: 22px;
+      box-shadow: 0 10px 32px #143a2b08; padding: clamp(20px, 5vw, 36px) }
+    h1, p { margin: 0 }
+    h1 { font-size: clamp(26px, 5vw, 34px); line-height: 1.16; letter-spacing: -.04em; margin-bottom: 12px }
+    p { color: var(--muted); font-size: 15px }
+    strong { color: #212f29 }
+    label { margin: 22px 0; align-items: flex-start; cursor: pointer; font-size: 15px }
+    input { margin: 2px 0 0; width: 19px; height: 19px; accent-color: var(--green); flex-shrink: 0 }
+    .row { border-top: 1px solid var(--line); padding: 18px 0; font-size: 14px; font-weight: 600; color: var(--green) }
+    #state { display: inline-flex; align-items: center; gap: 8px }
+    #state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor }
+    .recording #state, [role=alert] { color: #aa301e }
+    time { font-variant-numeric: tabular-nums; font-size: 18px; font-weight: 600; color: #263831 }
+    .actions { flex-wrap: wrap }
+    button, a { flex: 1 0 auto; justify-content: center; min-height: 46px; padding: 11px 18px;
+      border: 1px solid transparent; border-radius: 12px; background: var(--green); color: white;
+      font: inherit; font-size: 15px; font-weight: 650; text-decoration: none; cursor: pointer }
+    button:disabled { background: #e0e8e4; color: #54645d; cursor: not-allowed }
+    button:enabled:hover, a:hover { filter: brightness(.93) }
+    :focus-visible { outline: 3px solid #258b77; outline-offset: 4px }
+    #stop { background: #b52b1c }
+    #again { background: white; border-color: var(--line); color: #24352d }
+    video { display: block; width: 100%; max-height: 45vh; margin: 18px 0; border-radius: 10px; background: #152520 }
+    [role=alert]:not(:empty) { margin-top: 14px }
+    footer { font-size: 13px; margin: 16px auto; text-align: center; color: var(--muted) }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <b>
+        <svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true">
+          <rect width="48" height="48" rx="12" fill="#104936"/>
+          <path fill="#fffdf2" d="M8 40c5-4 8-8 7-13-4 0-6-3-6-7C9 12 14 6 22 6c7 0 11 5 11 12l3.3 5q.7 1.5-1 2l-2.5.5-.5 2-3.6 1.2 3.4 1.5c-.7 5-2.6 5.6-8.2 4.1L22 40Z"/>
+          <circle cx="10" cy="26" r="6" fill="#fffdf2"/>
+          <path fill="#104936" d="M12 21C19 20 26 14 27 9c-1 8-6 13-13 15Z"/>
+          <circle cx="28.3" cy="19" r="1.8" fill="#104936"/>
+          <path d="m38.5 27 4-2M38 31h5m-5 4 4 2" fill="none" stroke="#ff9f64" stroke-width="3" stroke-linecap="round"/>
+        </svg>Boli
+      </b>
+      Checkpoint 3
+    </header>
+    <section aria-labelledby="title">
+      <h1 id="title">Record a first try</h1>
+      <p id="hint"></p>
+      <label id="agreement">
+        <input type="checkbox" id="consent">
+        <span>I have the participant’s permission to record their Boli tab and share the clip for this checkpoint.</span>
+      </label>
+      <video id="preview" controls playsinline hidden aria-label="Review the recording"></video>
+      <div class="row">
+        <span id="state" role="status"></span>
+        <time id="clock" role="timer" aria-label="Recording duration">00:00</time>
+      </div>
+      <div class="actions">
+        <button type="button" id="record" disabled>
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+            <circle cx="9" cy="9" r="7.5" stroke="currentColor" fill="none" stroke-width="1.5"/>
+            <circle cx="9" cy="9" r="4" fill="currentColor"/>
+          </svg>
+          Choose tab and record
+        </button>
+        <button type="button" id="stop" hidden>
+          <svg width="14" height="14" aria-hidden="true"><rect width="14" height="14" rx="2" fill="currentColor"/></svg>
+          Stop recording
+        </button>
+        <a id="download" hidden download>Download video</a>
+        <button type="button" id="again" hidden>Record again</button>
+      </div>
+      <p role="alert" id="error"></p>
+    </section>
+    <footer>Video stays on this device. No microphone, camera or tab audio.</footer>
+  </main>
+  <script>
+    const byId = id => document.getElementById(id);
+    const record = byId("record"), stop = byId("stop"), again = byId("again");
+    const consent = byId("consent"), preview = byId("preview"), download = byId("download");
+    const hint = byId("hint"), state = byId("state"), error = byId("error"), clock = byId("clock");
+    const supported = window.isSecureContext && navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder;
+    let active = false, clipURL, started, interval;
+    function reset(message = "") {
+      active = false;
+      document.body.classList.remove("recording");
+      stop.hidden = again.hidden = preview.hidden = download.hidden = true;
+      byId("agreement").hidden = record.hidden = !supported;
+      record.disabled = !consent.checked;
+      state.textContent = supported ? "Ready to record" : "Tab capture unavailable";
+      hint.textContent = supported
+        ? "Sign in to Boli in a separate tab first. Keep keys and personal details out of view. Select only the Boli tab when prompted. Recording starts as soon as you share it."
+        : "Open this page in desktop Chrome or Edge from a local file, localhost or a secure HTTPS address.";
+      clock.textContent = "00:00";
+      error.textContent = message;
+    }
+    function tick() {
+      const seconds = Math.floor((performance.now() - started) / 1000);
+      clock.textContent = [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2,"0")).join(":");
+    }
+    function showClip(blob) {
+      if (!blob.size) return reset("No video was captured. Please try again.");
+      active = false;
+      document.body.classList.remove("recording");
+      clipURL = URL.createObjectURL(blob);
+      preview.src = download.href = clipURL;
+      const ext = blob.type.includes("mp4") ? "mp4" : "webm";
+      download.download = "boli-first-try-" + new Date().toISOString().slice(0,19).replaceAll(":", "-") + "." + ext;
+      download.textContent = "Download " + ext.toUpperCase();
+      state.textContent = "Ready to review";
+      hint.textContent = "Check the whole clip for private details. Download it before closing this tab. Nothing is uploaded automatically.";
+      stop.hidden = true;
+      again.hidden = download.hidden = preview.hidden = false;
+      download.focus();
+    }
+    consent.onchange = () => { record.disabled = !consent.checked; };
+    record.onclick = async () => {
+      if (!consent.checked || active || !supported) return;
+      active = true;
+      error.textContent = "";
+      byId("agreement").hidden = record.hidden = true;
+      state.textContent = "Choose the Boli tab";
+      let stream;
+      const release = () => stream?.getTracks().forEach(track => track.stop());
+      try {
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { displaySurface: "browser", frameRate: { ideal: 24, max: 30 } },
+          audio: false, selfBrowserSurface: "exclude", monitorTypeSurfaces: "exclude", surfaceSwitching: "exclude"
+        });
+        const track = stream.getVideoTracks()[0];
+        if (!track || track.readyState !== "live" || track.getSettings().displaySurface !== "browser") {
+          release();
+          return reset("Recording did not start. Select a single browser tab in desktop Chrome or Edge. Entire screens and windows are excluded for privacy.");
+        }
+        const types = ["video/mp4;codecs=avc1.42E01F", "video/mp4", "video/webm;codecs=vp8", "video/webm"];
+        const mimeType = types.find(type => MediaRecorder.isTypeSupported(type));
+        const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
+        const chunks = [];
+        let finishing = false;
+        const finish = () => {
+          if (finishing) return;
+          finishing = true;
+          clearInterval(interval);
+          tick();
+          stop.disabled = true;
+          state.textContent = "Preparing video";
+          if (recorder.state !== "inactive") recorder.stop();
+          release();
+        };
+        recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+        recorder.onstop = () => {
+          finish();
+          showClip(new Blob(chunks, { type: chunks[0]?.type || recorder.mimeType || "video/webm" }));
+        };
+        recorder.onerror = () => {
+          error.textContent = "Recording was interrupted. Check the captured portion before using it.";
+          finish();
+        };
+        stop.onclick = finish;
+        track.onended = finish;
+        recorder.start(1000);
+        started = performance.now();
+        interval = setInterval(tick, 250);
+        document.body.classList.add("recording");
+        state.textContent = "Recording";
+        hint.textContent = "Leave this page open. When the participant finishes, choose Stop sharing in the browser or Stop recording here.";
+        stop.disabled = stop.hidden = false;
+      } catch (e) {
+        release();
+        clearInterval(interval);
+        reset(e.name === "NotAllowedError" || e.name === "AbortError"
+          ? "Sharing was canceled or blocked. Choose the Boli tab and allow sharing when ready."
+          : "Could not start recording. Check your screen recording permissions and try desktop Chrome or Edge.");
+      }
+    };
+    again.onclick = () => {
+      if (!confirm("Discard this preview and prepare a new recording? Download the clip first to keep it.")) return;
+      preview.pause();
+      preview.removeAttribute("src");
+      preview.load();
+      download.removeAttribute("href");
+      URL.revokeObjectURL(clipURL);
+      clipURL = undefined;
+      consent.checked = false;
+      reset();
+      consent.focus();
+    };
+    window.onbeforeunload = event => {
+      if (active || clipURL) { event.preventDefault(); event.returnValue = true; }
+    };
+    consent.checked = false;
+    reset();
+  </script>
+</body>
+</html>

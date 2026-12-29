@@ -23,6 +23,7 @@ import type { Discussion } from "../assistant";
 import type { ChatLocation } from "../assistant-history";
 import { pages, type Screen } from "../assistant-pages";
 import { toForm } from "../builder";
+import { responsePageSize } from "../shared";
 import { safeText, surveyContext, type WorkspaceScope } from "./assistant-tools";
 import type { Database } from "./db";
 import { campaigns, surveysTable as surveys } from "./schema";
@@ -47,6 +48,7 @@ export async function assistantContext(
   if (!document && view && "surveyId" in view) scope.surveyId = view.surveyId;
   if (!document && view?.page === "Responses") {
     scope.mode = view.mode;
+    scope.responses = { page: view.pageNumber, filter: view.filter };
     if (view.campaignId) {
       const [row] = await db
         .select({ surveyId: surveys.id, name: campaigns.name })
@@ -92,7 +94,8 @@ export async function assistantContext(
             mode: scope.mode,
             campaign,
             pageNumber: view.pageNumber,
-            pageSize: 25,
+            pageSize: responsePageSize,
+            filter: view.mode === "phone" ? (view.filter ?? "all calls") : undefined,
           }
         : undefined,
     search: scope.search ? safeText(scope.search) : undefined,

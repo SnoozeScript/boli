@@ -18,17 +18,28 @@
  */
 
 import { expect, test } from "bun:test";
-import { createApp, demoVideo } from "../src/server/app";
+import { createApp, demoMedia } from "../src/server/app";
 import type { Database } from "../src/server/db";
 
 const clip = new Blob(["0123456789"]);
 function play(range?: string, method = "GET") {
   const headers = range ? { Range: range } : undefined;
-  return demoVideo(
+  return demoMedia(
     new Request("https://example.org/demo/boli-demo.mp4", { method, headers }),
     clip,
+    "video/mp4",
   );
 }
+
+test("the homepage voice sample supports inline audio and byte ranges", async () => {
+  const request = new Request("https://example.org/assets/hand-pump-test.mp3", {
+    headers: { Range: "bytes=0-1" },
+  });
+  const response = demoMedia(request, clip, "audio/mpeg");
+  expect(response.status).toBe(206);
+  expect(response.headers.get("Content-Type")).toBe("audio/mpeg");
+  expect(await response.text()).toBe("01");
+});
 
 test("public recordings use directory URLs and only serve known assets", async () => {
   const app = createApp({} as Database);

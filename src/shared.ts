@@ -19,6 +19,10 @@
 
 import type { Field, Form } from "./builder";
 import type { ModelProvider } from "./model-tasks";
+export const responseFilters = ["review", "confirmed", "validated", "unanswered"] as const;
+export type ResponseFilter = (typeof responseFilters)[number];
+export const responsePageSize = 25;
+
 export const bulbulLanguages = [
   "English",
   "Hindi",

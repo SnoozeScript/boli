@@ -513,17 +513,23 @@ export function Assist({
   const [prompt, setPrompt] = useState("");
   const [brief, setBrief] = useState<Brief>();
   const [prior, setPrior] = useState(saved?.turns ?? []);
-  const [messages, setMessages] = useState<Discussion["messages"]>([]);
+  const [messages, setMessages] = useState<
+    Array<{
+      prompt: string;
+      content: string;
+      activity?: string[];
+      proposalTitle?: string;
+      attachment?: string;
+    }>
+  >([]);
   const [proposal, setProposal] = useState<
     AssistantProposal & {
       messageIndex: number;
       request: string;
       target?: Form["language"];
       basis: string;
-      activity?: string[];
     }
   >();
-  const [activity, setActivity] = useState<Record<number, string[]>>({});
   const latest = prior.at(-1);
   const [choices, setChoices] = useState<string[] | undefined>(
     latest && !latest.restricted ? latest.choices : undefined,
@@ -612,7 +618,6 @@ export function Assist({
     setListening(false);
     setMessages([]);
     setPrior([]);
-    setActivity({});
     setChoices(undefined);
     setIncludeAnswers(false);
     setProposal(undefined);
@@ -781,64 +786,66 @@ export function Assist({
     setProgress("");
     setError("");
     try {
-      if (mode === "draft") {
-        const draft = await generate(
-          { current, selectedQuestionId, prompt: outgoing, document: brief?.text },
-          signal,
-        );
-        if (!signal.aborted)
-          setProposal({
-            draft,
-            source: proposal ? proposal.source : current.fields.length ? current : undefined,
-            messageIndex: messages.length,
-            request: outgoing,
-            target,
-            basis,
-          });
-      } else {
-        const next: Discussion["messages"] = [...messages, { role: "user", content: outgoing }];
-        const reply = await chat(
-          {
-            current,
-            reviewing: !!proposal,
-            view:
-              view?.page === "Builder" ? { ...view, selectedQuestionId } : brief ? undefined : view,
-            messages: next.slice(-1),
-            mode,
-            includeAnswers,
-            document: brief?.text,
-          },
-          signal,
-          (name) => {
-            if (!signal.aborted)
-              setProgress(
-                progressLabels[name] ??
-                  (toolNames[name] ? `${t("Checking")} ${t(toolNames[name] ?? "")}…` : ""),
-              );
-          },
-        );
-        if (signal.aborted) return;
-        setChoices(reply.choices);
-        if (reply.proposal) {
-          setProposal({
-            ...reply.proposal,
-            source: proposal
-              ? proposal.source
-              : (reply.proposal.source ?? (current.fields.length ? current : undefined)),
-            activity: [...new Set([...(proposal?.activity ?? []), ...(reply.activity ?? [])])],
-            messageIndex: messages.length,
-            request: outgoing,
-            target,
-            basis,
-          });
-        } else {
-          if (reply.activity) setActivity({ ...activity, [next.length]: reply.activity });
-          setMessages([...next, { role: "assistant", content: reply.content }]);
-        }
+      const reply: AssistantReply =
+        mode === "draft"
+          ? {
+              content: "Prepared a survey for review.",
+              proposal: {
+                draft: await generate(
+                  { current, selectedQuestionId, prompt: outgoing, document: brief?.text },
+                  signal,
+                ),
+              },
+            }
+          : await chat(
+              {
+                current,
+                reviewing: !!proposal,
+                view:
+                  view?.page === "Builder"
+                    ? { ...view, selectedQuestionId }
+                    : brief
+                      ? undefined
+                      : view,
+                messages: [{ role: "user", content: outgoing }],
+                mode,
+                includeAnswers,
+                document: brief?.text,
+              },
+              signal,
+              (name) => {
+                if (!signal.aborted)
+                  setProgress(
+                    progressLabels[name] ??
+                      (toolNames[name] ? `${t("Checking")} ${t(toolNames[name] ?? "")}…` : ""),
+                  );
+              },
+            );
+      if (signal.aborted) return;
+      setMessages([
+        ...messages,
+        {
+          prompt: outgoing,
+          content: reply.content,
+          activity: reply.activity,
+          proposalTitle: reply.proposal?.draft.title,
+          attachment: brief?.name,
+        },
+      ]);
+      setChoices(reply.choices);
+      if (reply.proposal) {
+        setProposal({
+          ...reply.proposal,
+          source: proposal
+            ? proposal.source
+            : (reply.proposal.source ?? (current.fields.length ? current : undefined)),
+          messageIndex: messages.length,
+          request: outgoing,
+          target,
+          basis,
+        });
       }
-      if (!signal.aborted) {
-        setPrompt("");
-      }
+      setPrompt("");
     } catch (e) {
       if (!signal.aborted)
         setError(
@@ -852,29 +859,34 @@ export function Assist({
     }
   }
   const entries = messages.map((message, i) => (
-    <div
-      className={message.role === "user" ? "sa-user" : "sa-reply sa-arrival"}
-      key={String(i + 1)}
-    >
-      <Activity steps={activity[i]} />
-      {message.role === "assistant" ? replyText(message.content) : message.content}
-      {message.role === "assistant" && (
-        <ReplyActions
-          content={message.content}
-          reuse={
-            i === messages.length - 1 && !busy && !proposal && !choices
-              ? () => {
-                  if (!last || last.length > limit)
-                    return setError("Copy a shorter excerpt to use as draft instructions.");
-                  switchMode("draft", last);
-                  setError("");
-                  text.current?.focus();
-                }
-              : undefined
-          }
-        />
-      )}
-    </div>
+    <Fragment key={String(i + 1)}>
+      <div className="sa-user">
+        {message.attachment && <small className="sa-source">{message.attachment}</small>}
+        {message.prompt}
+      </div>
+      <div className="sa-reply sa-arrival">
+        <Activity steps={message.activity} />
+        {message.proposalTitle
+          ? `${t("Proposed")} · ${message.proposalTitle}`
+          : replyText(message.content)}
+        {!message.proposalTitle && (
+          <ReplyActions
+            content={message.content}
+            reuse={
+              i === messages.length - 1 && !busy && !proposal && !choices
+                ? () => {
+                    if (!last || last.length > limit)
+                      return setError("Copy a shorter excerpt to use as draft instructions.");
+                    switchMode("draft", last);
+                    setError("");
+                    text.current?.focus();
+                  }
+                : undefined
+            }
+          />
+        )}
+      </div>
+    </Fragment>
   ));
   const placeholder = listening
     ? "Listening…"
@@ -1058,38 +1070,31 @@ export function Assist({
                 </div>
               </div>
             )}
-            {entries.slice(0, proposal?.messageIndex)}
+            {entries.slice(0, proposal ? proposal.messageIndex + 1 : undefined)}
             {proposal && (
-              <>
-                <div className="sa-user">
-                  {brief && <small className="sa-source">{brief.name}</small>}
-                  {proposal.request}
-                </div>
-                <Activity steps={proposal.activity} />
-                <ReviewDraft
-                  source={proposal.source}
-                  draft={proposal.draft}
-                  target={proposal.target}
-                  changed={stale}
-                  busy={!!busy || listening}
-                  open={!!pageLabel}
-                  discard={() => {
-                    setProposal(undefined);
-                    setChoices(undefined);
-                    setPrompt(proposal.request);
-                  }}
-                  apply={(draft) => {
-                    apply(draft, proposal.target);
-                    // Leave the review state before the new form becomes the
-                    // next editing target. Restore all the refinement turns.
-                    setProposal(undefined);
-                    setChoices(undefined);
-                    if (!pageLabel && activeChat) loadChat?.(activeChat);
-                  }}
-                />
-              </>
+              <ReviewDraft
+                source={proposal.source}
+                draft={proposal.draft}
+                target={proposal.target}
+                changed={stale}
+                busy={!!busy || listening}
+                open={!!pageLabel}
+                discard={() => {
+                  setProposal(undefined);
+                  setChoices(undefined);
+                  setPrompt(proposal.request);
+                }}
+                apply={(draft) => {
+                  apply(draft, proposal.target);
+                  // Leave the review state before the new form becomes the
+                  // next editing target. Restore all the refinement turns.
+                  setProposal(undefined);
+                  setChoices(undefined);
+                  if (!pageLabel && activeChat) loadChat?.(activeChat);
+                }}
+              />
             )}
-            {proposal && entries.slice(proposal.messageIndex)}
+            {proposal && entries.slice(proposal.messageIndex + 1)}
             {!locked && choices && !pending && !stale && (
               <fieldset className="sa-choices" aria-label={t("Suggested replies")}>
                 {choices.map((choice) => (
@@ -1189,7 +1194,7 @@ export function Assist({
                     </small>
                   )
                 )}
-                {canShare && includeAnswers && (
+                {includeAnswers && mode !== "draft" && !brief && (
                   <button
                     type="button"
                     className="sa-sharing"

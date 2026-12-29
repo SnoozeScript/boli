@@ -30,8 +30,9 @@ import {
   type Rule,
   toForm,
 } from "../builder";
+import { type ResponseFilter, responsePageSize } from "../shared";
 import type { Database } from "./db";
-import { hasResponse } from "./responses";
+import { hasResponse, phoneCallFilter } from "./responses";
 import { calls, campaigns, modelProfiles, surveysTable as surveys } from "./schema";
 import { activeSurvey } from "./survey-access";
 
@@ -177,6 +178,7 @@ export type WorkspaceScope = {
   campaignId?: string;
   mode?: "phone" | "practice";
   search?: string;
+  responses?: { page: number; filter?: ResponseFilter };
 };
 
 export function workspaceTools(
@@ -200,14 +202,21 @@ export function workspaceTools(
     id: string | null | undefined,
     source: "phone" | "practice",
     all = false,
+    selection: "answered" | "visible" | "attempts" = "answered",
   ) {
     const campaignId =
       !all && id === scope.surveyId && source === "phone" ? scope.campaignId : undefined;
     return and(
-      owned(id ?? undefined),
+      // All-survey pages count calls from Trash. Preserve their positions
+      // and replace them with placeholders before returning tool results.
+      selection === "visible" && !id ? eq(surveys.ownerId, uid) : owned(id ?? undefined),
       eq(calls.mode, source),
       campaignId ? eq(calls.campaignId, campaignId) : undefined,
-      hasResponse,
+      selection === "attempts"
+        ? undefined
+        : selection === "visible" && source === "phone"
+          ? phoneCallFilter(scope.responses?.filter)
+          : hasResponse,
     );
   }
   const survey = async (id: string) =>
@@ -336,12 +345,13 @@ export function workspaceTools(
       },
     ),
     listCalls: readTool(
-      "List recent phone call attempts and outcomes, optionally filtered by survey.",
+      "List phone attempts and outcomes for the active survey and campaign. For rows on the Responses screen use listResponses.",
       {
         surveyId: scopedSurvey,
+        allCampaigns,
         page,
       },
-      async ({ surveyId = scope.surveyId, page = 1 }) => {
+      async ({ surveyId = scope.surveyId, page = 1, allCampaigns }) => {
         const rows = await db
           .select({
             ...label,
@@ -352,7 +362,7 @@ export function workspaceTools(
           })
           .from(calls)
           .innerJoin(surveys, connected)
-          .where(and(owned(surveyId ?? undefined), eq(calls.mode, "phone")))
+          .where(responseFilter(surveyId, "phone", allCampaigns, "attempts"))
           .orderBy(desc(calls.createdAt), desc(calls.id))
           .limit(size + 1)
           .offset((page - 1) * size);
@@ -402,65 +412,75 @@ export function workspaceTools(
       },
     ),
     listResponses: readTool(
-      includeAnswers
-        ? "Read recent responses. Answers correspond to question order, with private fields redacted. Set mode practice for test runs."
-        : "List recent response metadata only. Individual answers are disabled. Use responseSummary for aggregate data.",
+      "On Responses, defaults to the visible page and status filter including calls without answers. Other scopes list answered records from page 1. " +
+        (includeAnswers
+          ? "Answers follow question order with private fields redacted."
+          : "Metadata only. Individual answers are disabled."),
       {
         surveyId: scopedSurvey,
         allCampaigns,
         mode,
         page,
       },
-      async ({
-        surveyId = scope.surveyId,
-        mode = scope.mode ?? "phone",
-        page = 1,
-        allCampaigns,
-      }) => {
-        const perPage = 5;
+      async ({ surveyId = scope.surveyId, mode = scope.mode ?? "phone", page, allCampaigns }) => {
+        const visible =
+          !allCampaigns && (surveyId ?? undefined) === scope.surveyId && mode === scope.mode
+            ? scope.responses
+            : undefined;
+        const currentPage = page ?? visible?.page ?? 1;
+        const perPage = visible ? responsePageSize : 5;
         const rows = await db
           .select({
             ...label,
             createdAt: calls.createdAt,
             finishedAt: calls.finishedAt,
+            status: calls.status,
+            quality: calls.quality,
+            deletedAt: surveys.deletedAt,
+            confirmed: sql<boolean>`${calls.confirmedAt} is not null`,
+            hasResponse: sql<boolean>`coalesce(${hasResponse}, false)`,
             ...(includeAnswers
               ? { answers: calls.answers, fields: surveys.fields, questions: surveys.questions }
               : {}),
           })
           .from(calls)
           .innerJoin(surveys, connected)
-          .where(responseFilter(surveyId, mode, allCampaigns))
+          .where(responseFilter(surveyId, mode, allCampaigns, visible ? "visible" : "answered"))
           .orderBy(desc(calls.createdAt), desc(calls.id))
           .limit(perPage + 1)
-          .offset((page - 1) * perPage);
+          .offset((currentPage - 1) * perPage);
         return {
           mode,
           includeAnswers,
+          filter: visible && mode === "phone" ? (visible.filter ?? "all calls") : "answered",
           ...paged(
             rows,
-            page,
-            ({ fields, questions, answers, ...row }) => ({
-              ...row,
-              title: safeText(row.title),
-              ...(includeAnswers && questions
-                ? {
-                    answers: toForm({ ...row, fields, questions }).fields.map((field, i) => {
-                      const answer = answers?.[i];
-                      if (privateAnswer(field)) return hidden;
-                      if (!answer) return null;
-                      const safe = safeText(answer);
-                      return safe.length > 180 ? `${safe.slice(0, 180)}…` : safe;
-                    }),
-                  }
-                : {}),
-            }),
+            currentPage,
+            ({ fields, questions, answers, deletedAt, ...row }) =>
+              deletedAt
+                ? { unavailable: "Survey in Trash" }
+                : {
+                    ...row,
+                    title: safeText(row.title),
+                    ...(includeAnswers && row.hasResponse && questions
+                      ? {
+                          answers: toForm({ ...row, fields, questions }).fields.map((field, i) => {
+                            const answer = answers?.[i];
+                            if (privateAnswer(field)) return hidden;
+                            if (!answer) return null;
+                            const safe = safeText(answer);
+                            return safe.length > 180 ? `${safe.slice(0, 180)}…` : safe;
+                          }),
+                        }
+                      : {}),
+                  },
             perPage,
           ),
         };
       },
     ),
     responseSummary: readTool(
-      "Summarize every response to one survey, with fixed choices and numeric statistics. Set mode practice for tests.",
+      "Summarize all accepted responses to one survey across pages and status filters, with fixed choices and numeric statistics. Set mode practice for tests.",
       {
         surveyId: surveyId.optional(),
         allCampaigns,
