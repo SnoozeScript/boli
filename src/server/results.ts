@@ -26,6 +26,7 @@ import type { Database } from "./db";
 import { recoverCohort, settleDispatch } from "./dispatch";
 import { resultSchema, transcript } from "./sarvam";
 import {
+  callMedia,
   calls,
   campaigns,
   dispatchInvitations,
@@ -359,6 +360,7 @@ export async function ingestResult(db: Database, ev: Event, source: Source) {
       finishedAt: ev.status ? (old?.finishedAt ?? finish) : null,
       reconciledAt: source.kind === "analytics" ? new Date() : old?.reconciledAt,
     };
+    if (old && terminal(quality)) await tx.delete(callMedia).where(eq(callMedia.callId, old.id));
     if (old) await tx.update(calls).set(values).where(eq(calls.id, old.id));
     else if (campaign)
       await tx.insert(calls).values({

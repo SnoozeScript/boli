@@ -51,6 +51,7 @@ import {
   type Workspace,
 } from "../shared";
 import { ActionButton } from "./ActionTip";
+import { CallMedia } from "./CallMedia";
 import {
   CallPreviewNotice,
   type CallRequest,
@@ -602,6 +603,9 @@ export function Dashboard({
                         <AnswerList questions={surveyAnswers(survey, call.answers)} />
                       ) : (
                         !call.quality && <p>{t("No answers recorded.")}</p>
+                      )}
+                      {survey && call.mediaAvailable && (
+                        <CallMedia call={call} survey={survey} request={request} />
                       )}
                       {survey && !survey.deletedAt && (
                         <a className="view-all" href={`#studio/${survey.id}`}>

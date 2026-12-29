@@ -38,6 +38,7 @@ import {
   threadRoutes,
 } from "./assistant-threads";
 import type { Auth } from "./auth";
+import { mediaColumns, mediaRoutes } from "./call-media";
 import { campaignClient, campaignRoutes } from "./campaigns";
 import type { Database } from "./db";
 import { demoRoutes } from "./demo";
@@ -54,7 +55,7 @@ import { rehearsalRoutes } from "./rehearsal";
 import { responseRoutes } from "./responses";
 import { resultRoutes } from "./results";
 import { type Dial, phone, sarvam } from "./sarvam";
-import { calls, dispatchJobs, surveysTable as table } from "./schema";
+import { callMedia, calls, dispatchJobs, surveysTable as table } from "./schema";
 import { activeSurvey, hasPendingCalls, lockActiveSurvey } from "./survey-access";
 import { sameStructure } from "./translate";
 import { savedQuestion } from "./turn-translation";
@@ -141,10 +142,12 @@ export function surveys(
       process.env.SARVAM_TOOL_SECRET,
       async (tx, runId, optOut, participation) => {
         if (optOut) await suppressRun(tx, runId);
-        await tx
+        const removed = await tx
           .update(calls)
           .set({ quality: participation, participation, answers: null })
-          .where(eq(calls.runId, runId));
+          .where(eq(calls.runId, runId))
+          .returning({ id: calls.id });
+        for (const row of removed) await tx.delete(callMedia).where(eq(callMedia.callId, row.id));
       },
       async (surveyId, decision) => {
         if (!operator) return;
@@ -160,7 +163,14 @@ export function surveys(
   api.route("/workspace/models", models.routes);
   api.route("/workspace/threads", threadRoutes(db));
   api.route("/workspace/demo", demoRoutes(ai, models.speech, models.analysis));
+  api.route(
+    "/workspace",
+    mediaRoutes(db, process.env.SARVAM_DISPATCH_KEY, async (uid) =>
+      uid === operator ? process.env : profiles.environment(uid),
+    ),
+  );
   const summary = {
+    ...mediaColumns,
     reason: dispatchJobs.reason,
     id: calls.id,
     surveyId: calls.surveyId,

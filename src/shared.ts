@@ -108,7 +108,22 @@ export function surveyLanguages(survey: Survey) {
   return [survey.language, ...(survey.translations ?? []).map((version) => version.language)];
 }
 
+export type CallDetails = {
+  messages: {
+    role: "assistant" | "agent" | "user";
+    content: string;
+    language_name?: string | null;
+  }[];
+  language?: string | null;
+  endedBy?: string | null;
+  agentDelay?: number | null;
+  callerDelay?: number | null;
+  version: number;
+  answers: (string | null)[];
+};
 export type Call = {
+  mediaAvailable?: boolean;
+  mediaSaved?: boolean;
   id: string;
   surveyId: string;
   surveyLanguage?: Language | null;

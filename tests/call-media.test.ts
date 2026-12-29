@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+import { Hono } from "hono";
+import { blank, toDraft } from "../src/builder";
+import { mediaRoutes, reviewAnswers } from "../src/server/call-media";
+import { database, migrate } from "../src/server/db";
+import { responseRoutes } from "../src/server/responses";
+import { callMedia, calls, surveysTable, user } from "../src/server/schema";
+
+test("review only recognizes bounded answer maps", () => {
+  expect(reviewAnswers("{'answer_1': '4', 'answer_2': 'Good'}", 2)).toEqual({
+    answer_1: "4",
+    answer_2: "Good",
+  });
+  expect(reviewAnswers("{'answer_1': '4'} trailing", 1)).toBeUndefined();
+  expect(reviewAnswers("{'answer_2': '4'}", 1)).toBeUndefined();
+});
+test.skipIf(!process.env.TEST_DATABASE_URL)(
+  "review media is private, encrypted, atomic and separate from validated responses",
+  async () => {
+    const db = database(process.env.TEST_DATABASE_URL);
+    const ownerId = crypto.randomUUID(),
+      surveyId = crypto.randomUUID(),
+      id = crypto.randomUUID(),
+      attemptId = crypto.randomUUID();
+    const interaction = `20260102/${crypto.randomUUID()}`;
+    let uid: string = ownerId;
+    const wav = Buffer.alloc(64);
+    wav.write("RIFF");
+    wav.write("WAVE", 8);
+    let valid = false,
+      matched = false,
+      requests = 0;
+    const send = async (url: string) => {
+      requests++;
+      if (url.includes("/attempts?"))
+        return Response.json({
+          items: [
+            {
+              attempt_id: matched ? attemptId : "other",
+              interaction_id: interaction,
+              app_version: 2,
+              channel_direction: "outbound",
+              channel_type: "v2v",
+              is_debug_call: 0,
+              agent_variables: { survey_answers: "{'answer_1': 'Fine'}" },
+            },
+          ],
+        });
+      if (url.includes("/transcripts/"))
+        return Response.json({
+          interaction_id: interaction,
+          messages: [{ role: "user", content: "Fine" }],
+        });
+      return valid ? new Response(wav) : new Response(null, { status: 404 });
+    };
+    const app = new Hono<{ Variables: { userId: string } }>();
+    app.use("*", async (c, next) => {
+      c.set("userId", uid);
+      await next();
+    });
+    app.route("/", responseRoutes(db));
+    app.route(
+      "/",
+      mediaRoutes(
+        db,
+        "x".repeat(40),
+        async () => ({
+          PUBLIC_URL: "https://boli.example",
+          SARVAM_API_KEY: "test",
+          SARVAM_ORG_ID: "org",
+          SARVAM_WORKSPACE_ID: "workspace",
+          SARVAM_APP_ID: "app",
+          SARVAM_APP_VERSION: "2",
+          SARVAM_CONNECTION_ID: "connection",
+          SARVAM_AGENT_PHONE: "+12025550123",
+        }),
+        send as unknown as typeof fetch,
+      ),
+    );
+    const path = `/calls/${id}/media`;
+    const save = () => app.request(path, { method: "POST" });
+    try {
+      await migrate(db);
+      await db.insert(user).values({ id: ownerId, name: "test", email: `${ownerId}@example.com` });
+      await db.insert(surveysTable).values({
+        id: surveyId,
+        ownerId,
+        ...toDraft({
+          title: "Test",
+          language: "English",
+          fields: [blank("Feedback?", "feedback")],
+        }),
+      });
+      await db.insert(calls).values({
+        id,
+        surveyId,
+        attemptId,
+        interactionId: interaction,
+        agentVersion: 2,
+        mode: "phone",
+        status: "connected",
+        quality: "review",
+        finishedAt: new Date(),
+      });
+      expect(await (await app.request("/responses")).json()).toMatchObject({ total: 0 });
+      expect(await (await app.request("/responses?includeReview=1")).json()).toMatchObject({
+        total: 1,
+        items: [{ mediaAvailable: true, mediaSaved: false }],
+      });
+      expect((await save()).status).toBe(502);
+      expect(requests).toBe(1);
+      matched = true;
+      expect((await save()).status).toBe(502);
+      expect((await app.request(`${path}/details`)).status).toBe(404);
+      valid = true;
+      expect((await save()).status).toBe(200);
+      expect((await save()).status).toBe(200);
+      expect(requests).toBe(7);
+      expect(await (await app.request(`${path}/details`)).json()).toMatchObject({
+        answers: ["Fine"],
+        messages: [{ content: "Fine" }],
+      });
+      expect(Buffer.from(await (await app.request(`${path}/audio`)).arrayBuffer())).toEqual(wav);
+      const [stored] = await db.select().from(callMedia).where(eq(callMedia.callId, id));
+      expect(stored?.details).not.toContain("Fine");
+      expect(stored?.audio).not.toContain(wav.toString("base64"));
+      uid = "different";
+      expect((await save()).status).toBe(404);
+      expect((await app.request(`${path}/audio`)).status).toBe(404);
+      uid = ownerId;
+      await db.update(calls).set({ quality: "withdrawn" }).where(eq(calls.id, id));
+      expect((await app.request(`${path}/details`)).status).toBe(404);
+    } finally {
+      await db.delete(calls).where(eq(calls.id, id));
+      await db.delete(surveysTable).where(eq(surveysTable.id, surveyId));
+      await db.delete(user).where(eq(user.id, ownerId));
+      await db.$client.close();
+    }
+  },
+);

@@ -27,6 +27,8 @@ import {
 } from "lucide-react";
 import { useContext, useEffect, useLayoutEffect, useState } from "react";
 import { type Call, type Survey, surveyVersion } from "../shared";
+import { CallMedia } from "./CallMedia";
+import type { CallRequest } from "./DirectCall";
 import { useInterfaceLocale, useTranslation } from "./Language";
 import { AnswerList, Records, SurveyFilter, surveyAnswers } from "./Records";
 import { SetAssistantView, Toolbar } from "./Sidebar";
@@ -41,8 +43,12 @@ type RecordRow = Pick<
   | "quality"
   | "spokenLanguage"
   | "surveyLanguage"
+  | "mediaAvailable"
+  | "mediaSaved"
+  | "durationSeconds"
+  | "agentVersion"
 > & {
-  answers: (string | null)[];
+  answers: Call["answers"];
   finishedAt: string | null;
   campaignName: string | null;
 };
@@ -98,7 +104,9 @@ export function ResponseRow({
   survey,
   item,
   filtered,
+  request,
 }: {
+  request?: CallRequest;
   survey: Survey;
   item: RecordRow;
   filtered?: boolean;
@@ -107,7 +115,8 @@ export function ResponseRow({
 
   const uiLocale = useInterfaceLocale();
   const date = item.finishedAt ?? item.createdAt;
-  const questions = surveyAnswers(survey, item.answers);
+  const review = item.quality === "review";
+  const questions = surveyAnswers(survey, item.answers ?? []);
   const count = questions.filter((q) => !q.derived && q.value?.trim()).length;
   return (
     <details className="response-row">
@@ -122,19 +131,29 @@ export function ResponseRow({
               : item.campaignId
                 ? t("Campaign")
                 : t("Direct call")}
+            {item.mediaAvailable && " · Recording & transcript"}
             {item.campaignId && item.campaignName && ` · ${item.campaignName}`}
           </small>
         </div>
-        <span data-partial={item.quality === "partial"}>
-          {item.quality === "partial" ? t("Partial · ") : ""}
-          {count} {count === 1 ? t("answer") : t("answers")}
+        <span data-partial={review || item.quality === "partial"}>
+          {review ? (
+            "Needs review"
+          ) : (
+            <>
+              {item.quality === "partial" ? t("Partial · ") : ""}
+              {count} {count === 1 ? t("answer") : t("answers")}
+            </>
+          )}
         </span>
         <time dateTime={date}>
           {new Date(date).toLocaleString(uiLocale, { dateStyle: "medium", timeStyle: "short" })}
         </time>
       </summary>
       <div className="response-detail">
-        <AnswerList questions={questions} />
+        {!review && <AnswerList questions={questions} />}
+        {item.mediaAvailable && request && (
+          <CallMedia call={item} survey={survey} request={request} />
+        )}
         <div className="response-actions">
           {!survey.deletedAt && (
             <a className="view-all" href={`#studio/${survey.id}`}>
@@ -187,6 +206,7 @@ export function ResponsesPage({
     const { survey, page } = query;
     const abort = new AbortController();
     const params = new URLSearchParams({ mode: tests ? "practice" : "phone", page: String(page) });
+    if (!tests) params.set("includeReview", "1");
     if (campaignId !== undefined) params.set("campaign", campaignId);
     else if (survey) params.set("survey", survey);
     setError("");
@@ -256,7 +276,13 @@ export function ResponsesPage({
               {data.items.map((item) => {
                 const s = surveyVersion(byId.get(item.surveyId), item.surveyLanguage);
                 return s ? (
-                  <ResponseRow key={item.id} item={item} survey={s} filtered={filtered} />
+                  <ResponseRow
+                    request={request}
+                    key={item.id}
+                    item={item}
+                    survey={s}
+                    filtered={filtered}
+                  />
                 ) : null;
               })}
             </Records>
