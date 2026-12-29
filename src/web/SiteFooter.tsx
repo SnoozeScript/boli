@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 type Props = {
   docs?: boolean;
-  signedIn?: boolean;
   t?: (key: string) => string;
 };
 
@@ -19,17 +18,7 @@ export function GitHubMark() {
   );
 }
 
-function playDemo() {
-  const video = document.querySelector<HTMLVideoElement>("#product-video");
-  if (!video) return;
-  video.focus({ preventScroll: true });
-  video.scrollIntoView({ block: "center" });
-  void video.play().catch(() => {
-    // The player remains focused so visitors can use its native controls.
-  });
-}
-
-export function SiteFooter({ docs = false, signedIn = false, t = (key) => key }: Props) {
+export function SiteFooter({ docs = false, t = (key) => key }: Props) {
   const app = docs ? "/" : "";
   const guide = docs ? "" : "/docs/";
   const repo = "https://github.com/SnoozeScript/boli";
@@ -47,43 +36,10 @@ export function SiteFooter({ docs = false, signedIn = false, t = (key) => key }:
             <img src="/favicon.svg" width="36" height="36" alt="" loading="lazy" /> Boli
           </a>
           <p>{t("Surveys you can answer by phone.")}</p>
-          <a className="footer-github" href={repo} lang="en" dir="ltr">
-            <GitHubMark />
-            GitHub
-          </a>
-        </div>
-        <div className="footer-group">
-          <strong>{signedIn ? t("Account") : t("Get started")}</strong>
-          {signedIn ? (
-            <>
-              <a href="#dashboard">{t("Dashboard")}</a>
-              <a href="#studio">{t("New survey")}</a>
-              <a href="#account">{t("Account")}</a>
-            </>
-          ) : (
-            <>
-              <a href={`${app}#signup`}>{t("Create account")}</a>
-              <a href={`${app}#signin`}>{t("Sign in")}</a>
-            </>
-          )}
-          {docs ? (
-            <a href="#walkthrough">Watch demo</a>
-          ) : (
-            <button type="button" onClick={playDemo} aria-controls="product-video">
-              {t("Watch demo")}
-            </button>
-          )}
-        </div>
-        <div className="footer-group">
-          <strong>{t("Tools")}</strong>
-          <a href={signedIn ? "#models" : `${guide}#models`}>{t("AI models")}</a>
-          <a href={`${guide}#languages`}>{t("Add languages")}</a>
-          <a href={signedIn ? "#voice" : `${guide}#voice`}>{t("Voice Agents")}</a>
-          <a href={signedIn ? "#responses" : `${guide}#results`}>{t("Responses")}</a>
         </div>
         <div className="footer-group">
           <strong>{t("Resources")}</strong>
-          <a href={docs ? "#start" : "/docs/"}>{t("Setup guide")}</a>
+          <a href={docs ? "#start" : "/docs/"}>Docs</a>
           <a href={`${guide}#help`}>{t("Troubleshooting")}</a>
           <a href={`${repo}/issues`}>{t("Report an issue")}</a>
         </div>

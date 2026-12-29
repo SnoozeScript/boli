@@ -72,6 +72,31 @@
   margin-inline-start: auto;
   padding-inline: 8px;
 }
+.home-header .nav-github {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  min-width: 36px;
+  color: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.nav-github svg {
+  width: 20px;
+  height: 20px;
+}
+.nav-github:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 640px) {
+  .nav-github span {
+    display: none;
+  }
+}
 #product-video {
   display: block;
   width: min(var(--page-width), 1040px);

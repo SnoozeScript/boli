@@ -32,7 +32,7 @@ import { type CallingLanguage, callingLanguages, hasCalling } from "../shared";
 import { Dropdown } from "./Dropdown";
 import { LanguagePicker, languageLabel, useInterfaceLanguage, useTranslation } from "./Language";
 import mark from "./mark.webp";
-import { SiteFooter } from "./SiteFooter";
+import { GitHubMark, SiteFooter } from "./SiteFooter";
 
 export function Brand(props: ComponentProps<"a">) {
   const t = useTranslation();
@@ -73,6 +73,17 @@ export function Header({
       <nav aria-label={t("Main")}>
         <Brand />
         <LanguagePicker />
+        {home && (
+          <a
+            className="nav-github"
+            href="https://github.com/SnoozeScript/boli"
+            aria-label="Boli on GitHub"
+            title="GitHub"
+          >
+            <GitHubMark />
+            <span lang="en">GitHub</span>
+          </a>
+        )}
         {user && !home ? (
           <div className="links">
             <a href="#dashboard" aria-current={page === "#dashboard" ? "page" : undefined}>
@@ -105,8 +116,8 @@ export function Header({
   );
 }
 
-export function Footer({ signedIn = false }: { signedIn?: boolean }) {
-  return <SiteFooter t={useTranslation()} signedIn={signedIn} />;
+export function Footer() {
+  return <SiteFooter t={useTranslation()} />;
 }
 
 export function Home({ start }: { start: (form: Form) => void }) {
@@ -176,7 +187,7 @@ export function Home({ start }: { start: (form: Form) => void }) {
         <track kind="subtitles" src="/demo/feedback.vtt" srcLang="en" label="English" />
       </video>
       <section className="home-guide" aria-labelledby="guide-heading">
-        <h2 id="guide-heading">{t("Setup guide")}</h2>
+        <h2 id="guide-heading">Docs</h2>
         <div>
           <a href="/docs/#test">
             <MessageSquareText aria-hidden="true" />

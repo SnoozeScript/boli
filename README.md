@@ -9,7 +9,7 @@
   <a href="https://boli.snoozescript.dev/"><strong>Open Boli</strong></a> ·
   <a href="#test-a-branch-without-dialing">Try a survey</a> ·
   <a href="#run-locally">Run locally</a> ·
-  <a href="SETUP.md">Setup guide</a>
+  <a href="SETUP.md">Docs</a>
 </p>
 
 <p align="center">

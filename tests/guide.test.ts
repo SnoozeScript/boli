@@ -68,17 +68,9 @@ test("guide topics, footer links and the Hindi demo work from the docs path", ()
   expect(guide).toContain('src="/demo/feedback.mp4"');
   expect(guide).toContain('src="/demo/feedback-hi.vtt"');
   const footer = guide.split("<footer")[1];
-  for (const path of [
-    "/#home",
-    "/#signup",
-    "/#signin",
-    "#start",
-    "#walkthrough",
-    "#voice",
-    "#results",
-    "#help",
-  ])
-    expect(footer).toContain(`href="${path}"`);
+  expect(footer).toContain('href="#start">Docs</a>');
+  expect(footer).not.toMatch(/Watch demo|Tools|Get started|GitHub/);
+  for (const path of ["/#home", "#start", "#help"]) expect(footer).toContain(`href="${path}"`);
 });
 
 test("the local setup excerpt matches the checked-in development defaults", async () => {
