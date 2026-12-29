@@ -22,6 +22,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { defineConfig } from "vite";
 import { noticePlugins } from "./deploy/notices";
+import { githubStars } from "./src/server/github-stars";
 import { renderGuide } from "./src/web/guide";
 
 const notices = noticePlugins();
@@ -75,6 +76,10 @@ export default defineConfig({
         }
       },
       configureServer(server) {
+        server.middlewares.use("/docs/stars.json", async (_req, res) => {
+          res.setHeader("Content-Type", "application/json");
+          res.end(JSON.stringify({ stars: await githubStars() }));
+        });
         // Match the public player route before Vite falls back to the main app.
         server.middlewares.use((req, res, next) => {
           if (/^\/docs(?:\/(?:index\.html)?)?(?:\?|$)/.test(req.url ?? "")) {

@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useEffect, useRef, useState } from "react";
+import { AudioLines, CheckCheck, CircleAlert, Download, Headphones, UserRound } from "lucide-react";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Call, CallDetails, Survey } from "../shared";
+import { CallPlayer, clock } from "./CallPlayer";
+import { turnStarts } from "./call-timing";
 import type { CallRequest } from "./DirectCall";
 import { AnswerList, surveyAnswers } from "./Records";
 import "./call-media.css";
 
 type Props = {
-  call: Pick<
-    Call,
-    | "mediaComplete"
-    | "mediaError"
-    | "id"
-    | "mediaSaved"
-    | "durationSeconds"
-    | "quality"
-    | "agentVersion"
-  >;
+  call: Pick<Call, "mediaComplete" | "mediaError" | "id" | "mediaSaved" | "quality">;
   survey: Survey;
   request: CallRequest;
 };
@@ -48,24 +42,23 @@ export function CallMedia({ call, survey, request }: Props) {
     };
   }, [open, state.mediaComplete, call.id, request]);
   const review = call.quality === "review";
-  const seconds = call.durationSeconds;
   return (
     <div className="call-media" ref={ref}>
       <div className="media-heading">
-        <strong>Recording &amp; transcript</strong>
+        <strong>
+          <Headphones size={18} />
+          Recording &amp; transcript
+        </strong>
         <span>
-          {[
-            state.mediaComplete ? "Saved in Boli" : "Automatic sync",
-            call.agentVersion && `Agent v${call.agentVersion}`,
-            seconds != null &&
-              `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
+          {state.mediaComplete && <CheckCheck />}
+          {state.mediaComplete ? "Saved in Boli" : "Automatic sync"}
         </span>
       </div>
       {review && (
-        <div className="media-review">Needs review · This call is excluded from survey totals.</div>
+        <div className="media-review">
+          <CircleAlert size={16} />
+          Needs review · Excluded from survey totals
+        </div>
       )}
       {state.mediaError && (
         <div role="status">{state.mediaError} Boli will retry automatically.</div>
@@ -99,7 +92,10 @@ function Conversation({
   review: boolean;
 }) {
   const [details, setDetails] = useState<CallDetails>();
-  const [audio, setAudio] = useState<string | null>();
+  const [audio, setAudio] = useState<{ src: string; blob: Blob } | null>();
+  const player = useRef<HTMLAudioElement>(null);
+  const [activity, setActivity] = useState<boolean[][]>([]);
+  const starts = useMemo(() => turnStarts(activity, details?.messages ?? []), [activity, details]);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const abort = new AbortController();
@@ -124,7 +120,7 @@ function Conversation({
         const blob = await response.blob();
         if (!signal.aborted) {
           url = URL.createObjectURL(blob);
-          setAudio(url);
+          setAudio({ src: url, blob });
         }
       })
       .catch(fail);
@@ -137,10 +133,12 @@ function Conversation({
     review && details
       ? surveyAnswers(survey, details.answers).filter((q) => !q.derived && q.value)
       : [];
-  const turns = details?.messages.map((m) => ({
-    label: [speaker(m.role), m.language_name].filter(Boolean).join(" · "),
-    text: m.content,
-  }));
+  const turns = details?.messages.map((m) => {
+    const name = speaker(m.role);
+    const language = m.language_name?.trim();
+    const label = language && language.toLowerCase() !== "unknown" ? language : "";
+    return { name, language: label, text: m.content };
+  });
   return (
     <>
       {failed ? (
@@ -151,52 +149,64 @@ function Conversation({
         (audio === undefined || !details) && <div role="status">Loading conversation…</div>
       )}
       {audio && (
-        <>
-          {/* biome-ignore lint/a11y/useMediaCaption: The full transcript follows the player. */}
-          <audio controls aria-label="Call recording" src={audio} onError={() => setFailed(true)} />
-        </>
+        <CallPlayer
+          key={audio.src}
+          audioRef={player}
+          onActivity={setActivity}
+          {...audio}
+          onError={() => setFailed(true)}
+        />
       )}
       {details && turns && (
         <>
-          <div className="media-heading">
-            <strong>Transcript · {turns.length} turns</strong>
-            <span>
-              {[
-                details.language,
-                details.endedBy &&
-                  `Ended by ${details.endedBy.toLowerCase().replace("_ends", "").replace("user", "caller").replaceAll("_", " ")}`,
-                details.agentDelay != null && `Avg. agent reply ${details.agentDelay.toFixed(1)}s`,
-                details.callerDelay != null &&
-                  `Avg. caller reply ${details.callerDelay.toFixed(1)}s`,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-          </div>
-          <ol aria-label="Call transcript">
-            {turns.map(({ label, text }, i) => (
-              <li key={i}>
-                <strong>{label}</strong>
-                <div dir="auto">{text}</div>
-              </li>
-            ))}
-          </ol>
-          <div className="media-heading">
-            {audio && (
-              <a href={audio} download="call.wav">
-                Download audio
-              </a>
-            )}
+          <div className="media-heading transcript-heading">
+            <strong>
+              Transcript{" "}
+              <span>
+                {turns.length} {turns.length === 1 ? "turn" : "turns"}
+              </span>
+            </strong>
             {turns.length > 0 && (
               <a
                 href={
                   "data:text/plain;charset=utf-8," +
-                  encodeURIComponent(turns.map((t) => `${t.label}\n${t.text}`).join("\n\n"))
+                  encodeURIComponent(
+                    turns
+                      .map((t) => `${[t.name, t.language].filter(Boolean).join(" · ")}\n${t.text}`)
+                      .join("\n\n"),
+                  )
                 }
                 download="transcript.txt"
               >
-                Download transcript
+                <Download size={15} /> Download transcript
               </a>
+            )}
+          </div>
+          <Transcript
+            turns={turns}
+            starts={starts}
+            player={player}
+            onError={() => setFailed(true)}
+          />
+          <div className="media-stats">
+            {details.language && details.language.toLowerCase() !== "unknown" && (
+              <span>{details.language}</span>
+            )}
+            {details.endedBy && (
+              <span>
+                Ended by{" "}
+                {details.endedBy
+                  .toLowerCase()
+                  .replace("_ends", "")
+                  .replace("user", "caller")
+                  .replaceAll("_", " ")}
+              </span>
+            )}
+            {details.agentDelay != null && (
+              <span>Avg. agent reply {details.agentDelay.toFixed(1)}s</span>
+            )}
+            {details.callerDelay != null && (
+              <span>Avg. caller reply {details.callerDelay.toFixed(1)}s</span>
             )}
           </div>
           {answers.length > 0 && (
@@ -207,6 +217,106 @@ function Conversation({
           )}
         </>
       )}
+    </>
+  );
+}
+
+function Transcript({
+  turns,
+  starts,
+  player,
+  onError,
+}: {
+  turns: { name: string; language: string; text: string }[];
+  starts: number[];
+  player: RefObject<HTMLAudioElement | null>;
+  onError: () => void;
+}) {
+  const list = useRef<HTMLOListElement>(null);
+  const [active, setActive] = useState(-1);
+  useEffect(() => {
+    const audio = player.current;
+    if (!audio || !starts.length) return;
+    const sync = () => {
+      const time = audio.currentTime;
+      setActive(
+        audio.ended || (audio.paused && time === 0)
+          ? -1
+          : starts.findLastIndex((start) => start <= time + 0.001),
+      );
+    };
+    const events = ["play", "timeupdate", "seeking", "seeked", "ended"];
+    sync();
+    for (const event of events) audio.addEventListener(event, sync);
+    return () => {
+      for (const event of events) audio.removeEventListener(event, sync);
+    };
+  }, [player, starts]);
+
+  useEffect(() => {
+    const panel = list.current;
+    const row = panel?.children[active];
+    if (!panel || !row) return;
+    const bounds = panel.getBoundingClientRect();
+    const rect = row.getBoundingClientRect();
+    if (rect.top >= bounds.top && rect.bottom <= bounds.bottom) return;
+    panel.scrollTo({
+      top: panel.scrollTop + rect.top - bounds.top - Math.max(0, (bounds.height - rect.height) / 2),
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+  }, [active]);
+
+  function playFrom(start: number) {
+    const audio = player.current;
+    if (!audio) return;
+    audio.currentTime = start;
+    audio.play().catch((err) => {
+      if (err.name !== "AbortError") onError();
+    });
+  }
+  return (
+    <>
+      {starts.length > 0 && (
+        <div className="turn-hint">Select a line to play from there. Times are approximate.</div>
+      )}
+      <ol ref={list} aria-label="Call transcript">
+        {turns.map(({ name, language, text }, i) => {
+          const start = starts[i];
+          const contents = (
+            <>
+              <span className="speaker-icon" aria-hidden="true">
+                {name === "Caller" ? <UserRound /> : <AudioLines />}
+              </span>
+              <span className="turn-body">
+                <strong>{name}</strong>
+                {language && <small>{language}</small>}
+                <span dir="auto">{text}</span>
+              </span>
+              {start != null && (
+                <span className="turn-time" dir="ltr">
+                  {clock(start)}
+                </span>
+              )}
+            </>
+          );
+          return (
+            <li key={i} data-speaker={name}>
+              {start == null ? (
+                <div className="turn-line">{contents}</div>
+              ) : (
+                <button
+                  type="button"
+                  className="turn-line"
+                  aria-current={active === i ? "time" : undefined}
+                  onClick={() => playFrom(start)}
+                >
+                  {contents}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
     </>
   );
 }

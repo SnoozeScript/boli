@@ -26,6 +26,7 @@ const template = await Bun.file(
   new URL("../src/web/public/docs/index.html", import.meta.url),
 ).text();
 const guide = renderGuide(template);
+const local = guide.match(/<section id="local">[\s\S]*?<\/section>/)?.[0] ?? "";
 const readme = await Bun.file(new URL("../README.md", import.meta.url)).text();
 
 test("the setup guide and README point to reachable guide sections", () => {
@@ -78,4 +79,26 @@ test("guide topics, footer links and the Hindi demo work from the docs path", ()
     "#help",
   ])
     expect(footer).toContain(`href="${path}"`);
+});
+
+test("the local setup excerpt matches the checked-in development defaults", async () => {
+  const example = await Bun.file(new URL("../.env.example", import.meta.url)).text();
+  const defaults = example
+    .split("\n")
+    .filter((line) =>
+      /^(POSTGRES_PASSWORD|DATABASE_URL|BETTER_AUTH_SECRET|PUBLIC_URL|LIVE_CALLS)=/.test(line),
+    );
+  expect(defaults).toHaveLength(5);
+  expect(defaults).toContain("LIVE_CALLS=false");
+  expect(local).toContain("cp -n .env.example .env");
+  expect(local).toContain(`<code>${defaults.join("\n")}</code>`);
+});
+
+test("deployment steps and checks are available within local setup", () => {
+  expect(local).not.toContain("SETUP.md");
+  expect(local).toContain('href="#deployment"');
+  for (const step of ["tests", "environment", "release", "https", "worker", "check"])
+    expect(local).toContain(`id="deployment-${step}"`);
+  expect(local).toContain("bun deploy/revision.ts");
+  expect(local).toContain("$PUBLIC_URL/api/health");
 });

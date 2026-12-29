@@ -2,7 +2,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { agentPrompts } from "../agent-prompts";
-import { SiteFooter } from "./SiteFooter";
+import { GitHubMark, SiteFooter } from "./SiteFooter";
 
 // Keep the public guide static and readable without a login, JavaScript or an API call.
 export function renderGuide(template: string) {
@@ -15,8 +15,10 @@ export function renderGuide(template: string) {
     return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   });
   if (pending.size) throw new Error(`Missing guide prompts: ${[...pending.keys()].join(", ")}`);
-  return html.replace(
-    "<!-- site footer -->",
-    renderToStaticMarkup(createElement(SiteFooter, { docs: true })),
-  );
+  return html
+    .replace("<!-- github mark -->GitHub", renderToStaticMarkup(createElement(GitHubMark)))
+    .replace(
+      "<!-- site footer -->",
+      renderToStaticMarkup(createElement(SiteFooter, { docs: true })),
+    );
 }

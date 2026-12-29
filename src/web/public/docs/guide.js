@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-const search = document.querySelector("nav input");
-const links = Array.from(document.querySelectorAll("nav a"));
+const search = document.querySelector("header input");
+search.closest("label").hidden = false;
+const groups = Array.from(document.querySelectorAll(".group"));
+const outline = document.querySelector(".outline");
+const entries = outline.querySelector("div");
+const links = Array.from(document.querySelectorAll(".guide-menu a"));
 const sections = links.map((link) => document.querySelector(link.hash));
 const topics = document.querySelector(".topics");
-const menu = document.querySelector("nav");
+const menu = document.querySelector(".guide-menu");
 const mobile = matchMedia("(max-width: 800px)");
 topics.hidden = false;
 const main = document.querySelector("main");
@@ -12,6 +16,32 @@ const walkthrough = document.querySelector(".walkthrough");
 const video = walkthrough.querySelector("video");
 main.dataset.paged = "";
 
+let headings = [];
+
+function highlightHeading() {
+  if (!outline.offsetWidth) return;
+  const threshold = document.querySelector("header").offsetHeight + 60;
+  const current = headings.findLastIndex((item) => item.getBoundingClientRect().top <= threshold);
+  for (const [index, entry] of Array.from(entries.children).entries()) {
+    if (index === Math.max(0, current)) entry.setAttribute("aria-current", "location");
+    else entry.removeAttribute("aria-current");
+  }
+}
+function buildOutline(section) {
+  headings = Array.from(section.querySelectorAll("h3, h4, details, #results dt"));
+  entries.replaceChildren();
+  for (const item of headings) {
+    const entry = document.createElement("a");
+    entry.href = `#${item.id}`;
+    if (item.matches("h4")) entry.className = "subheading";
+    const summary = item.querySelector("summary");
+    entry.textContent = summary?.firstChild.textContent.trim() ?? item.textContent;
+    entries.append(entry);
+  }
+  outline.hidden = !headings.length;
+}
+window.addEventListener("scroll", highlightHeading);
+window.addEventListener("resize", highlightHeading);
 function showTopic() {
   const target = document.getElementById(location.hash.slice(1));
   const section = target?.closest("main > section") ?? sections[0];
@@ -21,13 +51,16 @@ function showTopic() {
     if (index === current) links[index].setAttribute("aria-current", "location");
     else links[index].removeAttribute("aria-current");
   });
-  if (target === walkthrough) walkthrough.open = true;
-  else if (section !== sections[0]) walkthrough.open = false;
+  if (target?.matches("main details")) target.open = true;
+  if (section !== sections[0]) walkthrough.open = false;
   if (search.value) {
     search.value = "";
     filterTopics();
   }
   const link = links[current];
+  const group = link.closest(".group");
+  group.open = true;
+  buildOutline(section);
   document.title = `${link.textContent} · Boli Docs`;
   topics.querySelector("span").textContent = link.textContent;
   if (!mobile.matches && !link.hidden) {
@@ -54,6 +87,7 @@ function showTopic() {
   // Nested links may have been hidden when the browser tried to scroll to the hash.
   if (target && target !== section) target.scrollIntoView({ block: "start" });
   else window.scrollTo(0, 0);
+  highlightHeading();
 }
 showTopic();
 window.addEventListener("hashchange", showTopic);
@@ -68,22 +102,34 @@ function expand(open) {
 }
 topics.addEventListener("click", () => expand(topics.getAttribute("aria-expanded") !== "true"));
 document.addEventListener("click", (event) => {
-  if (!menu.contains(event.target)) expand(false);
+  if (!menu.contains(event.target) && event.target !== search) expand(false);
+  const anchor = event.target.closest('a[href^="#"]');
+  if (anchor && anchor.hash === location.hash) showTopic();
 });
 menu.addEventListener("focusout", (event) => {
-  if (event.relatedTarget && !menu.contains(event.relatedTarget)) expand(false);
+  if (event.relatedTarget && event.relatedTarget !== search && !menu.contains(event.relatedTarget))
+    expand(false);
 });
 for (const link of links)
   link.addEventListener("click", () => {
     expand(false);
     if (mobile.matches) topics.focus({ preventScroll: true });
   });
-search.addEventListener("input", filterTopics);
+search.addEventListener("focus", () => expand(true));
+search.addEventListener("input", () => {
+  expand(true);
+  filterTopics();
+});
 function filterTopics() {
   const query = search.value.toLowerCase().trim();
   for (const [i, link] of links.entries())
     link.hidden = !`${link.textContent} ${sections[i].textContent}`.toLowerCase().includes(query);
-  document.querySelector("nav small").textContent = links.every((link) => link.hidden)
+  for (const group of groups) {
+    if (query) group.open = true;
+  }
+  menu.scrollTop = 0;
+  document.getElementById("topic-list").scrollTop = 0;
+  document.querySelector(".guide-menu small").textContent = links.every((link) => link.hidden)
     ? "No matching topics."
     : "";
 }
@@ -102,11 +148,13 @@ document.addEventListener("keydown", (event) => {
     links.find((link) => !link.hidden)?.click();
   else if (
     event.key === "Escape" &&
-    mobile.matches &&
-    topics.getAttribute("aria-expanded") === "true"
+    (event.target === search || (mobile.matches && topics.getAttribute("aria-expanded") === "true"))
   ) {
     expand(false);
-    topics.focus();
+    search.value = "";
+    filterTopics();
+    if (mobile.matches) topics.focus();
+    else search.blur();
   }
 });
 walkthrough.addEventListener("toggle", () => {
@@ -145,3 +193,24 @@ for (const code of document.querySelectorAll("pre > code")) {
   });
   (caption ?? code.parentElement).append(button);
 }
+
+async function showStars() {
+  const repo = document.querySelector(".actions .repo");
+  try {
+    const response = await fetch("/docs/stars.json");
+    if (!response.ok) return;
+    const { stars } = await response.json();
+    if (!Number.isSafeInteger(stars) || stars < 0) return;
+    const label = `Boli on GitHub, ${stars.toLocaleString("en")} ${stars === 1 ? "star" : "stars"}`;
+    repo.setAttribute("aria-label", label);
+    repo.title = label;
+    repo.querySelector("span span").textContent = new Intl.NumberFormat("en", {
+      notation: "compact",
+      maximumFractionDigits: 1,
+    }).format(stars);
+    repo.querySelector("span").hidden = false;
+  } catch {
+    // The repository link still works without the count.
+  }
+}
+void showStars();

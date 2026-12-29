@@ -19,15 +19,26 @@ git clone https://github.com/SnoozeScript/boli.git
 cd boli
 cp -n .env.example .env
 bun install --frozen-lockfile
+```
+
+A fresh copy of [.env.example](.env.example) works unchanged for text practice. The copy command preserves an existing `.env`. Leave `PUBLIC_URL` blank and keep `LIVE_CALLS=false`. Keep `.env` private and use the sample credentials only for local development.
+
+If you already have a local database, keep its existing password in both `POSTGRES_PASSWORD` and `DATABASE_URL`. If port 55439 is busy, set `DB_PORT=55440` and update the port in `DATABASE_URL` to match. Keep your existing `BETTER_AUTH_SECRET`. See [Environment](#environment) for the optional settings.
+
+Start PostgreSQL, then leave the development server running.
+
+```sh
 docker compose -f compose.yml -f compose.local.yml up -d --wait db
 bun run dev
 ```
 
-Open [localhost:5173](http://localhost:5173). Vite forwards `/api` to Bun on port 3309. PostgreSQL 17 listens on the loopback interface on port 55439. Bun applies pending migrations before accepting requests. `bun run dev` starts the API and Vite. For the background worker, use a second terminal with `bun src/server/worker.ts` or run the [full local stack](#run-the-production-image-locally).
+Check that [the health endpoint](http://localhost:5173/api/health) returns `"status":"ready"`. Open [localhost:5173](http://localhost:5173). Vite forwards `/api` to Bun on port 3309. PostgreSQL 17 listens on the loopback interface on port 55439. Bun applies pending migrations before accepting requests. `bun run dev` starts the API and Vite. For the background worker, use a second terminal with `bun src/server/worker.ts` or run the [full local stack](#run-the-production-image-locally).
 
 1. Sign up using a test email address and a password of at least ten characters.
 2. Open [Blank survey](http://localhost:5173/#studio), choose **Survey language** and add up to ten questions of your own.
 3. Save the survey, return to **Dashboard** and reopen it. Sign out and sign back in to check persistence.
+
+To stop, press `Ctrl+C` and run `docker compose -f compose.yml -f compose.local.yml stop db`. This keeps the database volume. To restart, repeat the PostgreSQL and development server commands above.
 
 Better Auth stores accounts and sessions in PostgreSQL. Open **Account** to edit your name or change your password. Changing the password signs out other sessions. Email verification and password recovery emails are not configured.
 

@@ -173,11 +173,18 @@ git clone https://github.com/SnoozeScript/boli.git
 cd boli
 cp -n .env.example .env
 bun install --frozen-lockfile
+```
+
+A fresh copy of [.env.example](.env.example) works unchanged for text practice. The copy command preserves an existing `.env`. Leave `PUBLIC_URL` blank and keep `LIVE_CALLS=false`. Keep `.env` private and use the sample credentials only for local development.
+
+Start PostgreSQL, then leave the development server running.
+
+```sh
 docker compose -f compose.yml -f compose.local.yml up -d --wait db
 bun run dev
 ```
 
-Open [localhost:5173](http://localhost:5173) and create a local account. The API applies migrations on startup. The editor, text practice and saved test responses work with the default settings. To enable key entry and verify a personal agent locally, follow [local Voice Agents configuration](SETUP.md#link-the-workspace).
+Check that [the health endpoint](http://localhost:5173/api/health) returns `"status":"ready"`. Open [localhost:5173](http://localhost:5173) and create a local account. The API applies migrations on startup. The editor, text practice and saved test responses work with the default settings. To enable key entry and verify a personal agent locally, follow [local Voice Agents configuration](SETUP.md#link-the-workspace).
 
 Run `bun run check` for linting, type checking, tests and a production build. Database tests need a disposable PostgreSQL instance. See [full verification](SETUP.md#testing), [the complete Compose stack](SETUP.md#run-the-production-image-locally) and [troubleshooting](SETUP.md#troubleshooting).
 

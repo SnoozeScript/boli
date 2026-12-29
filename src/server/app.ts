@@ -19,6 +19,7 @@
 
 import { Hono } from "hono";
 import type { Database } from "./db";
+import { githubStars } from "./github-stars";
 import { surveysTable } from "./schema";
 
 const revision = (
@@ -69,6 +70,10 @@ export function createApp(db: Database) {
   app.onError((err, c) => {
     console.error("Request failed", err.name);
     return c.json({ error: "Request failed" }, 500);
+  });
+  app.get("/docs/stars.json", async (c) => {
+    c.header("Cache-Control", "public, max-age=60");
+    return c.json({ stars: await githubStars() });
   });
   app.get("/api/health", async (c) => {
     try {
