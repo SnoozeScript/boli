@@ -18,6 +18,7 @@
  */
 
 import { and, eq, gt, inArray, lte, ne, or } from "drizzle-orm";
+import { syncCallMedia } from "./call-media";
 import { campaignClient } from "./campaigns";
 import { database, migrate } from "./db";
 import { dispatchConfig } from "./dispatch";
@@ -116,6 +117,11 @@ async function personal(task: "outbound" | "dnd" | "analytics") {
     }
   }
 }
+async function mediaEnvironment(uid: string) {
+  if (uid === env.BOLI_OPERATOR_ID) return env;
+  const [profile] = await db.select().from(voiceProfiles).where(eq(voiceProfiles.userId, uid));
+  return profile ? voiceEnvironment(profile, env) : undefined;
+}
 await heartbeat();
 await Promise.all([
   loop(
@@ -128,6 +134,14 @@ await Promise.all([
   loop("personal outbound", () => personal("outbound"), 1000),
   loop("personal dnd", () => personal("dnd"), 15000),
   loop("personal analytics", () => personal("analytics"), 30000),
+  loop(
+    "call media",
+    async () => {
+      for (let n = 0; n < 20 && !stopping; n++)
+        if (!(await syncCallMedia(db, env.SARVAM_DISPATCH_KEY, mediaEnvironment))) break;
+    },
+    10000,
+  ),
   loop("heartbeat", heartbeat, 15000),
   loop("dnd", () => reconcile(db, env, "dnd", config), 15000),
   loop("analytics", () => reconcile(db, env, "analytics", config), 30000),

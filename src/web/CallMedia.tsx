@@ -6,7 +6,16 @@ import { AnswerList, surveyAnswers } from "./Records";
 import "./call-media.css";
 
 type Props = {
-  call: Pick<Call, "id" | "mediaSaved" | "durationSeconds" | "quality" | "agentVersion">;
+  call: Pick<
+    Call,
+    | "mediaComplete"
+    | "mediaError"
+    | "id"
+    | "mediaSaved"
+    | "durationSeconds"
+    | "quality"
+    | "agentVersion"
+  >;
   survey: Survey;
   request: CallRequest;
 };
@@ -14,9 +23,8 @@ type Props = {
 export function CallMedia({ call, survey, request }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const [saved, setSaved] = useState(call.mediaSaved);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [latest, setLatest] = useState<Call>();
+  const state = latest ?? call;
   const path = `calls/${call.id}/media`;
   useEffect(() => {
     const row = ref.current?.closest("details");
@@ -26,24 +34,19 @@ export function CallMedia({ call, survey, request }: Props) {
     row.addEventListener("toggle", update);
     return () => row.removeEventListener("toggle", update);
   }, []);
-  async function save() {
-    setSaving(true);
-    setError("");
-    try {
-      await request(path, {});
-      setSaved(true);
-    } catch (e) {
-      const status =
-        e instanceof Error && "status" in e && typeof e.status === "number" ? e.status : undefined;
-      setError(
-        e instanceof Error
-          ? e.message + (status && status !== 422 ? ` (HTTP ${status})` : "")
-          : "Could not save this call.",
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
+  useEffect(() => {
+    if (!open || state.mediaComplete) return;
+    const controller = new AbortController();
+    const timer = setInterval(() => {
+      request<Call>(`calls/${call.id}`, undefined, controller.signal)
+        .then(setLatest)
+        .catch(() => {});
+    }, 15000);
+    return () => {
+      clearInterval(timer);
+      controller.abort();
+    };
+  }, [open, state.mediaComplete, call.id, request]);
   const review = call.quality === "review";
   const seconds = call.durationSeconds;
   return (
@@ -52,7 +55,7 @@ export function CallMedia({ call, survey, request }: Props) {
         <strong>Recording &amp; transcript</strong>
         <span>
           {[
-            saved ? "Saved in Boli" : "Sarvam",
+            state.mediaComplete ? "Saved in Boli" : "Automatic sync",
             call.agentVersion && `Agent v${call.agentVersion}`,
             seconds != null &&
               `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`,
@@ -64,19 +67,20 @@ export function CallMedia({ call, survey, request }: Props) {
       {review && (
         <div className="media-review">Needs review · This call is excluded from survey totals.</div>
       )}
-      {saved ? (
-        open && <Conversation path={path} survey={survey} request={request} review={review} />
-      ) : (
-        <>
-          <div>
-            Save a private copy of the audio and conversation with this response. Only save calls
-            you have permission to retain.
-          </div>
-          <button type="button" className="cta" disabled={saving} onClick={save}>
-            {saving ? "Saving…" : "Save recording & transcript"}
-          </button>
-          {error && <div role="alert">{error}</div>}
-        </>
+      {state.mediaError && (
+        <div role="status">{state.mediaError} Boli will retry automatically.</div>
+      )}
+      {open && state.mediaSaved && (
+        <Conversation
+          key={String(state.mediaComplete)}
+          path={path}
+          survey={survey}
+          request={request}
+          review={review}
+        />
+      )}
+      {!state.mediaSaved && !state.mediaError && (
+        <div role="status">Waiting for Sarvam call details…</div>
       )}
     </div>
   );
@@ -95,7 +99,7 @@ function Conversation({
   review: boolean;
 }) {
   const [details, setDetails] = useState<CallDetails>();
-  const [audio, setAudio] = useState("");
+  const [audio, setAudio] = useState<string | null>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const abort = new AbortController();
@@ -111,6 +115,10 @@ function Conversation({
       .catch(fail);
     fetch(`/api/workspace/${path}/audio`, { signal })
       .then(async (response) => {
+        if (response.status === 404) {
+          if (!signal.aborted) setAudio(null);
+          return;
+        }
         if (!response.ok || !response.headers.get("content-type")?.startsWith("audio/"))
           return fail();
         const blob = await response.blob();
@@ -140,7 +148,7 @@ function Conversation({
           Some call details could not load. Close and reopen this response to retry.
         </div>
       ) : (
-        (!audio || !details) && <div role="status">Loading conversation…</div>
+        (audio === undefined || !details) && <div role="status">Loading conversation…</div>
       )}
       {audio && (
         <>
@@ -155,7 +163,8 @@ function Conversation({
             <span>
               {[
                 details.language,
-                details.endedBy && `Ended by ${details.endedBy}`,
+                details.endedBy &&
+                  `Ended by ${details.endedBy.toLowerCase().replace("_ends", "").replace("user", "caller").replaceAll("_", " ")}`,
                 details.agentDelay != null && `Avg. agent reply ${details.agentDelay.toFixed(1)}s`,
                 details.callerDelay != null &&
                   `Avg. caller reply ${details.callerDelay.toFixed(1)}s`,
@@ -178,15 +187,17 @@ function Conversation({
                 Download audio
               </a>
             )}
-            <a
-              href={
-                "data:text/plain;charset=utf-8," +
-                encodeURIComponent(turns.map((t) => `${t.label}\n${t.text}`).join("\n\n"))
-              }
-              download="transcript.txt"
-            >
-              Download transcript
-            </a>
+            {turns.length > 0 && (
+              <a
+                href={
+                  "data:text/plain;charset=utf-8," +
+                  encodeURIComponent(turns.map((t) => `${t.label}\n${t.text}`).join("\n\n"))
+                }
+                download="transcript.txt"
+              >
+                Download transcript
+              </a>
+            )}
           </div>
           {answers.length > 0 && (
             <>

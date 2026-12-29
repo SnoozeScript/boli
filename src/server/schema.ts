@@ -158,6 +158,9 @@ export const calls = pgTable(
     runId: uuid("run_id"),
     agentVersion: integer("agent_version"),
     interactionId: text("interaction_id"),
+    mediaNextAt: timestamp("media_next_at", { withTimezone: true }),
+    mediaComplete: boolean("media_complete").notNull().default(false),
+    mediaError: text("media_error"),
     completion: text("completion"),
     quality: text("quality"),
     participation: text("participation"),
@@ -171,6 +174,9 @@ export const calls = pgTable(
     finishedAt: timestamp("finished_at", { withTimezone: true }),
   },
   (table) => [
+    index("calls_media_queue")
+      .on(table.mediaNextAt, table.createdAt)
+      .where(sql`${table.mediaComplete} = false and ${table.interactionId} is not null`),
     index("calls_by_survey").on(table.surveyId, table.createdAt.desc()),
     index("calls_by_campaign").on(table.campaignId),
     index("calls_by_invitation").on(table.runId),

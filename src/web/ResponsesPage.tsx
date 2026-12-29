@@ -44,10 +44,13 @@ type RecordRow = Pick<
   | "spokenLanguage"
   | "surveyLanguage"
   | "mediaAvailable"
+  | "mediaError"
+  | "mediaComplete"
   | "mediaSaved"
   | "durationSeconds"
   | "agentVersion"
 > & {
+  status?: string;
   answers: Call["answers"];
   finishedAt: string | null;
   campaignName: string | null;
@@ -131,12 +134,16 @@ export function ResponseRow({
               : item.campaignId
                 ? t("Campaign")
                 : t("Direct call")}
+            {item.durationSeconds != null &&
+              ` · ${Math.floor(item.durationSeconds / 60)}:${String(item.durationSeconds % 60).padStart(2, "0")}`}
             {item.mediaAvailable && " · Recording & transcript"}
             {item.campaignId && item.campaignName && ` · ${item.campaignName}`}
           </small>
         </div>
         <span data-partial={review || item.quality === "partial"}>
-          {review ? (
+          {!count && !review && item.status ? (
+            t(item.status.replaceAll("_", " "))
+          ) : review ? (
             "Needs review"
           ) : (
             <>
@@ -150,7 +157,16 @@ export function ResponseRow({
         </time>
       </summary>
       <div className="response-detail">
-        {!review && <AnswerList questions={questions} />}
+        {!review && count > 0 && <AnswerList questions={questions} />}
+        {item.mode === "phone" && !item.mediaAvailable && (
+          <p>
+            {["withdrawn", "declined"].includes(item.quality ?? "")
+              ? "Participation declined or withdrawn. No media retained."
+              : item.status === "connected"
+                ? "No call media available yet."
+                : "No conversation recorded."}
+          </p>
+        )}
         {item.mediaAvailable && request && (
           <CallMedia call={item} survey={survey} request={request} />
         )}
@@ -206,7 +222,7 @@ export function ResponsesPage({
     const { survey, page } = query;
     const abort = new AbortController();
     const params = new URLSearchParams({ mode: tests ? "practice" : "phone", page: String(page) });
-    if (!tests) params.set("includeReview", "1");
+    if (!tests) params.set("allCalls", "1");
     if (campaignId !== undefined) params.set("campaign", campaignId);
     else if (survey) params.set("survey", survey);
     setError("");

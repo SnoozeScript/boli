@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { blank, toDraft } from "../src/builder";
-import { mediaRoutes, reviewAnswers } from "../src/server/call-media";
+import { mediaRoutes, reviewAnswers, syncCallMedia } from "../src/server/call-media";
 import { database, migrate } from "../src/server/db";
 import { responseRoutes } from "../src/server/responses";
 import { callMedia, calls, surveysTable, user } from "../src/server/schema";
@@ -17,7 +17,7 @@ test("review only recognizes bounded answer maps", () => {
   expect(reviewAnswers("{'answer_2': '4'}", 1)).toBeUndefined();
 });
 test.skipIf(!process.env.TEST_DATABASE_URL)(
-  "review media is private, encrypted, atomic and separate from validated responses",
+  "review media is private, encrypted, retried automatically and separate from validated responses",
   async () => {
     const db = database(process.env.TEST_DATABASE_URL);
     const ownerId = crypto.randomUUID(),
@@ -61,9 +61,11 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       await next();
     });
     app.route("/", responseRoutes(db));
-    app.route(
-      "/",
-      mediaRoutes(
+    app.route("/", mediaRoutes(db, "x".repeat(40)));
+    let tick = Date.now();
+    const sync = () => {
+      tick += 360000;
+      return syncCallMedia(
         db,
         "x".repeat(40),
         async () => ({
@@ -77,10 +79,11 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
           SARVAM_AGENT_PHONE: "+12025550123",
         }),
         send as unknown as typeof fetch,
-      ),
-    );
+        new Date(tick),
+      );
+    };
     const path = `/calls/${id}/media`;
-    const save = () => app.request(path, { method: "POST" });
+
     try {
       await migrate(db);
       await db.insert(user).values({ id: ownerId, name: "test", email: `${ownerId}@example.com` });
@@ -105,18 +108,19 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         finishedAt: new Date(),
       });
       expect(await (await app.request("/responses")).json()).toMatchObject({ total: 0 });
-      expect(await (await app.request("/responses?includeReview=1")).json()).toMatchObject({
+      expect(await (await app.request("/responses?allCalls=1")).json()).toMatchObject({
         total: 1,
         items: [{ mediaAvailable: true, mediaSaved: false }],
       });
-      expect((await save()).status).toBe(422);
+      expect(await sync()).toBe(true);
       expect(requests).toBe(1);
       matched = true;
-      expect((await save()).status).toBe(422);
-      expect((await app.request(`${path}/details`)).status).toBe(404);
+      expect(await sync()).toBe(true);
+      expect((await app.request(`${path}/details`)).status).toBe(200);
+      expect((await app.request(`${path}/audio`)).status).toBe(404);
       valid = true;
-      expect((await save()).status).toBe(200);
-      expect((await save()).status).toBe(200);
+      expect(await sync()).toBe(true);
+      expect(await sync()).toBe(false);
       expect(requests).toBe(7);
       expect(await (await app.request(`${path}/details`)).json()).toMatchObject({
         answers: ["Fine"],
@@ -127,7 +131,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(stored?.details).not.toContain("Fine");
       expect(stored?.audio).not.toContain(wav.toString("base64"));
       uid = "different";
-      expect((await save()).status).toBe(404);
+
       expect((await app.request(`${path}/audio`)).status).toBe(404);
       uid = ownerId;
       await db.update(calls).set({ quality: "withdrawn" }).where(eq(calls.id, id));

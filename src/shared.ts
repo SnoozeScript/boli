@@ -122,6 +122,8 @@ export type CallDetails = {
   answers: (string | null)[];
 };
 export type Call = {
+  mediaError?: string | null;
+  mediaComplete?: boolean;
   mediaAvailable?: boolean;
   mediaSaved?: boolean;
   id: string;

@@ -85,6 +85,13 @@
       "when": 1798507660798,
       "tag": "0011_call_media",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798508505149,
+      "tag": "0012_media_queue",
+      "breakpoints": true
     }
   ]
 }

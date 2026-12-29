@@ -17,7 +17,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { and, desc, eq, or, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
@@ -30,14 +30,14 @@ import {
   walk,
 } from "../builder";
 import { languages, type Survey, surveyVersion } from "../shared";
-import { mediaColumns, mediaEligible } from "./call-media";
+import { mediaColumns } from "./call-media";
 import type { Database } from "./db";
 import { calls, campaigns, surveysTable as surveys } from "./schema";
 import { lockActiveSurvey } from "./survey-access";
 
 const query = z
   .object({
-    includeReview: z.literal("1").optional(),
+    allCalls: z.literal("1").optional(),
     survey: z.uuid().optional(),
     campaign: z.uuid().optional(),
     mode: z.enum(["phone", "practice"]).default("phone"),
@@ -117,6 +117,7 @@ export function responseRoutes(db: Database) {
     const results = await db
       .select({
         ...mediaColumns,
+        status: calls.status,
         durationSeconds: calls.durationSeconds,
         agentVersion: calls.agentVersion,
         id: calls.id,
@@ -147,9 +148,7 @@ export function responseRoutes(db: Database) {
           owner,
           scope,
           eq(calls.mode, mode),
-          input.data.includeReview
-            ? or(hasResponse, and(mediaEligible, eq(calls.quality, "review")))
-            : hasResponse,
+          input.data.allCalls && mode === "phone" ? undefined : hasResponse,
           campaign ? eq(campaigns.id, campaign.id) : undefined,
         ),
       )

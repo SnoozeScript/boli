@@ -163,12 +163,7 @@ export function surveys(
   api.route("/workspace/models", models.routes);
   api.route("/workspace/threads", threadRoutes(db));
   api.route("/workspace/demo", demoRoutes(ai, models.speech, models.analysis));
-  api.route(
-    "/workspace",
-    mediaRoutes(db, process.env.SARVAM_DISPATCH_KEY, async (uid) =>
-      uid === operator ? process.env : profiles.environment(uid),
-    ),
-  );
+  api.route("/workspace", mediaRoutes(db, process.env.SARVAM_DISPATCH_KEY));
   const summary = {
     ...mediaColumns,
     reason: dispatchJobs.reason,

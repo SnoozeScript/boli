@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { CallDetails } from "../shared";
@@ -10,15 +10,16 @@ import { callMedia, calls, dispatchJobs, surveysTable } from "./schema";
 
 export const mediaEligible = and(
   eq(calls.mode, "phone"),
-  eq(calls.status, "connected"),
+
   isNotNull(calls.interactionId),
   isNotNull(calls.attemptId),
-  sql`${calls.quality} in ('complete','partial','review')`,
+  sql`coalesce(${calls.quality},'') not in ('withdrawn','declined')`,
   sql`${calls.participation} is distinct from 'declined' and ${calls.participation} is distinct from 'withdrawn'`,
-  sql`${calls.userSpeech} is distinct from false`,
 );
 
 export const mediaColumns = {
+  mediaError: calls.mediaError,
+  mediaComplete: calls.mediaComplete,
   mediaAvailable: sql<boolean>`coalesce(${mediaEligible},false)`,
   mediaSaved: sql<boolean>`exists(select 1 from ${callMedia} where ${callMedia.callId} = ${calls.id})`,
 };
@@ -99,14 +100,9 @@ async function retrieve(
 ) {
   const config = settings.parse(env);
   const { interaction, attemptId, version, finished } = target;
-  if (
-    !interaction ||
-    !/^\d{8}\/[\w-]+$/.test(interaction) ||
-    !attemptId ||
-    !finished ||
-    (target.app && target.app !== config.SARVAM_APP_ID)
-  )
-    throw Error("Connection mismatch");
+  if (!attemptId || !finished) throw new MediaUnavailable("Missing attempt information.");
+  if (target.app && target.app !== config.SARVAM_APP_ID)
+    throw new MediaUnavailable("Original agent disconnected.");
   const base =
     "https://apps.sarvam.ai/api/analytics/v1/" +
     [config.SARVAM_ORG_ID, config.SARVAM_WORKSPACE_ID, config.SARVAM_APP_ID]
@@ -137,20 +133,50 @@ async function retrieve(
     (version && item.app_version !== version)
   )
     throw Error("Attempt mismatch");
-  // The validated interaction ID contains two path segments.
-  const id = interaction;
-  stage("load the transcript");
-  const { messages } = z
-    .object({ interaction_id: z.literal(interaction), messages: z.array(message).min(1).max(2000) })
-    .parse(await json(`transcripts/${id}`));
-  stage("load the WAV recording (24 MB maximum)");
-  const audio = await get(`recordings/${id}`, 24 * 1024 * 1024);
+  // Match both provider IDs before fetching either artifact.
   if (
-    audio.length <= 44 ||
-    audio.toString("ascii", 0, 4) !== "RIFF" ||
-    audio.toString("ascii", 8, 12) !== "WAVE"
+    !interaction ||
+    !/^\d{8}\/.+/.test(interaction) ||
+    interaction.split("/").some((part) => !part || part === "." || part === "..")
   )
-    throw Error("Invalid audio");
+    throw new MediaUnavailable("Unknown interaction format.");
+  const id = interaction.split("/").map(encodeURIComponent).join("/");
+  const problems: string[] = [];
+  const unavailable = (name: string, err: unknown) =>
+    problems.push(
+      name +
+        (err instanceof MediaUnavailable
+          ? ` · ${err.message}`
+          : err instanceof z.ZodError
+            ? " · Unexpected format"
+            : " · Unavailable"),
+    );
+  let messages: CallDetails["messages"] = [];
+  try {
+    const data = z
+      .object({ interaction_id: z.literal(interaction), messages: z.array(z.unknown()).max(2000) })
+      .parse(await json(`transcripts/${id}`));
+    messages = data.messages.flatMap((raw) => {
+      const parsed = message.safeParse(raw);
+      return parsed.success && parsed.data.content.trim() ? [parsed.data] : [];
+    });
+    if (!messages.length) problems.push("Transcript pending");
+  } catch (err) {
+    unavailable("Transcript", err);
+  }
+  let audio: Buffer | undefined;
+  try {
+    const wav = await get(`recordings/${id}`, 24 * 1024 * 1024);
+    if (
+      wav.length <= 44 ||
+      wav.toString("ascii", 0, 4) !== "RIFF" ||
+      wav.toString("ascii", 8, 12) !== "WAVE"
+    )
+      throw new MediaUnavailable("Expected a WAV recording.");
+    audio = wav;
+  } catch (err) {
+    unavailable("Audio", err);
+  }
   const answers = reviewAnswers(item.agent_variables?.survey_answers, target.count);
   const details: CallDetails = {
     messages,
@@ -161,22 +187,17 @@ async function retrieve(
     callerDelay: item.average_user_response_time_in_seconds,
     answers: Array.from({ length: target.count }, (_, i) => answers?.[`answer_${i + 1}`] ?? null),
   };
-  return { audio, details };
+  return { audio, details, problems };
 }
 
-export function mediaRoutes(
-  db: Database,
-  secret: string | undefined,
-  environment: (uid: string) => Promise<NodeJS.ProcessEnv | undefined>,
-  send: typeof fetch = fetch,
-) {
+const access = (uid: string, id: string) =>
+  and(eq(calls.id, id), eq(surveysTable.ownerId, uid), mediaEligible);
+function key(secret: string | undefined, uid: string, id: string) {
+  if (!secret || secret.trim().length < 32) throw Error("Storage unavailable");
+  return digest(secret.trim(), "call-media-v1", [uid, id]);
+}
+export function mediaRoutes(db: Database, secret: string | undefined) {
   const api = new Hono<{ Variables: { userId: string } }>();
-  const access = (uid: string, id: string) =>
-    and(eq(calls.id, id), eq(surveysTable.ownerId, uid), mediaEligible);
-  const key = (uid: string, id: string) => {
-    if (!secret || secret.trim().length < 32) throw Error("Storage unavailable");
-    return digest(secret.trim(), "call-media-v1", [uid, id]);
-  };
   api.get("/calls/:id/media/:part", async (c) => {
     c.header("Cache-Control", "private, no-store");
     const uid = c.get("userId"),
@@ -190,70 +211,120 @@ export function mediaRoutes(
       .innerJoin(surveysTable, eq(surveysTable.id, calls.surveyId))
       .innerJoin(callMedia, eq(callMedia.callId, calls.id))
       .where(access(uid, id));
-    if (!row) return c.json({ error: "This call is no longer available." }, 404);
-    const value = openValue(key(uid, id), id + part, row.value);
+    if (!row?.value) return c.json({ error: "This call is no longer available." }, 404);
+    const value = openValue(key(secret, uid, id), id + part, row.value);
     if (part === "details") return c.json(JSON.parse(value));
     return c.body(Buffer.from(value, "base64"), 200, {
       "Content-Type": "audio/wav",
       "Cross-Origin-Resource-Policy": "same-origin",
     });
   });
-  api.post("/calls/:id/media", async (c) => {
-    const uid = c.get("userId"),
-      id = c.req.param("id");
-    if (!z.uuid().safeParse(id).success) return c.json({ error: "Invalid call ID." }, 400);
-    const [row] = await db
+  return api;
+}
+
+// Claim one due call. A crashed worker releases its claim after three minutes.
+export async function syncCallMedia(
+  db: Database,
+  secret: string | undefined,
+  environment: (uid: string) => Promise<NodeJS.ProcessEnv | undefined>,
+  send: typeof fetch = fetch,
+  now = new Date(),
+) {
+  if (!secret) return false;
+  const row = await db.transaction(async (tx) => {
+    const [next] = await tx
       .select({
+        id: calls.id,
+        uid: surveysTable.ownerId,
         interaction: calls.interactionId,
         attemptId: calls.attemptId,
         version: calls.agentVersion,
         finished: calls.finishedAt,
         count: sql<number>`cardinality(${surveysTable.questions})`,
         app: dispatchJobs.appId,
-        saved: callMedia.callId,
       })
       .from(calls)
       .innerJoin(surveysTable, eq(surveysTable.id, calls.surveyId))
       .leftJoin(dispatchJobs, eq(dispatchJobs.id, sql`coalesce(${calls.campaignId},${calls.id})`))
-      .leftJoin(callMedia, eq(callMedia.callId, calls.id))
-      .where(access(uid, id));
-    if (!row) return c.json({ error: "This call is no longer available." }, 404);
-    if (row.saved) return c.json({ ok: true });
-    let action = "verify the original agent";
-    try {
-      const storageKey = key(uid, id);
-      const env = await environment(uid);
-      if (!env)
-        return c.json({ error: "Reconnect the original Sarvam agent to save this call." }, 409);
-      const { details, audio } = await retrieve(row, env, send, (name) => {
-        action = name;
-      });
-      action = "save the encrypted call";
-      const encrypted = {
-        callId: id,
-        details: sealValue(storageKey, `${id}details`, JSON.stringify(details)),
-        audio: sealValue(storageKey, `${id}audio`, audio.toString("base64")),
-      };
-      return await db.transaction(async (tx) => {
-        const [stillEligible] = await tx
-          .select({ interaction: calls.interactionId })
-          .from(calls)
-          .innerJoin(surveysTable, eq(surveysTable.id, calls.surveyId))
-          .where(access(uid, id))
-          .for("update", { of: calls });
-        if (stillEligible?.interaction !== row.interaction) return c.notFound();
-        await tx.insert(callMedia).values(encrypted).onConflictDoNothing();
-        return c.json({ ok: true });
-      });
-    } catch (err) {
-      const reason =
-        err instanceof MediaUnavailable
-          ? err.message
-          : err instanceof z.ZodError
-            ? "Unexpected response format."
-            : "Check availability and retry.";
-      return c.json({ error: `Could not ${action}. ${reason}` }, 422);
-    }
+      .where(
+        and(
+          mediaEligible,
+          isNotNull(surveysTable.ownerId),
+          isNotNull(calls.finishedAt),
+          eq(calls.mediaComplete, false),
+          or(isNull(calls.mediaNextAt), lte(calls.mediaNextAt, now)),
+        ),
+      )
+      .orderBy(sql`${calls.mediaNextAt} asc nulls first`, calls.createdAt)
+      .limit(1)
+      .for("update", { of: calls, skipLocked: true });
+    if (next)
+      await tx
+        .update(calls)
+        .set({ mediaNextAt: new Date(now.getTime() + 180000) })
+        .where(eq(calls.id, next.id));
+    return next;
   });
-  return api;
+  if (!row?.uid) return false;
+  const { uid, id } = row;
+  const retry = new Date(
+    now.getTime() + (now.getTime() - (row.finished?.getTime() ?? 0) < 86400000 ? 300000 : 86400000),
+  );
+  let action = "connect to the original agent";
+  try {
+    const storageKey = key(secret, uid, id);
+    const env = await environment(uid);
+    if (!env) throw new MediaUnavailable("Voice account disconnected.");
+    const { audio, details, problems } = await retrieve(row, env, send, (name) => {
+      action = name;
+    });
+    action = "store call details";
+    await db.transaction(async (tx) => {
+      const [current] = await tx
+        .select({ interaction: calls.interactionId })
+        .from(calls)
+        .innerJoin(surveysTable, eq(surveysTable.id, calls.surveyId))
+        .where(and(access(uid, id), eq(calls.mediaComplete, false)))
+        .for("update", { of: calls });
+      if (current?.interaction !== row.interaction) return;
+      const [previous] = await tx
+        .select({ details: callMedia.details, hasAudio: sql<boolean>`${callMedia.audio} <> ''` })
+        .from(callMedia)
+        .where(eq(callMedia.callId, id));
+      if (previous && !details.messages.length)
+        details.messages = JSON.parse(
+          openValue(storageKey, `${id}details`, previous.details),
+        ).messages;
+      const complete = !!(audio || previous?.hasAudio) && !!details.messages.length;
+      const sealed = sealValue(storageKey, `${id}details`, JSON.stringify(details));
+      const recording = audio ? sealValue(storageKey, `${id}audio`, audio.toString("base64")) : "";
+      await tx
+        .insert(callMedia)
+        .values({ callId: id, details: sealed, audio: recording })
+        .onConflictDoUpdate({
+          target: callMedia.callId,
+          set: { details: sealed, ...(recording ? { audio: recording } : {}) },
+        });
+      await tx
+        .update(calls)
+        .set({
+          mediaComplete: complete,
+          mediaNextAt: complete ? null : retry,
+          mediaError: complete ? null : problems.join(" · "),
+        })
+        .where(eq(calls.id, id));
+    });
+  } catch (err) {
+    const reason =
+      err instanceof MediaUnavailable
+        ? err.message
+        : err instanceof z.ZodError
+          ? "Unexpected response format."
+          : "Retry scheduled.";
+    await db
+      .update(calls)
+      .set({ mediaNextAt: retry, mediaError: `Could not ${action}. ${reason}` })
+      .where(and(eq(calls.id, id), mediaEligible, eq(calls.mediaComplete, false)));
+  }
+  return true;
 }

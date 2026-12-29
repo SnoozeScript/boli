@@ -10,11 +10,6 @@
   background: var(--panel);
   overflow-wrap: anywhere;
 }
-.call-media .cta {
-  justify-self: start;
-  max-width: 100%;
-  white-space: normal;
-}
 .media-heading {
   display: flex;
   flex-wrap: wrap;
