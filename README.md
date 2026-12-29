@@ -18,8 +18,8 @@
 
 <p align="center">
   <a href="https://boli.snoozescript.dev/docs/#walkthrough">
-    <img src="src/web/public/demo/feedback.webp" width="100%" alt="Boli’s survey editor during a Hindi practice interview"><br>
-    <strong>▶ Watch the demo</strong> · 1 min 52 sec
+    <img src="docs/assets/boli-walkthrough.gif" width="100%" alt="Boli drafts a survey, translates it into Hindi and saves five practice answers"><br>
+    <strong>▶ Watch the full demo</strong> · 1 min 52 sec
   </a><br>
   Hindi audio · Hindi and English captions
 </p>
