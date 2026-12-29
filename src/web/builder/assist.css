@@ -61,6 +61,7 @@
 }
 .sa-header .sa-title {
   display: flex;
+  min-width: 0;
   align-items: center;
   margin-right: auto;
   background: transparent;
@@ -69,6 +70,11 @@
   gap: 8px;
   font-size: 16px;
   font-weight: 400;
+}
+.sa-title bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .survey-assistant .icon {
   flex: none;

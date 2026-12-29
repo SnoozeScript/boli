@@ -62,6 +62,7 @@ test("survey assistant is an inline panel with composer and disclosed model", ()
     onModelChange: () => {},
     selectedModel: "chat",
   });
+  expect(html).toContain('<bdi title="Chat">Chat</bdi>');
   expect(html).not.toContain("<dialog");
   expect(html).not.toContain("Untitled survey");
   for (const label of [
@@ -163,6 +164,7 @@ test("saved chats render historical survey context and become read-only if the m
   expect(html).not.toMatch(/Q[12]|Builder · Water access/);
   expect(html).toContain("<b>Earlier reply</b> &lt;tag&gt;");
   expect(html).toContain("Now · Responses");
+  expect(html).toContain('<bdi title="First">First</bdi>');
   expect(html).toContain("Chat history");
   expect(html).toContain("New chat");
   expect(html).not.toContain("Send message");

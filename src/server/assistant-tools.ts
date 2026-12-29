@@ -20,6 +20,7 @@
 import { tool } from "ai";
 import { and, count, desc, eq, max, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
+import { hidden, safeText } from "../assistant-text";
 import {
   choices,
   type Field,
@@ -44,7 +45,8 @@ const mode = z
   .describe("Defaults to the active response tab or phone. Use practice for saved tests.");
 const size = 8;
 const missing = { error: "Survey not found." };
-const hidden = "[redacted]";
+
+export { safeText };
 
 // Tools must never return database exceptions, which can contain SQL parameters.
 function readTool<Shape extends z.ZodRawShape>(
@@ -68,12 +70,6 @@ function readTool<Shape extends z.ZodRawShape>(
   });
 }
 
-export function safeText(value: string) {
-  return value
-    .replace(/(?:https?:\/\/|www\.)\S+|\S+@\S+|[a-z0-9_+/=-]{28,}/giu, hidden)
-    .replace(/(?:\+?\p{Nd}[\s()./–-]*){7,}/gu, hidden)
-    .replace(/\b(?:api[-_ ]?key|secret|password|token|bearer)\s*[:=]?\s*\S+/giu, hidden);
-}
 function privateAnswer(f: Field) {
   return (
     privateField(f) ||

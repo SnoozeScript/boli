@@ -45,6 +45,7 @@ import type {
 } from "../../assistant";
 import type { ChatLocation, ChatTarget, Effort, SavedChat } from "../../assistant-history";
 import { pages } from "../../assistant-pages";
+import { chatTitle } from "../../assistant-text";
 import { blank, type Form, fieldNames } from "../../builder";
 import type { ModelProfile } from "../../model-tasks";
 import { speechLocales } from "../../shared";
@@ -888,6 +889,10 @@ export function Assist({
       </div>
     </Fragment>
   ));
+  const title =
+    (saved?.id === activeChat && saved?.title) ||
+    (messages[0] && chatTitle(messages[0].prompt)) ||
+    t("Chat");
   const placeholder = listening
     ? "Listening…"
     : brief
@@ -900,11 +905,11 @@ export function Assist({
           ? "Ask about this page…"
           : "Ask about this survey…";
   return (
-    <section className="survey-assistant" aria-label={t("Assistant")}>
+    <section className="survey-assistant" aria-label={title}>
       <div className="sa-header">
         <div className="sa-title">
           <span className="sa-mark" aria-hidden="true" />
-          {t("Assistant")}
+          <bdi title={title}>{title}</bdi>
         </div>
         {loadChat && (
           <ChatHistory active={activeChat} select={loadChat} disabled={!!busy || listening} />

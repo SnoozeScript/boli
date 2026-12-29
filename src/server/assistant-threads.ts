@@ -22,6 +22,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { ChatLocation, ChatRef, ChatTarget, Exchange } from "../assistant-history";
 import { efforts, sameTarget, thinkingLevels } from "../assistant-history";
+import { chatTitle } from "../assistant-text";
 import type { Form } from "../builder";
 import { type AssistantTask, modelProviders } from "../model-tasks";
 import type { ChatMessage } from "./assistant";
@@ -208,7 +209,7 @@ export async function resumeThread(
               userId: uid,
               selection,
               target,
-              title: safeText(exchange.prompt.replace(/\s+/gu, " ")).slice(0, 100),
+              title: chatTitle(exchange.prompt),
             })
             .onConflictDoNothing()
             .returning(returning);
