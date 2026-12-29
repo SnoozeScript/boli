@@ -291,7 +291,7 @@ Changing a Boli snippet leaves earlier Sarvam versions unchanged. If your agent 
 1. Open [the prompt guide](https://boli.snoozescript.dev/docs/#prompts) from **Voice Agents → Setup guide**. Copy **survey_answers extraction**.
 2. In the Sarvam agent’s editable draft, open **Variables → Output variables**. On the `survey_answers` row, choose **Row actions → Edit**. Replace **Extraction Prompt**, keep **String** as the data type and choose **Save Changes**. If the agent instructions also need updating, paste **Agent prompt** and reinsert both inputs using the **@** picker.
 3. In the draft menu choose **Commit agent**, enter a version note and choose **Commit**. Select the committed version. You can [check extraction using your own survey](#optional-checks-with-your-own-survey).
-4. Resolve pending calls and campaigns before changing the connection. In Boli, choose **Voice Agents → Edit connection**, update **Agent version** to the new integer, re-enter the workspace key and choose **Verify and save**. Check the new version in **Try the agent → Sarvam agent**.
+4. Resolve pending calls and campaigns before changing the connection. In Boli, choose **Voice Agents → Edit connection**, update **Agent version** to the new integer, leave the key blank to reuse the saved workspace key and choose **Verify and save**. Check the new version in **Try the agent → Sarvam agent**.
 
 For a temporary connection, resolve outstanding work and choose **Voice Agents → Edit connection → Remove connection → Confirm removal** in Boli. Revoke only the dedicated test key in Sarvam after confirming no other service depends on it. Removing the connection cannot recall a submitted call.
 

@@ -224,7 +224,7 @@
     <li>Choose <b>Save settings</b>. Check the updated limit and paid call status on the summary.</li>
   </ol>
   <p>These changes apply only to your Boli account. You can save them without re-entering your workspace key.</p>
-  <p>To change your agent, version or phone line, choose <b>Edit connection</b>. Re-enter your workspace key and choose <b>Verify and save</b>.</p>
+  <p>To change your agent, version or phone line, choose <b>Edit connection</b>. For a version-only change, leave the key blank to use your saved key. For other changes, re-enter your workspace key. Choose <b>Verify and save</b>.</p>
   <aside><b>Managed by this deployment?</b>The host manages this account’s agent. See the <a href="https://github.com/SnoozeScript/boli/blob/main/SETUP.md#connect-sarvam-voice-agents">operator setup guide</a> for server settings, Boli rules and signed webhooks.</aside>
 </section>
 <section id="chat-inputs">
@@ -292,7 +292,7 @@ bun run dev</code></pre>
   <details><summary>Phone calls are disabled or paid calls are off</summary><p>Open <a href="/#voice">Voice Agents</a>. If you see <b>Connected</b>, you can <a href="#calls">review a call</a> with paid calls off. For a consented paid call, check <a href="#calling-settings">Calling settings</a>. If you see the four setup steps, <a href="#connect">link your workspace</a> first. Reopen the survey after changing settings. Only the host can lift a deployment-wide pause.</p></details>
   <details><summary>Verification fails</summary><p>Use a Voice Agents workspace key with the organization, workspace and committed agent from the same generated request. Check the <a href="#connect">field map</a>, version number and caller format. If the console shows only a key prefix, retrieve the full value from your secure storage or create a new dedicated key.</p></details>
   <details><summary>The worker or do-not-call sync is paused</summary><p>Wait for the initial sync. If it persists, check the workspace key’s DND access and have the host check the worker. Keep opt-outs in place.</p></details>
-  <details><summary>How do I change or remove a connection?</summary><p>Resolve outstanding calls and campaigns first. Open <a href="/#voice">Voice Agents</a> → <b>Edit connection</b>. The form shows your saved settings with a blank key field. Re-enter your workspace key and choose <b>Verify and save</b>, or choose <b>Cancel</b> to discard changes.</p>
+  <details><summary>How do I change or remove a connection?</summary><p>Resolve outstanding calls and campaigns first. Open <a href="/#voice">Voice Agents</a> → <b>Edit connection</b>. The form shows your saved settings with a blank key field. For a version-only change, leave the key blank to use your saved key. For other changes, re-enter your workspace key. Choose <b>Verify and save</b>, or choose <b>Cancel</b> to discard changes.</p>
   <p>To disconnect, choose <b>Remove connection → Confirm removal</b>. Removing a connection cannot cancel a call already sent to Sarvam. If you created a temporary key, locate that exact key in <a href="https://indus.sarvam.ai/samvaad/settings/api-key">Sarvam → Settings → API keys</a> and choose <b>⋯ → Delete</b> once no other app uses it.</p></details>
 </section>
 <div class="topic-pager" hidden></div>

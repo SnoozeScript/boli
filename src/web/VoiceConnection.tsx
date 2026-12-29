@@ -338,6 +338,8 @@ export function VoiceConnection({
         : null;
       if (settings) {
         await request("voice/calling", { revision: data.revision, ...settings });
+      } else if (profile && data.profile && !form?.get("key")) {
+        await request("voice/version", { revision: data.revision, version: profile.version });
       } else {
         await request("voice", { revision: data.revision, profile });
       }
@@ -497,6 +499,7 @@ export function ConnectionForm({
   const t = useTranslation();
   const [remove, setRemove] = useState(false);
   const [ready, setReady] = useState(false);
+  const [versionOnly, setVersionOnly] = useState(false);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const values = data.profile ?? blank;
   function validate(input: HTMLInputElement) {
@@ -509,7 +512,21 @@ export function ConnectionForm({
       className="voice-form"
       onChange={(e) => {
         // Leave the key in the password input until the user explicitly submits.
-        setReady(e.currentTarget.matches(":valid"));
+        const form = e.currentTarget;
+        const changed = Array.from(
+          form.querySelectorAll<HTMLInputElement>("input:not([name=key])"),
+        ).filter((input) =>
+          input.type === "checkbox"
+            ? input.checked !== input.defaultChecked
+            : input.value !== input.defaultValue,
+        );
+        const reuse = !!data.profile && changed.length === 1 && changed[0]?.name === "version";
+        setVersionOnly(reuse);
+        const key = form.elements.namedItem("key") as HTMLInputElement;
+        setReady(
+          !form.querySelector("input:not([name=key]):invalid") &&
+            (key.value ? key.validity.valid : reuse),
+        );
 
         setRemove(false);
         onEdit?.();
@@ -610,8 +627,8 @@ export function ConnectionForm({
               </h2>
               {data.profile ? (
                 <p>
-                  Re-enter your key to verify changes. Your existing connection stays active until
-                  then.
+                  Change only the agent version to verify it with your saved key. Other connection
+                  changes require the full key.
                 </p>
               ) : (
                 <p>
@@ -631,11 +648,11 @@ export function ConnectionForm({
               <label>
                 Voice Agents API key
                 <input
-                  required
+                  required={!versionOnly}
                   disabled={!data.available}
                   name="key"
                   type="password"
-                  aria-invalid={!!errors.key}
+                  aria-invalid={!versionOnly && !!errors.key}
                   pattern="[!-~]{1,1024}"
                   maxLength={1024}
                   autoComplete="new-password"
@@ -643,11 +660,13 @@ export function ConnectionForm({
                     !data.available
                       ? "Key entry unavailable in preview"
                       : data.profile
-                        ? "Re-enter your key to save changes"
+                        ? versionOnly
+                          ? "Using saved workspace key"
+                          : "Re-enter your key to save changes"
                         : "Paste your workspace key"
                   }
                 />
-                {errors.key && <small aria-live="polite">{errors.key}</small>}
+                {!versionOnly && errors.key && <small aria-live="polite">{errors.key}</small>}
               </label>
             </section>
             <section>

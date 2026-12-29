@@ -129,7 +129,7 @@ test("paid status distinguishes an enabled connection from a deployment pause", 
   expect(html(false)).toContain("Paused by host");
 });
 
-test("editing reuses saved settings but requires the workspace key, and offers an exit", () => {
+test("editing explains version-only key reuse and requires a key for other changes", () => {
   const html = renderToStaticMarkup(
     <ConnectionForm
       data={{ available: true, canDial: true, profile }}
@@ -142,6 +142,7 @@ test("editing reuses saved settings but requires the workspace key, and offers a
   expect(html).toContain("Remove connection");
   expect(html).toContain("Cancel");
   expect(html).not.toContain("Create API key");
+  expect(html).toContain("verify it with your saved key");
   const key = html.match(/<input[^>]+type="password"[^>]*>/)?.[0];
   expect(key).toContain("required");
   expect(key).not.toContain("value=");

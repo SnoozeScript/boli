@@ -407,6 +407,37 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(checks).toHaveLength(4);
       for (const url of checks)
         expect(url).toEndWith("/apps/demo/url?interaction_type=call&version=2");
+
+      const saved = await read();
+      const next = { revision: saved.revision, version: 3 };
+      const update = (body: object, uid: string = owner) => request(body, uid, "voice/version");
+      expect((await update(next, "")).status).toBe(401);
+      expect((await update(next, other)).status).toBe(409);
+      for (const patch of [
+        { version: 0 },
+        { version: 1.5 },
+        { key: "other" },
+        { agent: "other" },
+        { workspace: "other" },
+        { live: true },
+        { dailyLimit: 1 },
+        { caller: "+12025550155" },
+      ])
+        expect((await update({ ...next, ...patch })).status).toBe(400);
+      expect(checks).toHaveLength(4);
+      expect((await update(next)).status).toBe(400);
+      expect(await read()).toEqual(saved);
+      online = true;
+      expect((await update(next)).status).toBe(200);
+      expect(checks.at(-1)).toEndWith("/apps/demo/url?interaction_type=call&version=3");
+      expect(await read()).toMatchObject({ profile: { version: 3, live: false, dailyLimit: 5 } });
+      expect((await update(next)).status).toBe(409);
+      expect(await service().environment(owner)).toMatchObject({
+        SARVAM_APP_VERSION: "3",
+        SARVAM_API_KEY: profile.key,
+        SARVAM_AGENT_PHONE: profile.caller,
+        SARVAM_CONNECTION_ID: profile.connection,
+      });
     } finally {
       await db.$client.close();
     }

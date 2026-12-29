@@ -170,6 +170,21 @@ export function voiceProfilesFor(
     const { profile, revision } = body.data;
     return save(c, revision, profile, true);
   });
+  routes.post("/version", async (c) => {
+    const uid = c.get("userId");
+    if (uid === operator || !available)
+      return c.json({ error: "Voice settings are managed by the deployment." }, 403);
+    const body = z
+      .strictObject({ revision: z.uuid(), version: shape.shape.version })
+      .safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "Enter a valid agent version." }, 400);
+    const { revision, version } = body.data;
+    const row = await lookup(uid);
+    if (!row || row.revision !== revision)
+      return c.json({ error: "Voice settings changed. Reload before editing." }, 409);
+    // The verification destination and credential always come from the same saved row.
+    return save(c, revision, { ...read(row, env), version }, true);
+  });
   routes.post("/calling", async (c) => {
     const uid = c.get("userId");
     if (uid === operator || !available)
