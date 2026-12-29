@@ -63,8 +63,10 @@ export function reviewAnswers(raw: unknown, count: number) {
   }
 }
 
+class MediaUnavailable extends Error {}
 async function bounded(response: Response, max: number) {
-  if (!response.ok || !response.body || Number(response.headers.get("content-length")) > max)
+  if (!response.ok) throw new MediaUnavailable(`Sarvam returned HTTP ${response.status}.`);
+  if (!response.body || Number(response.headers.get("content-length")) > max)
     throw Error("Media unavailable");
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -126,14 +128,17 @@ async function retrieve(
     limit: "1",
   });
   stage("match the Sarvam call");
-  const item = attempt.parse((await json(`attempts?${query}`)).items[0]);
+  const result = await json(`attempts?${query}`);
+  if (!result.items?.length) throw new MediaUnavailable("No matching attempt was found.");
+  const item = attempt.parse(result.items[0]);
   if (
     item.attempt_id !== attemptId ||
     item.interaction_id !== interaction ||
     (version && item.app_version !== version)
   )
     throw Error("Attempt mismatch");
-  const id = encodeURIComponent(interaction);
+  // The validated interaction ID contains two path segments.
+  const id = interaction;
   stage("load the transcript");
   const { messages } = z
     .object({ interaction_id: z.literal(interaction), messages: z.array(message).min(1).max(2000) })
@@ -185,7 +190,7 @@ export function mediaRoutes(
       .innerJoin(surveysTable, eq(surveysTable.id, calls.surveyId))
       .innerJoin(callMedia, eq(callMedia.callId, calls.id))
       .where(access(uid, id));
-    if (!row) return c.notFound();
+    if (!row) return c.json({ error: "This call is no longer available." }, 404);
     const value = openValue(key(uid, id), id + part, row.value);
     if (part === "details") return c.json(JSON.parse(value));
     return c.body(Buffer.from(value, "base64"), 200, {
@@ -196,7 +201,7 @@ export function mediaRoutes(
   api.post("/calls/:id/media", async (c) => {
     const uid = c.get("userId"),
       id = c.req.param("id");
-    if (!z.uuid().safeParse(id).success) return c.notFound();
+    if (!z.uuid().safeParse(id).success) return c.json({ error: "Invalid call ID." }, 400);
     const [row] = await db
       .select({
         interaction: calls.interactionId,
@@ -212,7 +217,7 @@ export function mediaRoutes(
       .leftJoin(dispatchJobs, eq(dispatchJobs.id, sql`coalesce(${calls.campaignId},${calls.id})`))
       .leftJoin(callMedia, eq(callMedia.callId, calls.id))
       .where(access(uid, id));
-    if (!row) return c.notFound();
+    if (!row) return c.json({ error: "This call is no longer available." }, 404);
     if (row.saved) return c.json({ ok: true });
     let action = "verify the original agent";
     try {
@@ -240,8 +245,14 @@ export function mediaRoutes(
         await tx.insert(callMedia).values(encrypted).onConflictDoNothing();
         return c.json({ ok: true });
       });
-    } catch {
-      return c.json({ error: `Could not ${action}. Check Sarvam availability and retry.` }, 502);
+    } catch (err) {
+      const reason =
+        err instanceof MediaUnavailable
+          ? err.message
+          : err instanceof z.ZodError
+            ? "Unexpected response format."
+            : "Check availability and retry.";
+      return c.json({ error: `Could not ${action}. ${reason}` }, 422);
     }
   });
   return api;

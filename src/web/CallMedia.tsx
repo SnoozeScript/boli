@@ -33,7 +33,13 @@ export function CallMedia({ call, survey, request }: Props) {
       await request(path, {});
       setSaved(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save this call.");
+      const status =
+        e instanceof Error && "status" in e && typeof e.status === "number" ? e.status : undefined;
+      setError(
+        e instanceof Error
+          ? e.message + (status && status !== 422 ? ` (HTTP ${status})` : "")
+          : "Could not save this call.",
+      );
     } finally {
       setSaving(false);
     }

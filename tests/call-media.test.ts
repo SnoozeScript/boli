@@ -109,10 +109,10 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         total: 1,
         items: [{ mediaAvailable: true, mediaSaved: false }],
       });
-      expect((await save()).status).toBe(502);
+      expect((await save()).status).toBe(422);
       expect(requests).toBe(1);
       matched = true;
-      expect((await save()).status).toBe(502);
+      expect((await save()).status).toBe(422);
       expect((await app.request(`${path}/details`)).status).toBe(404);
       valid = true;
       expect((await save()).status).toBe(200);
