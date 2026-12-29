@@ -37,17 +37,17 @@
 .call-drawer[open] {
   display: block;
   position: fixed;
-  inset: 0 0 0 auto;
+  inset: 9px 9px 9px auto;
   margin: 0;
-  width: min(610px, 100vw);
+  width: min(610px, calc(100vw - 18px));
   max-width: 100%;
-  height: 100dvh;
+  height: calc(100dvh - 18px);
   max-height: 100dvh;
   background: var(--panel);
   border: 0;
   border-left: 1px solid var(--line);
   padding: 0;
-  border-radius: 0;
+  border-radius: 14px;
   overflow-y: auto;
   overscroll-behavior: contain;
   color: var(--ink);
@@ -64,19 +64,24 @@ body:has(.call-drawer[open]) {
   color: var(--ink);
   margin: auto;
   max-width: 880px;
-  padding: 0 clamp(16px, 3vw, 30px) 32px;
+  padding: 0 clamp(14px, 2vw, 22px);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
   font-size: 14px;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
 .workspace > .call-view {
+  height: calc(100dvh - 165px);
+  min-height: 480px;
   border: 1px solid var(--line);
   border-radius: 18px;
 }
 .call-view header,
 .call-view nav,
-.call-tools,
-.call-play {
+.call-tools {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -90,9 +95,7 @@ body:has(.call-drawer[open]) {
   border-bottom: 1px solid var(--line);
   flex-wrap: wrap;
 }
-.call-view :where(header) a {
-  margin-inline-end: auto;
-}
+
 .call-view svg {
   width: 17px;
   height: 17px;
@@ -117,27 +120,16 @@ body:has(.call-drawer[open]) {
   text-decoration: underline;
 }
 .call-title {
-  padding: 22px 0 16px;
+  padding: 12px 0 0;
   color: var(--muted);
 }
 .call-view .call-title h2 {
   font-weight: 600;
   line-height: 1.4;
-  font-size: 23px;
+  font-size: 18px;
   letter-spacing: -0.02em;
   margin: 10px 0 5px;
   color: var(--ink);
-}
-.call-play {
-  background: var(--tint);
-  border-radius: 14px;
-  padding: 8px 14px;
-}
-.call-play audio {
-  flex: 1;
-  width: 100%;
-  min-width: 0;
-  height: 42px;
 }
 .call-view nav {
   margin-top: 12px;
@@ -173,17 +165,41 @@ body:has(.call-drawer[open]) {
   gap: 14px;
 }
 .call-view li {
+  list-style: none;
   max-width: 88%;
   width: fit-content;
-  padding: 12px 16px;
-  border-radius: 4px 16px 16px;
-  background: var(--hover);
-  white-space: pre-wrap;
 }
 .call-view li[data-caller="true"] {
   justify-self: end;
+}
+.call-view button.turn-jump {
+  width: 100%;
+  text-align: start;
+  gap: 10px;
+  color: var(--ink);
+  font-weight: 400;
+  white-space: pre-wrap;
+  border-radius: 12px;
+  padding: 10px 12px;
+  line-height: 1.55;
+  border: 1px solid transparent;
+}
+.call-view .turn-jump svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.call-view [data-caller="true"] .turn-jump {
+  flex-direction: row-reverse;
+  background: var(--hover);
+}
+.call-view button.turn-jump:is(:hover, [aria-current="true"]) {
+  border-color: var(--field-line);
+  text-decoration: none;
+}
+.call-view button.turn-jump[aria-current="true"] {
+  border-color: var(--green);
   background: var(--tint);
-  border-radius: 16px 4px 16px 16px;
 }
 .call-view li strong,
 .call-view dt,
@@ -245,4 +261,197 @@ body:has(.call-drawer[open]) {
 .records summary button.call-open:hover b {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.call-view header > strong {
+  font-size: 17px;
+  margin-inline-end: auto;
+}
+
+.call-view section:not([hidden]) {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 4px 18px;
+  scroll-padding-block: 14px;
+}
+.call-view .turn-event {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  font-size: 12px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  margin-top: 12px;
+}
+.call-view .language-change {
+  background: var(--tint);
+  border: 0;
+  color: var(--green);
+  margin: 0 0 6px;
+}
+.call-view .turn-event svg {
+  width: 13px;
+  height: 13px;
+}
+.call-view .call-timeline {
+  flex: none;
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.wave-controls,
+.wave-options {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wave-key {
+  display: grid;
+  font-size: 12px;
+  line-height: 30px;
+}
+.wave-key span:before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: #ed6b24;
+}
+.wave-key span + span:before {
+  background: #625ad9;
+}
+.wave-plot {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--muted) 35%, transparent);
+}
+.wave-plot :where(div) {
+  pointer-events: none;
+}
+.wave-plot .wave-ink,
+.wave-plot .wave-head,
+.wave-plot input[type="range"] {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.wave-plot .wave-ink {
+  clip-path: inset(0 100% 0 0);
+  color: #ed6b24;
+}
+.wave-plot .wave-ink :where(svg + svg) {
+  color: #625ad9;
+}
+.wave-plot .wave-head {
+  border-inline-start: 2px solid var(--green);
+}
+.wave-plot input[type="range"] {
+  cursor: pointer;
+  opacity: 0;
+}
+.wave-plot:focus-within {
+  outline: 2px solid var(--green);
+}
+.call-view .wave-plot svg {
+  width: 100%;
+  height: 30px;
+  display: block;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  fill: none;
+}
+.wave-options span {
+  margin-inline-end: auto;
+}
+.call-view .call-timeline :is(a, button) {
+  background: var(--hover);
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  padding: 0;
+  color: var(--ink);
+  font-size: 12px;
+}
+.call-view .call-timeline .wave-controls button {
+  width: 38px;
+  height: 38px;
+}
+.call-view .call-timeline :is(a, button):hover {
+  background: var(--tint);
+  text-decoration: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .call-drawer[open] {
+    animation: call-in 0.23s cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  @keyframes call-in {
+    from {
+      transform: translateX(45px);
+      opacity: 0;
+    }
+    to {
+      transform: translateX(0);
+      opacity: 1;
+    }
+  }
+}
+@media (max-width: 520px), (max-height: 700px) {
+  .call-view header {
+    padding: 6px 0;
+    gap: 10px;
+  }
+  .call-view header > strong {
+    display: none;
+  }
+  .call-view header a {
+    margin-inline-end: auto;
+  }
+  .call-view .call-title h2 {
+    font-size: 16px;
+    line-height: 1.2;
+    margin: 5px 0;
+  }
+  .call-view .call-title {
+    font-size: 12px;
+  }
+  .call-view nav {
+    margin-top: 4px;
+  }
+  .call-view .review-note {
+    margin-top: 4px;
+    padding: 4px 6px;
+    font-size: 12px;
+  }
+  .call-view .review-note button {
+    font-size: 12px;
+  }
+  .call-view .call-timeline {
+    padding-block: 6px;
+  }
+}
+@media (max-height: 525px) {
+  .call-view {
+    height: auto;
+    min-height: 100%;
+  }
+  .call-view .call-timeline {
+    position: sticky;
+    bottom: 0;
+  }
 }

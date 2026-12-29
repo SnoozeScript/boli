@@ -1,8 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ArrowLeft, ArrowUpRight, Check, Copy, Download, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Check,
+  Copy,
+  Download,
+  Languages,
+  Pause,
+  PhoneCall,
+  PhoneOff,
+  Play,
+  X,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { arrayAnswer, automatic, choices, toForm } from "../builder";
 import { type Call, type CallDetails, type Survey, surveyVersion } from "../shared";
+import { CallTimeline, elapsed } from "./CallTimeline";
 import type { CallRequest } from "./DirectCall";
 import { useInterfaceLocale, useTranslation } from "./Language";
 import { AnswerList, surveyAnswers } from "./Records";
@@ -56,7 +69,48 @@ function CallContent({ id, surveys, request, onConfirmed, close }: Props) {
   const locale = useInterfaceLocale();
   const [call, setCall] = useState<Call>();
   const [details, setDetails] = useState<CallDetails>();
-  const [src, setSrc] = useState("");
+  const [recording, setRecording] = useState<{ src: string; blob: Blob }>();
+  const audio = useRef<HTMLAudioElement>(null);
+  const transcript = useRef<HTMLOListElement>(null);
+  const [starts, setStarts] = useState<number[]>([]);
+  const [active, setActive] = useState(-1);
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => {
+    const el = audio.current;
+    if (!recording || !el) return;
+    const update = () => setPlaying(!el.paused);
+    el.addEventListener("play", update);
+    el.addEventListener("pause", update);
+    return () => {
+      el.removeEventListener("play", update);
+      el.removeEventListener("pause", update);
+    };
+  }, [recording]);
+  useEffect(() => {
+    const list = transcript.current;
+    const item = list?.querySelector<HTMLElement>(`[data-turn="${active}"]`);
+    if (!item || !list?.offsetHeight) return;
+    const bounds = item.getBoundingClientRect(),
+      area = list.parentElement?.getBoundingClientRect();
+    if (area && (bounds.top < area.top || bounds.bottom > area.bottom))
+      item.scrollIntoView({
+        block: "nearest",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
+      });
+  }, [active]);
+  function jump(index: number) {
+    const el = audio.current,
+      start = starts[index];
+    if (!el || start === undefined) return;
+    if (index === active && !el.paused) {
+      el.pause();
+      return;
+    }
+    el.currentTime = start;
+    el.play().catch(() => setError("Could not play the recording."));
+  }
   const [error, setError] = useState("");
   const [section, select] = useState("Transcript");
   const [copy, setCopy] = useState("Copy link");
@@ -81,7 +135,7 @@ function CallContent({ id, surveys, request, onConfirmed, close }: Props) {
       setCall(next);
       if (!next.mediaAvailable || !next.mediaSaved) {
         setDetails(undefined);
-        setSrc("");
+        setRecording(undefined);
         if (url) URL.revokeObjectURL(url);
         if (!next.mediaAvailable) select("Overview");
       }
@@ -102,7 +156,7 @@ function CallContent({ id, surveys, request, onConfirmed, close }: Props) {
       const blob = await audio.blob();
       if (signal.aborted) return;
       url = URL.createObjectURL(blob);
-      setSrc(url);
+      setRecording({ src: url, blob });
     }
     function fail(e: Error) {
       if (!signal.aborted) setError(e.message);
@@ -141,6 +195,8 @@ function CallContent({ id, surveys, request, onConfirmed, close }: Props) {
         .join(" · "),
       text: m.content,
       caller: m.role === "user",
+      language:
+        m.language_name && m.language_name.toLowerCase() !== "unknown" ? m.language_name : null,
     })) ?? [];
   const date = (value: string) =>
     new Date(value).toLocaleString(locale, { dateStyle: "medium", timeStyle: "medium" });
@@ -153,6 +209,7 @@ function CallContent({ id, surveys, request, onConfirmed, close }: Props) {
   return (
     <article className="call-view">
       <header>
+        <strong>Call details</strong>
         {close ? (
           <a href={callHref(id)}>
             <ArrowUpRight />
@@ -213,15 +270,6 @@ function CallContent({ id, surveys, request, onConfirmed, close }: Props) {
                 .join(" · ")}
             </div>
           </div>
-          {src && (
-            <div className="call-play">
-              {/* biome-ignore lint/a11y/useMediaCaption: Transcript is available in the adjacent tab. */}
-              <audio controls src={src} aria-label="Call recording" />
-              <a download="call.wav" href={src} aria-label="Download audio" title="Download audio">
-                <Download />
-              </a>
-            </div>
-          )}
           {call.mediaError && <p role="status">{call.mediaError} Automatic retry scheduled.</p>}
           <nav aria-label="Call details">
             {["Transcript", "Overview", "Answers"].map((name) => (
@@ -248,7 +296,9 @@ function CallContent({ id, surveys, request, onConfirmed, close }: Props) {
             {items.length > 0 ? (
               <>
                 <div className="call-tools">
-                  <strong>{items.length} turns</strong>
+                  <strong>
+                    {items.length} turns{starts.length > 0 ? " · Approximate timing" : ""}
+                  </strong>
                   <a
                     download="transcript.txt"
                     href={`data:text/plain;charset=utf-8,${encodeURIComponent(items.map((m) => `${m.name}\n${m.text}`).join("\n\n"))}`}
@@ -257,14 +307,55 @@ function CallContent({ id, surveys, request, onConfirmed, close }: Props) {
                     Download transcript
                   </a>
                 </div>
-                <ol aria-label="Call transcript">
-                  {items.map((m, i) => (
-                    <li key={i} data-caller={m.caller}>
-                      <strong>{m.name}</strong>
-                      <div dir="auto">{m.text}</div>
-                    </li>
-                  ))}
+                <div className="turn-event">
+                  <PhoneCall />
+                  Call started
+                </div>
+                <ol ref={transcript} aria-label="Call transcript">
+                  {items.map((m, i) => {
+                    const before = items
+                      .slice(0, i)
+                      .findLast((other) => !other.caller && other.language);
+                    const changed =
+                      !m.caller && m.language && before?.language && before.language !== m.language;
+                    const start = starts[i];
+                    return (
+                      <li key={i} data-turn={i} data-caller={m.caller}>
+                        {changed && (
+                          <div className="turn-event language-change">
+                            <Languages />
+                            {before.language} → {m.language}
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          disabled={start === undefined}
+                          className="turn-jump"
+                          aria-current={active === i}
+                          onClick={() => jump(i)}
+                          title={
+                            start !== undefined
+                              ? `Play from approximately ${elapsed(start)}`
+                              : undefined
+                          }
+                        >
+                          {start !== undefined && (active === i && playing ? <Pause /> : <Play />)}
+                          <span>
+                            <strong>
+                              {m.caller ? "Caller" : "Agent"}
+                              {start !== undefined && ` · ≈${elapsed(start)}`}
+                            </strong>
+                            <bdi>{m.text}</bdi>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ol>
+                <div className="turn-event">
+                  <PhoneOff />
+                  Call ended
+                </div>
               </>
             ) : (
               <p>
@@ -416,6 +507,15 @@ function CallContent({ id, surveys, request, onConfirmed, close }: Props) {
               </>
             )}
           </section>
+          {recording && details && (
+            <CallTimeline
+              audio={audio}
+              recording={recording}
+              messages={details.messages}
+              onStarts={setStarts}
+              onActive={setActive}
+            />
+          )}
         </>
       )}
     </article>
