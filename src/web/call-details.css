@@ -515,9 +515,6 @@
   grid-template-columns: minmax(0, 1fr) minmax(142px, 21%) minmax(165px, 20%) 112px;
   gap: 6px 12px;
 }
-.records:has(> .phone-response) .record-columns span:first-child {
-  grid-column: 1;
-}
 .records .phone-response {
   display: grid;
   position: relative;
@@ -575,11 +572,10 @@
 }
 
 .call-view[data-history="true"] {
-  max-width: 960px;
-  margin-inline: auto;
+  --gutter: clamp(16px, 3cqi, 38px);
 }
 .call-view[data-history="true"] .call-title {
-  padding-block: 8px 18px;
+  padding-block: 2px 10px;
   justify-content: space-between;
 }
 .call-view[data-history="true"] .call-columns {
@@ -588,9 +584,66 @@
 .call-view[data-history="true"] .call-conversation {
   border: 0;
 }
-.call-view[data-history="true"] li {
-  max-width: min(94%, 62ch);
+.call-view[data-history="true"] .call-tools {
+  min-height: 44px;
+  padding-block: 4px;
 }
+.call-view[data-history="true"] ol {
+  margin-block: 6px;
+  gap: 4px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.call-view[data-history="true"] li {
+  width: 100%;
+  max-width: none;
+  scroll-margin-top: 52px;
+}
+.call-view[data-history="true"] .turn-jump {
+  flex-direction: row;
+  justify-content: start;
+  align-items: baseline;
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: transparent;
+}
+.call-view[data-history="true"] .turn-jump:disabled {
+  border-color: transparent;
+}
+.call-view[data-history="true"] .turn-jump:enabled:is(:hover, [aria-current="true"]) {
+  background: var(--speech-bg);
+}
+.call-view[data-history="true"] .turn-jump > span {
+  flex: 1;
+  align-items: baseline;
+}
+.call-view[data-history="true"] .turn-jump svg {
+  align-self: center;
+}
+.call-view[data-history="true"] .turn-event {
+  margin-top: 4px;
+}
+@container workspace (min-width: 600px) {
+  .call-view[data-history="true"] .turn-jump > span {
+    grid-template-columns: 116px minmax(0, 1fr);
+    gap: 12px;
+  }
+  .call-view[data-history="true"] .turn-jump bdi {
+    max-width: 96ch;
+  }
+}
+@container workspace (max-width: 680px) {
+  .call-view[data-history="true"] {
+    height: 100%;
+  }
+  .call-view[data-history="true"] .call-columns {
+    display: grid;
+  }
+  .call-view[data-history="true"] .call-transcript {
+    max-height: none;
+    flex: 1;
+  }
+}
+
 .recording-status {
   padding: 16px var(--gutter);
   color: var(--muted);

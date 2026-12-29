@@ -242,7 +242,7 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
   if (responses)
     return (
       <ResponsesPage
-        key={page}
+        key={responses.tests ? "#responses/tests" : page}
         {...responses}
         surveys={workspace.surveys.concat(workspace.deletedSurveys ?? [])}
         request={request}

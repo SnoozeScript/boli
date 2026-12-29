@@ -18,7 +18,7 @@
  */
 
 import {
-  ChevronDown,
+  ArrowLeft,
   ChevronLeft,
   ChevronRight,
   MessageSquareText,
@@ -28,6 +28,7 @@ import {
 import { useContext, useEffect, useLayoutEffect, useState } from "react";
 import { type Call, type ResponseFilter, type Survey, surveyVersion } from "../shared";
 import { callHref } from "./CallDetailsPage";
+import { CallLoader } from "./CallLoader";
 import { useInterfaceLocale, useTranslation } from "./Language";
 import { AnswerList, Records, SurveyFilter, surveyAnswers } from "./Records";
 import { SetAssistantView, Toolbar } from "./Sidebar";
@@ -63,11 +64,14 @@ const campaignPrefix = "#responses/campaign/";
 export const campaignResponsesHref = (id: string) => campaignPrefix + id;
 
 export function responseRoute(hash: string) {
-  const call =
-    /^#responses\/call\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(
+  const detail =
+    /^#responses\/(call|tests)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(
       hash,
     );
-  if (call?.[1]) return { tests: false, callId: call[1] };
+  if (detail?.[2])
+    return detail[1] === "tests"
+      ? { tests: true, testRunId: detail[2] }
+      : { tests: false, callId: detail[2] };
   if (hash === "#responses" || hash === "#responses/tests")
     return { tests: hash === "#responses/tests" };
   if (hash.startsWith(campaignPrefix))
@@ -198,37 +202,49 @@ export function ResponseRow({
     );
   }
   return (
-    <details className="response-row">
-      <summary>
-        <ChevronDown aria-hidden="true" />
-        {summary}
-      </summary>
-      <div className="response-detail">
-        {!review && count > 0 && <AnswerList questions={questions} />}
-        <div className="response-actions">
-          {!survey.deletedAt && (
-            <a className="view-all" href={`#studio/${survey.id}`}>
-              {t("Open survey")}
-            </a>
-          )}
-          {item.campaignId && !filtered && (
-            <a className="view-all" href={campaignResponsesHref(item.campaignId)}>
-              {t("View campaign responses")}
-            </a>
-          )}
-        </div>
-      </div>
-    </details>
+    <a className="response-row" href={`#responses/tests/${item.id}`}>
+      {summary}
+    </a>
   );
 }
+
+export function TestRunDetails({ item, survey }: { item: RecordRow; survey: Survey }) {
+  const t = useTranslation();
+  const locale = useInterfaceLocale();
+  return (
+    <article className="response-detail">
+      <header className="row">
+        <h2 dir="auto">{survey.title}</h2>
+        {!survey.deletedAt && (
+          <a className="return-link" href={`#studio/${survey.id}`}>
+            {t("Open survey")}
+          </a>
+        )}
+      </header>
+      <p>
+        {t("Test run")} · {t(survey.language)} ·{" "}
+        <time dateTime={item.createdAt}>
+          {new Date(item.createdAt).toLocaleString(locale, {
+            dateStyle: "medium",
+            timeStyle: "short",
+          })}
+        </time>
+      </p>
+      <AnswerList questions={surveyAnswers(survey, item.answers ?? [])} />
+    </article>
+  );
+}
+
 export function ResponsesPage({
   surveys,
   tests,
+  testRunId,
   campaignId,
   request,
 }: {
   surveys: Survey[];
   tests: boolean;
+  testRunId?: string;
   campaignId?: string;
   request: <T>(path: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
 }) {
@@ -238,13 +254,15 @@ export function ResponsesPage({
   const [query, load] = useState({ page: 1, survey: "" });
   const { survey, page } = query;
   const go = (page: number) => load({ survey, page });
-  const [data, setData] = useState<Page>();
+  const [result, setResult] = useState<{ id?: string; data: Page }>();
+  const data = result?.id === testRunId ? result?.data : undefined;
   const [error, setError] = useState("");
   const byId = new Map(surveys.map((s) => [s.id, s]));
   const filtered = campaignId !== undefined;
   const selected = byId.get(data?.campaign?.surveyId ?? survey);
   const setView = useContext(SetAssistantView);
   useLayoutEffect(() => {
+    if (testRunId) return;
     setView?.({
       page: "Responses",
       surveyId: survey || undefined,
@@ -254,17 +272,21 @@ export function ResponsesPage({
       filter: tests || !filter ? undefined : filter,
     });
     return () => setView?.();
-  }, [setView, survey, campaignId, tests, page, filter]);
+  }, [setView, survey, campaignId, tests, page, filter, testRunId]);
   useEffect(() => {
     const { survey, page } = query;
     const abort = new AbortController();
-    const params = new URLSearchParams({ mode: tests ? "practice" : "phone", page: String(page) });
+    const params = new URLSearchParams({
+      mode: tests ? "practice" : "phone",
+      page: testRunId ? "1" : String(page),
+    });
     if (filter && !tests) params.set("filter", filter);
     if (!tests) params.set("allCalls", "1");
-    if (campaignId !== undefined) params.set("campaign", campaignId);
+    if (testRunId) params.set("testRun", testRunId);
+    else if (campaignId !== undefined) params.set("campaign", campaignId);
     else if (survey) params.set("survey", survey);
     setError("");
-    setData(undefined);
+    setResult(undefined);
     request<Page>(`responses?${params}`, undefined, abort.signal)
       .then((result) => {
         if (abort.signal.aborted) return;
@@ -272,13 +294,41 @@ export function ResponsesPage({
           setError("Campaign not found.");
           return;
         }
-        setData(result);
+        setResult({ id: testRunId, data: result });
       })
       .catch((e) => {
         if (!abort.signal.aborted) setError(e.message);
       });
     return () => abort.abort();
-  }, [query, tests, campaignId, request, filter]);
+  }, [query, tests, campaignId, request, filter, testRunId]);
+  if (testRunId) {
+    const item = data?.items.find(
+      (item) => item.id === testRunId.toLowerCase() && item.mode === "practice",
+    );
+    const version = item && surveyVersion(byId.get(item.surveyId), item.surveyLanguage);
+    return (
+      <main className="workspace responses">
+        <a className="test-back return-link" href="#responses/tests">
+          <ArrowLeft size={16} />
+          {t("Test runs")}
+        </a>
+        {error ? (
+          <div role="alert">
+            {t(error)}{" "}
+            <button type="button" onClick={() => load({ ...query })}>
+              {t("Try again")}
+            </button>
+          </div>
+        ) : !data ? (
+          <CallLoader label={t("Loading responses…")} />
+        ) : item && version ? (
+          <TestRunDetails item={item} survey={version} />
+        ) : (
+          <p role="alert">{t("Call not found.")}</p>
+        )}
+      </main>
+    );
+  }
   return (
     <main className="workspace responses">
       <Toolbar>

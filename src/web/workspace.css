@@ -851,15 +851,10 @@ body:has(.drawer[open]) {
   border-radius: 14px;
   overflow: clip;
 }
-.records details {
-  border-color: var(--line);
-  padding: 0;
-  margin: 0;
-}
 .record-columns,
-.records :is(summary, .call-entry) {
+.records :is(.response-row, .call-entry) {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) minmax(148px, 21%) minmax(174px, 20%);
+  grid-template-columns: minmax(0, 1fr) minmax(148px, 21%) minmax(174px, 20%);
   align-items: center;
   gap: 2px 12px;
   padding: 13px var(--record-inset);
@@ -871,51 +866,31 @@ body:has(.drawer[open]) {
   background: var(--hover);
   font-weight: 500;
 }
-.record-columns span:where(:first-child) {
-  grid-column: 2;
-}
 .record-columns span:where(:last-child) {
   justify-self: end;
 }
-.records :is(summary, .call-entry) {
-  list-style: none;
+.records :is(.response-row, .call-entry) {
   min-height: 68px;
   transition: background-color 140ms ease;
 }
-.records summary::-webkit-details-marker {
-  display: none;
-}
 @media (hover: hover) and (pointer: fine) {
-  .records :is(summary, .call-entry):hover {
+  .records :is(.response-row, .call-entry):hover {
     background: var(--hover);
   }
 }
-.records :is(summary, .call-entry):focus-visible {
+.records :is(.response-row, .call-entry):focus-visible {
   outline-offset: -3px;
   border-radius: 10px;
 }
-.records details[open] summary {
-  background: var(--hover);
-}
-.records :is(summary, .call-entry) svg {
-  width: 16px;
-  height: 16px;
-  color: var(--muted);
-}
-.response-row:not([open]) summary svg {
-  transform: rotate(-90deg);
-}
-.records .call-entry {
+.records :is(.response-row, .call-entry) {
   border-top: 1px solid var(--line);
   color: inherit;
   text-decoration: none;
   overflow-wrap: anywhere;
 }
-.call-entry span {
-  flex-wrap: wrap;
-}
-[dir="rtl"] .call-entry svg {
-  transform: rotate(180deg);
+.records :where(.response-row, .call-entry):where(:hover) b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .records small,
 .records time {
@@ -927,17 +902,18 @@ body:has(.drawer[open]) {
   text-align: end;
   font-variant-numeric: tabular-nums;
 }
-.records :is(summary, .call-entry) span {
+.records :is(.response-row, .call-entry) span {
   color: var(--muted);
   font-size: 14px;
 }
-.call-entry span {
+.records .call-entry span {
+  flex-wrap: wrap;
   text-transform: capitalize;
 }
-.records :is(summary, .call-entry) :is([data-connected="true"], [data-partial="false"]) {
+.records :is(.response-row, .call-entry) :is([data-connected="true"], [data-partial="false"]) {
   color: var(--green);
 }
-.records summary [data-partial="true"] {
+.records .response-row [data-partial="true"] {
   color: var(--warning);
 }
 .call-entry span::before {
@@ -948,13 +924,24 @@ body:has(.drawer[open]) {
   border-radius: 50%;
   background: currentColor;
 }
-.response-detail {
-  padding: 0 var(--record-inset) 18px;
-  padding-inline-start: calc(var(--record-inset) + 28px);
+.test-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-size: 14px;
 }
+.response-detail {
+  margin-top: 22px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.response-detail header {
+  gap: 12px;
+  flex-wrap: wrap;
+}
 .response-detail p {
-  margin: 14px 0 0;
+  margin: 6px 0 20px;
+  color: var(--muted);
 }
 .call-filters,
 .response-filters,
@@ -1021,6 +1008,7 @@ body:has(.drawer[open]) {
   overflow-wrap: anywhere;
 }
 .response-detail dl {
+  border-top: 1px solid var(--line);
   margin: 0;
 }
 .response-detail dl div {
@@ -1039,17 +1027,7 @@ body:has(.drawer[open]) {
   font-weight: 510;
   white-space: pre-wrap;
 }
-.response-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  margin-top: 15px;
-}
-.response-actions .view-all {
-  margin: 0;
-}
-.clear-campaign:hover,
-.response-actions .view-all:hover {
+.clear-campaign:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1068,23 +1046,20 @@ body:has(.drawer[open]) {
   .record-columns {
     display: none;
   }
-  .records :is(details, .call-entry):first-of-type {
+  .records :is(.response-row, .call-entry):first-of-type {
     border: 0;
   }
-  .records :is(summary, .call-entry) {
-    grid-template-columns: 16px minmax(0, 1fr) auto;
+  .records :is(.response-row, .call-entry) {
+    grid-template-columns: minmax(0, 1fr) auto;
     column-gap: 8px;
   }
-  .records :is(summary, .call-entry) span {
+  .records :is(.response-row, .call-entry) span {
     max-width: 108px;
     font-size: 13px;
   }
   .records time {
-    grid-column: 2 / -1;
+    grid-column: 1 / -1;
     text-align: start;
-  }
-  .response-detail {
-    padding-inline-start: var(--record-inset);
   }
   .response-detail dl div {
     grid-template-columns: 1fr;
@@ -1098,11 +1073,11 @@ body:has(.drawer[open]) {
   }
 }
 @container workspace (max-width: 400px) {
-  .records :is(summary, .call-entry) {
-    grid-template-columns: 16px minmax(0, 1fr);
+  .records :is(.response-row, .call-entry) {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .records :is(summary, .call-entry) span {
-    grid-column: 2;
+  .records :is(.response-row, .call-entry) span {
+    grid-column: 1;
     max-width: none;
   }
 }

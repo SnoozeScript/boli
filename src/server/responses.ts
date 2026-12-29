@@ -48,10 +48,12 @@ const query = z
     filter: z.enum(responseFilters).optional(),
     allCalls: z.literal("1").optional(),
     survey: z.uuid().optional(),
+    testRun: z.uuid().optional(),
     campaign: z.uuid().optional(),
     mode: z.enum(["phone", "practice"]).default("phone"),
     page: z.coerce.number().int().min(1).max(1000000).default(1),
   })
+  .refine(({ testRun, mode }) => !testRun || mode === "practice")
   .refine(({ campaign, mode }) => !campaign || mode === "phone");
 const sample = z.object({
   language: z.enum(languages).optional(),
@@ -172,6 +174,7 @@ export function responseRoutes(db: Database) {
           owner,
           scope,
           eq(calls.mode, mode),
+          input.data.testRun ? eq(calls.id, input.data.testRun) : undefined,
           input.data.allCalls && mode === "phone"
             ? phoneCallFilter(input.data.filter)
             : hasResponse,

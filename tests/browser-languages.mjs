@@ -202,8 +202,8 @@ async function run(browser, width, batch) {
       await click(".demo-result a");
       await ready(".response-row");
       const row = page.locator(".response-row").filter({ hasText: title }).first();
-      await row.locator("summary").click();
-      assert.equal((await row.locator("dd").first().innerText()).trim(), yes);
+      await row.click();
+      assert.equal((await loc(".response-detail dd").innerText()).trim(), yes);
       await scan("responses");
       for (const [route, s] of [
         ["surveys", ".survey-list"],

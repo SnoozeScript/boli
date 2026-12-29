@@ -127,8 +127,9 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(surveyVersion(saved, "English")?.questions).toEqual(["How?"]);
       expect(surveyVersion(saved, "Hindi")?.questions).toEqual(["कैसे?"]);
       expect(surveyVersion(saved, "Marathi")).toBeUndefined();
+      const runId = crypto.randomUUID();
       const practice = await post(`/${saved.id}/test-responses`, {
-        id: crypto.randomUUID(),
+        id: runId,
         language: "Hindi",
         answers: ["बस"],
       });
@@ -138,6 +139,10 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         total: 1,
         items: [{ surveyId: saved.id, surveyLanguage: "Hindi", answers: ["बस"] }],
       });
+      const run = (id: string) => api.request(`/workspace/responses?mode=practice&testRun=${id}`);
+      expect(await (await run(runId)).json()).toEqual(history);
+      expect(await (await run(crypto.randomUUID())).json()).toMatchObject({ total: 0, items: [] });
+      expect((await run("invalid")).status).toBe(400);
       const call = (language: string) =>
         post(`/${saved.id}/calls`, {
           id: crypto.randomUUID(),

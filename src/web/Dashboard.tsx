@@ -25,7 +25,6 @@ import {
   AudioLines,
   CalendarClock,
   ChevronDown,
-  ChevronRight,
   Files,
   FileText,
   Languages,
@@ -608,7 +607,6 @@ export function Dashboard({
                 const survey = surveyVersion(byId.get(call.surveyId), call.surveyLanguage);
                 return (
                   <a key={call.id} className="call-entry" href={`#calls/${call.id}`}>
-                    <ChevronRight aria-hidden="true" />
                     <div>
                       <b dir="auto">{survey?.title ?? t("Survey")}</b>
                       <small>

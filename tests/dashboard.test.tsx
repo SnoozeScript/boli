@@ -32,6 +32,7 @@ import {
   ResponseRow,
   ResponsesPage,
   responseRoute,
+  TestRunDetails,
 } from "../src/web/ResponsesPage";
 import { StartSurvey } from "../src/web/Sidebar";
 import { StudioLoader } from "../src/web/StudioLoader";
@@ -184,7 +185,7 @@ test("history links to translated call details without exposing answers or linki
   expect(history).not.toContain("अच्छा");
   expect(history).not.toContain('href="#studio/sample"');
   const practice = renderToStaticMarkup(
-    <ResponseRow survey={version} item={{ ...call, mode: "practice" }} />,
+    <TestRunDetails survey={version} item={{ ...call, mode: "practice" }} />,
   );
   expect(practice).toContain(translation.title);
   expect(practice).toContain("कैसा था?");
@@ -205,7 +206,7 @@ test("the full list offers sorting and the same starter as the dashboard when em
   expect(empty).not.toContain("<table");
 });
 
-test("call lists keep answers on the dedicated page and practice shows public answers inline", () => {
+test("call lists hide answers and test run details show public answers only", () => {
   const fields = [
     { ...blank("Opt in"), participation: true as const },
     { ...blank("Internal"), kind: "hidden" as const },
@@ -240,12 +241,13 @@ test("call lists keep answers on the dedicated page and practice shows public an
   for (const html of [history, render(workspace)]) {
     expect(html).toContain('class="call-entry" href="#calls/call"');
     expect(html).not.toContain('class="response-detail"');
+    expect(html).not.toMatch(/class="call-entry"[^>]*>\s*<svg/);
     expect(html).not.toContain("private");
     expect(html).not.toContain("five");
     expect(html).not.toContain("(calculated)");
   }
   const practice = renderToStaticMarkup(
-    <ResponseRow survey={survey} item={{ ...item, mode: "practice" }} />,
+    <TestRunDetails survey={survey} item={{ ...item, mode: "practice" }} />,
   );
   expect(practice).not.toContain("private");
   expect(practice).not.toContain("Internal");
@@ -483,22 +485,25 @@ test("overview limits recent surveys and links to the full list, history stays s
 
 test("responses show the original questions, blank slots and the source of the answers", () => {
   const survey = { ...example("English"), id: "survey" };
-  const html = renderToStaticMarkup(
-    <ResponseRow
-      survey={survey}
-      item={{
-        id: "response",
-        surveyId: "survey",
-        mode: "practice",
-        campaignName: null,
-        answers: ["Pump", null, "Service"],
-        createdAt: new Date().toISOString(),
-        finishedAt: null,
-      }}
-    />,
-  );
-  expect(html).toContain("Test run");
-  expect(html).toContain("2 answers");
+  const item = {
+    id: crypto.randomUUID(),
+    surveyId: survey.id,
+    mode: "practice" as const,
+    campaignName: null,
+    answers: ["Pump", null, "Service"],
+    createdAt: new Date().toISOString(),
+    finishedAt: null,
+  };
+  const row = renderToStaticMarkup(<ResponseRow survey={survey} item={item} />);
+  expect(row).toContain("Test run");
+  expect(row).toContain("2 answers");
+  expect(row).not.toContain("Pump");
+  expect(row).not.toContain("<details");
+  expect(row).not.toContain("<svg");
+  expect(row).toContain(`href="#responses/tests/${item.id}"`);
+  expect(responseRoute(`#responses/tests/${item.id}`)).toEqual({ tests: true, testRunId: item.id });
+  expect(responseRoute("#responses/tests/invalid")).toBeUndefined();
+  const html = renderToStaticMarkup(<TestRunDetails survey={survey} item={item} />);
   expect(html).toContain("No answer recorded");
   expect(html).toContain("Pump");
   expect(html).toContain("Service");
