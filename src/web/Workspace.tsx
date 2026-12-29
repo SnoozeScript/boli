@@ -29,6 +29,7 @@ import {
 import type { Form } from "../builder";
 import type { Call, Survey, Workspace } from "../shared";
 import { authClient } from "./auth";
+import { CallViewer } from "./CallDetailsPage";
 import { Dashboard } from "./Dashboard";
 import { useTranslation } from "./Language";
 import { ResponsesPage, responseRoute } from "./ResponsesPage";
@@ -197,6 +198,16 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
       />
     );
   const responses = responseRoute(page);
+  if (responses?.callId)
+    return (
+      <CallViewer
+        key={page}
+        id={responses.callId}
+        surveys={workspace.surveys.concat(workspace.deletedSurveys ?? [])}
+        request={request}
+        onConfirmed={refresh}
+      />
+    );
   if (responses)
     return (
       <ResponsesPage

@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { useContext, useEffect, useLayoutEffect, useState } from "react";
 import { type Call, type Survey, surveyVersion } from "../shared";
+import { CallViewer, callHref } from "./CallDetailsPage";
 import { CallMedia } from "./CallMedia";
 import type { CallRequest } from "./DirectCall";
 import { useInterfaceLocale, useTranslation } from "./Language";
@@ -43,6 +44,8 @@ type RecordRow = Pick<
   | "quality"
   | "spokenLanguage"
   | "surveyLanguage"
+  | "capturedCount"
+  | "confirmedAt"
   | "mediaAvailable"
   | "mediaError"
   | "mediaComplete"
@@ -62,6 +65,11 @@ const campaignPrefix = "#responses/campaign/";
 export const campaignResponsesHref = (id: string) => campaignPrefix + id;
 
 export function responseRoute(hash: string) {
+  const call =
+    /^#responses\/call\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(
+      hash,
+    );
+  if (call?.[1]) return { tests: false, callId: call[1] };
   if (hash === "#responses" || hash === "#responses/tests")
     return { tests: hash === "#responses/tests" };
   if (hash.startsWith(campaignPrefix))
@@ -107,8 +115,10 @@ export function ResponseRow({
   survey,
   item,
   filtered,
+  openCall,
   request,
 }: {
+  openCall?: (id: string) => void;
   request?: CallRequest;
   survey: Survey;
   item: RecordRow;
@@ -117,7 +127,7 @@ export function ResponseRow({
   const t = useTranslation();
 
   const uiLocale = useInterfaceLocale();
-  const date = item.finishedAt ?? item.createdAt;
+  const date = item.createdAt;
   const review = item.quality === "review";
   const questions = surveyAnswers(survey, item.answers ?? []);
   const count = questions.filter((q) => !q.derived && q.value?.trim()).length;
@@ -126,7 +136,18 @@ export function ResponseRow({
       <summary>
         <ChevronDown aria-hidden="true" />
         <div>
-          <b dir="auto">{survey.title}</b>
+          {openCall && item.mode === "phone" ? (
+            <button
+              className="call-open"
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => openCall(item.id)}
+            >
+              <b dir="auto">{survey.title}</b>
+            </button>
+          ) : (
+            <b dir="auto">{survey.title}</b>
+          )}
           <small>
             {t(item.spokenLanguage ?? survey.language)} ·{" "}
             {item.mode === "practice"
@@ -144,9 +165,19 @@ export function ResponseRow({
           {!count && !review && item.status ? (
             t(item.status.replaceAll("_", " "))
           ) : review ? (
-            "Needs review"
+            <>
+              <em className="call-tag" data-review="true">
+                {t("Needs review")}
+              </em>
+              {!!item.capturedCount && (
+                <small>
+                  {item.capturedCount} {t(item.capturedCount === 1 ? "answer" : "answers")}
+                </small>
+              )}
+            </>
           ) : (
             <>
+              {item.confirmedAt && <small>Confirmed</small>}
               {item.quality === "partial" ? t("Partial · ") : ""}
               {count} {count === 1 ? t("answer") : t("answers")}
             </>
@@ -171,6 +202,11 @@ export function ResponseRow({
           <CallMedia call={item} survey={survey} request={request} />
         )}
         <div className="response-actions">
+          {item.mode === "phone" && (
+            <a className="view-all" href={callHref(item.id)}>
+              Open full page
+            </a>
+          )}
           {!survey.deletedAt && (
             <a className="view-all" href={`#studio/${survey.id}`}>
               {t("Open survey")}
@@ -199,6 +235,8 @@ export function ResponsesPage({
 }) {
   const t = useTranslation();
 
+  const [viewing, view] = useState<string>();
+  const [filter, setFilter] = useState("");
   const [query, load] = useState({ page: 1, survey: "" });
   const { survey, page } = query;
   const go = (page: number) => load({ survey, page });
@@ -222,6 +260,7 @@ export function ResponsesPage({
     const { survey, page } = query;
     const abort = new AbortController();
     const params = new URLSearchParams({ mode: tests ? "practice" : "phone", page: String(page) });
+    if (filter && !tests) params.set("filter", filter);
     if (!tests) params.set("allCalls", "1");
     if (campaignId !== undefined) params.set("campaign", campaignId);
     else if (survey) params.set("survey", survey);
@@ -240,9 +279,18 @@ export function ResponsesPage({
         if (!abort.signal.aborted) setError(e.message);
       });
     return () => abort.abort();
-  }, [query, tests, campaignId, request]);
+  }, [query, tests, campaignId, request, filter]);
   return (
     <main className="workspace responses">
+      {viewing && (
+        <CallViewer
+          id={viewing}
+          surveys={surveys}
+          request={request}
+          close={() => view(undefined)}
+          onConfirmed={() => go(1)}
+        />
+      )}
       <Toolbar>
         <button type="button" disabled={!data && !error} onClick={() => load({ ...query })}>
           <RefreshCw />
@@ -258,6 +306,23 @@ export function ResponsesPage({
             {t("Test runs")}
           </a>
         </nav>
+        {!tests && (
+          <select
+            className="call-filter"
+            aria-label="Response status"
+            value={filter}
+            onChange={(e) => {
+              setFilter(e.target.value);
+              go(1);
+            }}
+          >
+            <option value="">All calls</option>
+            <option value="review">{t("Needs review")}</option>
+            <option value="confirmed">Confirmed</option>
+            <option value="validated">Auto-validated</option>
+            <option value="unanswered">{t("No answers")}</option>
+          </select>
+        )}
         {filtered ? (
           <a className="clear-campaign" href="#responses">
             <X size={14} aria-hidden="true" /> {t("Clear campaign filter")}
@@ -293,6 +358,7 @@ export function ResponsesPage({
                 const s = surveyVersion(byId.get(item.surveyId), item.surveyLanguage);
                 return s ? (
                   <ResponseRow
+                    openCall={view}
                     request={request}
                     key={item.id}
                     item={item}
@@ -330,6 +396,8 @@ export function ResponsesPage({
             )}
           </div>
         </>
+      ) : filter ? (
+        <p role="status">No calls match this status.</p>
       ) : (
         <EmptyResponses survey={selected} tests={tests} campaign={filtered} />
       )}

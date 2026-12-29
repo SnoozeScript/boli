@@ -1,0 +1,248 @@
+.call-filter {
+  width: auto;
+  max-width: 100%;
+  min-height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  padding: 6px 14px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  margin: 0;
+}
+.call-tag {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 16px;
+  padding: 3px 10px;
+  font-weight: 600;
+  line-height: 1.5;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--green);
+  background: var(--tint);
+}
+.call-tag[data-review="true"] {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
+}
+.review-total,
+.records small.review-total {
+  display: block;
+  font-size: 12px;
+  color: var(--warning);
+  font-weight: 500;
+}
+.call-drawer[open] {
+  display: block;
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(610px, 100vw);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  background: var(--panel);
+  border: 0;
+  border-left: 1px solid var(--line);
+  padding: 0;
+  border-radius: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  box-shadow: -10px 0 44px #102f241a;
+}
+.call-drawer::backdrop {
+  background: rgb(12 37 29 / 30%);
+}
+body:has(.call-drawer[open]) {
+  overflow: hidden;
+}
+.call-view {
+  background: var(--panel);
+  color: var(--ink);
+  margin: auto;
+  max-width: 880px;
+  padding: 0 clamp(16px, 3vw, 30px) 32px;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.workspace > .call-view {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.call-view header,
+.call-view nav,
+.call-tools,
+.call-play {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.call-view header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 16px 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.call-view :where(header) a {
+  margin-inline-end: auto;
+}
+.call-view svg {
+  width: 17px;
+  height: 17px;
+}
+.call-view button:not(.cta),
+.call-view a {
+  background: none;
+  border: 0;
+  padding: 6px 2px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  color: var(--green);
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.call-view a:hover,
+.call-view button:not(.cta):hover {
+  text-decoration: underline;
+}
+.call-title {
+  padding: 22px 0 16px;
+  color: var(--muted);
+}
+.call-view .call-title h2 {
+  font-weight: 600;
+  line-height: 1.4;
+  font-size: 23px;
+  letter-spacing: -0.02em;
+  margin: 10px 0 5px;
+  color: var(--ink);
+}
+.call-play {
+  background: var(--tint);
+  border-radius: 14px;
+  padding: 8px 14px;
+}
+.call-play audio {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+}
+.call-view nav {
+  margin-top: 12px;
+  border-bottom: 1px solid var(--line);
+  gap: 20px;
+}
+.call-view nav button[aria-pressed] {
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  padding-block: 12px;
+  border-radius: 0;
+}
+.call-view nav button[aria-pressed="true"] {
+  border-color: var(--green);
+  color: var(--green);
+}
+.call-view .review-note {
+  background: color-mix(in srgb, var(--warning) 7%, transparent);
+  padding: 10px 14px;
+  margin-top: 16px;
+  border-radius: 10px;
+}
+.call-tools {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.call-view ol {
+  padding: 0;
+  list-style: none;
+  margin: 14px 0;
+  display: grid;
+  gap: 14px;
+}
+.call-view li {
+  max-width: 88%;
+  width: fit-content;
+  padding: 12px 16px;
+  border-radius: 4px 16px 16px;
+  background: var(--hover);
+  white-space: pre-wrap;
+}
+.call-view li[data-caller="true"] {
+  justify-self: end;
+  background: var(--tint);
+  border-radius: 16px 4px 16px 16px;
+}
+.call-view li strong,
+.call-view dt,
+.call-view label small {
+  color: var(--muted);
+  display: block;
+  margin-bottom: 5px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.call-view dl > div,
+.call-view form label {
+  display: block;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.call-view dd {
+  font-weight: 500;
+  margin: 0;
+  white-space: pre-wrap;
+}
+.call-view :is(select, textarea) {
+  width: 100%;
+  padding: 10px;
+  font: inherit;
+  border-radius: 9px;
+  margin-top: 6px;
+  background: var(--panel);
+  border: 1px solid var(--field-line);
+  color: inherit;
+}
+.call-view [role="alert"] {
+  color: var(--warning);
+}
+.call-view section[hidden] {
+  display: none;
+}
+
+.records summary {
+  position: relative;
+}
+.records summary button.call-open {
+  display: block;
+  text-align: start;
+  max-width: 100%;
+  background: none;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  border: none;
+  cursor: pointer;
+}
+.records summary button.call-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  inset-inline-start: calc(var(--record-inset) + 23px);
+}
+.records summary button.call-open:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

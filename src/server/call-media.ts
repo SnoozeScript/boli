@@ -2,6 +2,7 @@
 import { and, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { automatic, type Field } from "../builder";
 import type { CallDetails } from "../shared";
 import type { Database } from "./db";
 import { digest, openValue, sealValue } from "./dispatch-policy";
@@ -18,6 +19,10 @@ export const mediaEligible = and(
 );
 
 export const mediaColumns = {
+  confirmedAt: calls.confirmedAt,
+  capturedCount: sql<
+    number | null
+  >`(select ${callMedia.capturedCount} from ${callMedia} where ${callMedia.callId} = ${calls.id})`,
   mediaError: calls.mediaError,
   mediaComplete: calls.mediaComplete,
   mediaAvailable: sql<boolean>`coalesce(${mediaEligible},false)`,
@@ -42,26 +47,8 @@ const attempt = z.object({
   agent_variables: z.record(z.string(), z.unknown()).nullish(),
 });
 
-// Some analytics exports serialize a flat string map with single quotes.
-// Parse that restricted format for review only. Never publish it as validated answers.
-export function reviewAnswers(raw: unknown, count: number) {
-  if (typeof raw === "string" && raw.length > 50000) return;
-  const json = parseAnswerMap(typeof raw === "object" ? JSON.stringify(raw) : raw, count);
-  if (json || typeof raw !== "string") return json;
-  const pair = /\s*'(answer_(?:10|[1-9]))'\s*:\s*'((?:[^'\\]|\\['\\])*)'\s*([,}])/y;
-  const values: Record<string, string> = {};
-  const text = raw.trim();
-  if (!text.startsWith("{")) return;
-  pair.lastIndex = 1;
-  for (let i = 0; i < count; i++) {
-    const match = pair.exec(text);
-    if (!match?.[1] || match[2] === undefined || Object.hasOwn(values, match[1])) return;
-    values[match[1]] = match[2].replace(/\\(['\\])/g, "$1");
-    if (match[3] === "}")
-      return pair.lastIndex === text.length
-        ? parseAnswerMap(JSON.stringify(values), count)
-        : undefined;
-  }
+export function reviewAnswers(value: unknown, count: number) {
+  return parseAnswerMap(typeof value === "object" ? JSON.stringify(value) : value, count);
 }
 
 class MediaUnavailable extends Error {}
@@ -196,6 +183,49 @@ function key(secret: string | undefined, uid: string, id: string) {
   if (!secret || secret.trim().length < 32) throw Error("Storage unavailable");
   return digest(secret.trim(), "call-media-v1", [uid, id]);
 }
+function countCaptured(
+  details: CallDetails,
+  fields: Field[] | null,
+  participationId: string | null,
+) {
+  return details.answers.filter((a, i) => {
+    const f = fields?.[i];
+    return (
+      a?.trim() &&
+      a.trim() !== "[]" &&
+      (!f ||
+        (!automatic(f.kind) && f.kind !== "note" && !f.participation && f.id !== participationId))
+    );
+  }).length;
+}
+// Existing recordings can be counted locally without requesting them from Sarvam again.
+export async function indexCaptured(db: Database, secret: string | undefined) {
+  if (!secret) return;
+  const rows = await db
+    .select({
+      id: calls.id,
+      uid: surveysTable.ownerId,
+      fields: surveysTable.fields,
+      participation: dispatchJobs.participationFieldId,
+      details: callMedia.details,
+    })
+    .from(callMedia)
+    .innerJoin(calls, eq(calls.id, callMedia.callId))
+    .innerJoin(surveysTable, eq(surveysTable.id, calls.surveyId))
+    .leftJoin(dispatchJobs, eq(dispatchJobs.id, sql`coalesce(${calls.campaignId},${calls.id})`))
+    .where(and(isNull(callMedia.capturedCount), mediaEligible))
+    .limit(25);
+  for (const row of rows) {
+    if (!row.uid) continue;
+    const details = JSON.parse(
+      openValue(key(secret, row.uid, row.id), `${row.id}details`, row.details),
+    );
+    await db
+      .update(callMedia)
+      .set({ capturedCount: countCaptured(details, row.fields, row.participation) })
+      .where(and(eq(callMedia.callId, row.id), isNull(callMedia.capturedCount)));
+  }
+}
 export function mediaRoutes(db: Database, secret: string | undefined) {
   const api = new Hono<{ Variables: { userId: string } }>();
   api.get("/calls/:id/media/:part", async (c) => {
@@ -236,6 +266,8 @@ export async function syncCallMedia(
       .select({
         id: calls.id,
         uid: surveysTable.ownerId,
+        fields: surveysTable.fields,
+        participation: dispatchJobs.participationFieldId,
         interaction: calls.interactionId,
         attemptId: calls.attemptId,
         version: calls.agentVersion,
@@ -296,14 +328,15 @@ export async function syncCallMedia(
           openValue(storageKey, `${id}details`, previous.details),
         ).messages;
       const complete = !!(audio || previous?.hasAudio) && !!details.messages.length;
+      const capturedCount = countCaptured(details, row.fields, row.participation);
       const sealed = sealValue(storageKey, `${id}details`, JSON.stringify(details));
       const recording = audio ? sealValue(storageKey, `${id}audio`, audio.toString("base64")) : "";
       await tx
         .insert(callMedia)
-        .values({ callId: id, details: sealed, audio: recording })
+        .values({ callId: id, details: sealed, audio: recording, capturedCount })
         .onConflictDoUpdate({
           target: callMedia.callId,
-          set: { details: sealed, ...(recording ? { audio: recording } : {}) },
+          set: { capturedCount, details: sealed, ...(recording ? { audio: recording } : {}) },
         });
       await tx
         .update(calls)

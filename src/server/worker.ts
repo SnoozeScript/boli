@@ -18,7 +18,7 @@
  */
 
 import { and, eq, gt, inArray, lte, ne, or } from "drizzle-orm";
-import { syncCallMedia } from "./call-media";
+import { indexCaptured, syncCallMedia } from "./call-media";
 import { campaignClient } from "./campaigns";
 import { database, migrate } from "./db";
 import { dispatchConfig } from "./dispatch";
@@ -142,6 +142,7 @@ await Promise.all([
     },
     10000,
   ),
+  loop("index captured", () => indexCaptured(db, env.SARVAM_DISPATCH_KEY), 60000),
   loop("heartbeat", heartbeat, 15000),
   loop("dnd", () => reconcile(db, env, "dnd", config), 15000),
   loop("analytics", () => reconcile(db, env, "analytics", config), 30000),

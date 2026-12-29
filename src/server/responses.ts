@@ -17,7 +17,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
@@ -32,11 +32,13 @@ import {
 import { languages, type Survey, surveyVersion } from "../shared";
 import { mediaColumns } from "./call-media";
 import type { Database } from "./db";
-import { calls, campaigns, surveysTable as surveys } from "./schema";
+import { calls, campaigns, dispatchJobs, surveysTable as surveys } from "./schema";
 import { lockActiveSurvey } from "./survey-access";
+import { classifyAnswers } from "./turns-result";
 
 const query = z
   .object({
+    filter: z.enum(["review", "confirmed", "validated", "unanswered"]).optional(),
     allCalls: z.literal("1").optional(),
     survey: z.uuid().optional(),
     campaign: z.uuid().optional(),
@@ -148,7 +150,17 @@ export function responseRoutes(db: Database) {
           owner,
           scope,
           eq(calls.mode, mode),
-          input.data.allCalls && mode === "phone" ? undefined : hasResponse,
+          input.data.allCalls && mode === "phone"
+            ? input.data.filter === "review"
+              ? eq(calls.quality, "review")
+              : input.data.filter === "confirmed"
+                ? and(hasResponse, isNotNull(calls.confirmedAt))
+                : input.data.filter === "validated"
+                  ? and(hasResponse, isNull(calls.confirmedAt))
+                  : input.data.filter === "unanswered"
+                    ? sql`coalesce(${calls.quality},'') <> 'review' and not coalesce(${hasResponse},false)`
+                    : undefined
+            : hasResponse,
           campaign ? eq(campaigns.id, campaign.id) : undefined,
         ),
       )
@@ -161,6 +173,99 @@ export function responseRoutes(db: Database) {
       size,
       items: results.map(({ total, ...item }) => item),
     });
+  });
+  router.post("/calls/:id/confirm", async (c) => {
+    const id = z.uuid().safeParse(c.req.param("id"));
+    const body = z
+      .object({ answers: z.array(z.string().trim().max(2000).nullable()).min(1).max(10) })
+      .strict()
+      .safeParse(await c.req.json().catch(() => null));
+    if (!id.success || !body.success) return c.json({ error: "Check the answers." }, 400);
+    try {
+      return await db.transaction(async (tx) => {
+        const [record] = await tx
+          .select({
+            call: calls,
+            survey: surveys,
+            participationId: dispatchJobs.participationFieldId,
+          })
+          .from(calls)
+          .innerJoin(surveys, eq(surveys.id, calls.surveyId))
+          .leftJoin(
+            dispatchJobs,
+            eq(dispatchJobs.id, sql`coalesce(${calls.campaignId},${calls.id})`),
+          )
+          .where(
+            and(
+              eq(calls.id, id.data),
+              eq(calls.mode, "phone"),
+              eq(surveys.ownerId, c.get("userId")),
+            ),
+          )
+          .for("update", { of: calls });
+        if (!record) return c.json({ error: "Call not found." }, 404);
+        const { call, participationId } = record;
+        if (
+          call.status !== "connected" ||
+          call.quality !== "review" ||
+          call.userSpeech === false ||
+          ["declined", "withdrawn"].includes(call.participation ?? "")
+        )
+          return c.json({ error: "This call cannot be confirmed. Refresh its details." }, 409);
+        const survey = surveyVersion(record.survey, call.surveyLanguage);
+        if (!survey || body.data.answers.length !== survey.questions.length)
+          return c.json({ error: "Check the survey version." }, 400);
+        const fields = toForm(survey).fields;
+        const variables: Record<string, string> = {};
+        for (const [i, f] of fields.entries()) {
+          const slot = `answer_${i + 1}`;
+          if (f.participation || f.id === participationId) {
+            if (call.participation !== "agreed")
+              return c.json({ error: "Recorded agreement is required for this survey." }, 409);
+            variables[slot] = "Yes";
+          } else if (!automatic(f.kind) && f.kind !== "note")
+            variables[slot] = body.data.answers[i] ?? "";
+        }
+        const result = classifyAnswers(survey, variables, participationId);
+        if (result.quality !== "complete" && result.quality !== "partial")
+          return c.json(
+            {
+              error:
+                "Check the choices and question order. Leave skipped questions blank and supply at least one answer.",
+            },
+            422,
+          );
+        if (call.runId) {
+          const [duplicate] = await tx
+            .select({ id: calls.id })
+            .from(calls)
+            .where(
+              and(
+                eq(calls.runId, call.runId),
+                ne(calls.id, call.id),
+                sql`${calls.quality} in ('complete','partial')`,
+              ),
+            )
+            .limit(1);
+          if (duplicate)
+            return c.json(
+              { error: "Another response is already counted for this invitation." },
+              409,
+            );
+        }
+        const confirmedAt = new Date();
+        const update = { quality: result.quality, answers: result.answers, confirmedAt };
+        await tx.update(calls).set(update).where(eq(calls.id, call.id));
+        return c.json(update);
+      });
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        (error.cause as { code?: string } | undefined)?.code === "23505"
+      )
+        return c.json({ error: "This invitation already has a response." }, 409);
+      throw error;
+    }
   });
   router.post("/surveys/:id/test-responses", async (c) => {
     const id = z.uuid().safeParse(c.req.param("id"));

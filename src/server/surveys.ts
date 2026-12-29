@@ -144,7 +144,7 @@ export function surveys(
         if (optOut) await suppressRun(tx, runId);
         const removed = await tx
           .update(calls)
-          .set({ quality: participation, participation, answers: null })
+          .set({ quality: participation, participation, answers: null, confirmedAt: null })
           .where(eq(calls.runId, runId))
           .returning({ id: calls.id });
         for (const row of removed) await tx.delete(callMedia).where(eq(callMedia.callId, row.id));
@@ -175,6 +175,7 @@ export function surveys(
     status: calls.status,
     answers: calls.answers,
     createdAt: calls.createdAt,
+    finishedAt: calls.finishedAt,
     quality: calls.quality,
     participation: calls.participation,
     spokenLanguage: calls.spokenLanguage,

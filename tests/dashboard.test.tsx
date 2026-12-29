@@ -525,3 +525,25 @@ test("a campaign response links to matching results and offers a way out of the 
   expect(empty).toContain(survey.title);
   expect(empty).toContain('href="#studio/survey"');
 });
+test("captured review responses count separately from empty connected calls and open by ID", () => {
+  const survey = { ...example("English"), id: "review" };
+  const call = {
+    id: crypto.randomUUID(),
+    mode: "phone" as const,
+    status: "connected",
+    surveyId: survey.id,
+    createdAt: new Date().toISOString(),
+    answers: null,
+    quality: "review",
+    capturedCount: 3,
+  };
+  const html = render({
+    surveys: [survey],
+    calls: [call, { ...call, id: "empty", capturedCount: 0 }],
+    live: true,
+  });
+  expect(html).toContain("Needs review · 1");
+  expect(html).toContain('id="responses-review">1');
+  expect(responseRoute(`#responses/call/${call.id}`)).toEqual({ tests: false, callId: call.id });
+  expect(responseRoute("#responses/call/invalid")).toBeUndefined();
+});

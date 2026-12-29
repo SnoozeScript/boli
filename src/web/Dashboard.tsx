@@ -51,6 +51,7 @@ import {
   type Workspace,
 } from "../shared";
 import { ActionButton } from "./ActionTip";
+import { CallViewer, callHref } from "./CallDetailsPage";
 import { CallMedia } from "./CallMedia";
 import {
   CallPreviewNotice,
@@ -199,6 +200,7 @@ export function Dashboard({
   const uiLocale = useInterfaceLocale();
   const overview = page === "#dashboard";
   const { surveys, calls, deletedSurveys = [] } = workspace;
+  const [viewing, view] = useState<string>();
   const [removing, setRemoving] = useState<string>();
   const showStarter = overview || (page === "#surveys" && !surveys.length);
   const [sort, setSort] = useState<SurveySort>();
@@ -232,9 +234,19 @@ export function Dashboard({
     ].some((text) => text.toLowerCase().includes(query)),
   );
   const responseCounts = new Map<string, number>();
+  const reviews = new Map<string, number>();
+  let reviewTotal = 0;
   let responses = 0;
   for (const call of calls) {
-    if (!hasResponse(call, byId.get(call.surveyId))) continue;
+    if (
+      call.status === "connected" &&
+      call.quality === "review" &&
+      call.userSpeech !== false &&
+      call.capturedCount
+    ) {
+      reviewTotal++;
+      reviews.set(call.surveyId, (reviews.get(call.surveyId) ?? 0) + 1);
+    } else if (!hasResponse(call, byId.get(call.surveyId))) continue;
     responses++;
     responseCounts.set(call.surveyId, (responseCounts.get(call.surveyId) ?? 0) + 1);
   }
@@ -269,6 +281,15 @@ export function Dashboard({
   );
   return (
     <main className="workspace dashboard" data-overview={overview}>
+      {viewing && (
+        <CallViewer
+          id={viewing}
+          surveys={historySurveys}
+          request={request}
+          close={() => view(undefined)}
+          onConfirmed={refresh}
+        />
+      )}
       <Toolbar>
         {page === "#calls" && surveys.length > 0 ? (
           <button
@@ -344,7 +365,16 @@ export function Dashboard({
                 </div>
                 <a href="#responses">
                   <MessageSquareText aria-hidden="true" />
-                  {t("Recent responses")}
+                  {reviewTotal ? (
+                    <div>
+                      {t("Recent responses")}
+                      <small className="review-total">
+                        {t("Needs review")} · {reviewTotal}
+                      </small>
+                    </div>
+                  ) : (
+                    t("Recent responses")
+                  )}
                   <strong>{responses}</strong>
                 </a>
               </div>
@@ -446,6 +476,11 @@ export function Dashboard({
                       <td className="numeric">{s.questions.length}</td>
                       <td className="numeric" id={`responses-${s.id}`}>
                         {count}
+                        {reviews.has(s.id) && (
+                          <small className="review-total">
+                            {t("Needs review")} · {reviews.get(s.id)}
+                          </small>
+                        )}
                         <span>
                           {" "}
                           {t("recent")} {count === 1 ? t("response") : t("responses")}
@@ -577,7 +612,18 @@ export function Dashboard({
                     <summary>
                       <ChevronRight aria-hidden="true" />
                       <div>
-                        <b dir="auto">{survey?.title ?? t("Survey")}</b>
+                        {call.mode === "phone" ? (
+                          <button
+                            className="call-open"
+                            type="button"
+                            aria-haspopup="dialog"
+                            onClick={() => view(call.id)}
+                          >
+                            <b dir="auto">{survey?.title ?? t("Survey")}</b>
+                          </button>
+                        ) : (
+                          <b dir="auto">{survey?.title ?? t("Survey")}</b>
+                        )}
                         <small>
                           {t(call.spokenLanguage ?? survey?.language ?? "")} ·{" "}
                           {call.campaignId
@@ -589,6 +635,10 @@ export function Dashboard({
                       </div>
                       <span data-connected={call.status === "connected"}>
                         {t(call.status.replaceAll("_", " "))}
+                        {call.quality === "review" && (
+                          <small className="review-total">{t("Needs review")}</small>
+                        )}
+                        {call.confirmedAt && <small>Confirmed</small>}
                       </span>
                       <time dateTime={call.createdAt}>
                         {new Date(call.createdAt).toLocaleString(uiLocale, {
@@ -598,6 +648,9 @@ export function Dashboard({
                       </time>
                     </summary>
                     <div className="response-detail">
+                      <a className="view-all" href={callHref(call.id)}>
+                        Open full page
+                      </a>
                       {evidence(call, t) && <p>{evidence(call, t)}</p>}
                       {survey && call.answers && hasResponse(call, survey) ? (
                         <AnswerList questions={surveyAnswers(survey, call.answers)} />

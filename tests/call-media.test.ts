@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { blank, toDraft } from "../src/builder";
-import { mediaRoutes, reviewAnswers, syncCallMedia } from "../src/server/call-media";
+import { indexCaptured, mediaRoutes, reviewAnswers, syncCallMedia } from "../src/server/call-media";
 import { database, migrate } from "../src/server/db";
 import { responseRoutes } from "../src/server/responses";
 import { callMedia, calls, surveysTable, user } from "../src/server/schema";
@@ -130,10 +130,35 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       const [stored] = await db.select().from(callMedia).where(eq(callMedia.callId, id));
       expect(stored?.details).not.toContain("Fine");
       expect(stored?.audio).not.toContain(wav.toString("base64"));
+      expect(stored?.capturedCount).toBe(1);
+      await db.update(callMedia).set({ capturedCount: null }).where(eq(callMedia.callId, id));
+      await indexCaptured(db, "x".repeat(40));
+      const filter = async (status: string) =>
+        (await app.request(`/responses?allCalls=1&filter=${status}`)).json();
+      expect(await filter("review")).toMatchObject({ total: 1, items: [{ capturedCount: 1 }] });
+      const confirm = (answer: string) =>
+        app.request(`/calls/${id}/confirm`, {
+          method: "POST",
+          body: JSON.stringify({ answers: [answer] }),
+        });
       uid = "different";
+      expect((await confirm("Changed")).status).toBe(404);
 
       expect((await app.request(`${path}/audio`)).status).toBe(404);
       uid = ownerId;
+      expect((await confirm("")).status).toBe(422);
+      expect((await confirm("Corrected")).status).toBe(200);
+      expect((await confirm("Changed")).status).toBe(409);
+      expect(await filter("review")).toMatchObject({ total: 0 });
+      expect(await filter("confirmed")).toMatchObject({
+        total: 1,
+        items: [{ answers: ["Corrected"], quality: "complete" }],
+      });
+      expect(await filter("validated")).toMatchObject({ total: 0 });
+      expect(await (await app.request("/responses")).json()).toMatchObject({ total: 1 });
+      expect(await (await app.request(`${path}/details`)).json()).toMatchObject({
+        answers: ["Fine"],
+      });
       await db.update(calls).set({ quality: "withdrawn" }).where(eq(calls.id, id));
       expect((await app.request(`${path}/details`)).status).toBe(404);
     } finally {

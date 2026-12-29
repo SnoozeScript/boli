@@ -82,7 +82,29 @@ export const resultSchema = z
 // A present extraction is authoritative. Never fill its gaps from legacy
 // variables, which can be numbered by spoken turn instead of survey slot.
 const answerMap = z.record(z.string().regex(/^answer_([1-9]|10)$/), z.string().max(2000));
-export function parseAnswerMap(value: unknown, count: number) {
+// Some analytics exports serialize a flat string map with single quotes.
+// Keep the same strict slot and length checks as JSON. Survey validation still applies.
+export function parseAnswerMap(raw: unknown, count: number) {
+  if (typeof raw === "string" && raw.length > 50000) return;
+  const json = parseJsonAnswers(raw, count);
+  if (json || typeof raw !== "string") return json;
+  const pair = /\s*'(answer_(?:10|[1-9]))'\s*:\s*'((?:[^'\\]|\\['\\])*)'\s*([,}])/y;
+  const values: Record<string, string> = {};
+  const text = raw.trim();
+  if (!text.startsWith("{")) return;
+  pair.lastIndex = 1;
+  for (let i = 0; i < count; i++) {
+    const match = pair.exec(text);
+    if (!match?.[1] || match[2] === undefined || Object.hasOwn(values, match[1])) return;
+    values[match[1]] = match[2].replace(/\\(['\\])/g, "$1");
+    if (match[3] === "}")
+      return pair.lastIndex === text.length
+        ? parseJsonAnswers(JSON.stringify(values), count)
+        : undefined;
+  }
+}
+
+function parseJsonAnswers(value: unknown, count: number) {
   if (typeof value !== "string") return;
   try {
     const parsed = answerMap.safeParse(JSON.parse(value));

@@ -160,6 +160,7 @@ export const calls = pgTable(
     interactionId: text("interaction_id"),
     mediaNextAt: timestamp("media_next_at", { withTimezone: true }),
     mediaComplete: boolean("media_complete").notNull().default(false),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
     mediaError: text("media_error"),
     completion: text("completion"),
     quality: text("quality"),
@@ -260,12 +261,13 @@ export const assistantThreads = pgTable(
   (t) => [index("assistant_threads_owner_updated").on(t.userId, t.updatedAt)],
 );
 
-// Optional, owner-saved copies. Keep large/private media out of response list queries.
+// Automatically imported copies. Keep large/private media out of response list queries.
 export const callMedia = pgTable("call_media", {
   callId: uuid("call_id")
     .primaryKey()
     .references(() => calls.id, { onDelete: "cascade" }),
   details: text("details").notNull(),
+  capturedCount: integer("captured_count"),
   audio: text("audio").notNull(),
   createdAt: created(),
 });

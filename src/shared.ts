@@ -122,6 +122,9 @@ export type CallDetails = {
   answers: (string | null)[];
 };
 export type Call = {
+  capturedCount?: number | null;
+  confirmedAt?: string | null;
+  finishedAt?: string | null;
   mediaError?: string | null;
   mediaComplete?: boolean;
   mediaAvailable?: boolean;

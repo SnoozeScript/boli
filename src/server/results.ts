@@ -287,6 +287,7 @@ export async function ingestResult(db: Database, ev: Event, source: Source) {
     )
       return flag("conflict");
     if (old && terminal(old.quality) && old.finishedAt) return flag("suppressed");
+    if (old?.confirmedAt && !terminal(result?.quality ?? null)) return flag("stale");
     if (old?.status === "connected" && ev.status !== "connected") return flag("stale");
     if (!ev.status && old?.finishedAt) return flag("stale");
     const connected = ev.status === "connected";
@@ -346,6 +347,7 @@ export async function ingestResult(db: Database, ev: Event, source: Source) {
     const values = {
       status: ev.status ?? ("unknown" as const),
       attemptId: ev.attempt,
+      confirmedAt: terminal(quality) ? null : old?.confirmedAt,
       interactionId: ev.interaction ?? old?.interactionId,
       runId,
       agentVersion: ev.version ?? old?.agentVersion,
