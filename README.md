@@ -23,11 +23,11 @@
 
 ## Watch Boli in action
 
-[![Play the recorded walkthrough of the Boli builder and a Hindi voice interview](src/web/public/checkpoint2/poster.webp)](https://boli.snoozescript.dev/checkpoint2/walkthrough.mp4)
+[![Watch a five-question hackathon survey come together in Boli](src/web/public/demo/feedback.webp)](https://boli.snoozescript.dev/docs/#walkthrough)
 
-[Watch the 39-second walkthrough](https://boli.snoozescript.dev/checkpoint2/walkthrough.mp4) · [15-second preview and annotated steps](https://boli.snoozescript.dev/checkpoint2/) · [Setup guide](https://boli.snoozescript.dev/docs/)
+[Watch the walkthrough with Hindi and English captions](https://boli.snoozescript.dev/docs/#walkthrough) · [Open the MP4 (1 min 52 sec)](https://boli.snoozescript.dev/demo/feedback.mp4) · [15-second preview](https://boli.snoozescript.dev/checkpoint2/)
 
-The recording shows a field worker drafting a Hindi survey, changing a follow-up question, saving the form and testing it by voice. The interview uses sample answers in browser practice.
+Watch Boli draft five hackathon feedback questions with AI and translate them into Hindi and Tamil. The demo then runs a Hindi voice interview in practice mode and shows how to review all five saved answers.
 
 ## Test with a new account
 
