@@ -1,7 +1,7 @@
 <p align="center"><img src="src/web/public/favicon.svg" width="36" height="36" alt="Boli"></p>
 
 <p align="center">
-  <strong>Open-source phone surveys in the languages people speak at home.</strong><br>
+  <strong>Phone surveys in the languages people speak at home.</strong><br>
   Participants can answer on a basic phone without an app or internet access.
 </p>
 
