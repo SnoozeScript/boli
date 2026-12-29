@@ -2,7 +2,7 @@
 import {
   ArrowLeft,
   Check,
-  Copy,
+  ChevronDown,
   Download,
   Languages,
   Pause,
@@ -88,7 +88,6 @@ export function CallViewer({ id, surveys, request, onConfirmed }: Props) {
     el.play().catch(() => setError("Could not play the recording."));
   }
   const [error, setError] = useState("");
-  const [copy, setCopy] = useState("Copy link");
   const [revision, refresh] = useState(0);
   const [draft, edit] = useState<(string | null)[]>();
   const [sending, send] = useState(false);
@@ -188,20 +187,6 @@ export function CallViewer({ id, surveys, request, onConfirmed }: Props) {
           <ArrowLeft />
           {t("Responses")}
         </a>
-        <button
-          type="button"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(new URL(callHref(id), location.href).href);
-              setCopy("Link copied");
-            } catch {
-              setCopy("Copy unavailable");
-            }
-          }}
-        >
-          <Copy />
-          {copy}
-        </button>
       </header>
       {error && (
         <div role="alert">
@@ -219,19 +204,66 @@ export function CallViewer({ id, surveys, request, onConfirmed }: Props) {
               {t(callStatus(call))}
             </span>
             <h2 dir="auto">{survey.title}</h2>
-            <div>
-              {[
-                date(call.createdAt),
-                call.campaignId ? t("Campaign") : t("Direct call"),
-                t(call.status.replaceAll("_", " ")),
-                duration != null &&
-                  `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, "0")}`,
-                t(call.spokenLanguage ?? survey.language),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </div>
           </div>
+          <details className="call-overview">
+            <summary>
+              <span>
+                <ChevronDown aria-hidden="true" />
+                {t("Overview")}
+              </span>
+              <span>
+                {[
+                  date(call.createdAt),
+                  call.campaignId ? t("Campaign") : t("Direct call"),
+                  t(call.status.replaceAll("_", " ")),
+                  duration != null &&
+                    `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, "0")}`,
+                  t(call.spokenLanguage ?? survey.language),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </summary>
+            <dl>
+              {Object.entries({
+                "Call ID": id,
+                "Call status": t(call.status.replaceAll("_", " ")),
+                Started: date(call.createdAt),
+                Finished: call.finishedAt && date(call.finishedAt),
+                "Survey language": survey.language,
+                "Spoken language": call.spokenLanguage ?? details?.language,
+                "Agent version": call.agentVersion,
+                "Campaign ID": call.campaignId,
+                Completion: call.completion,
+                Participation: call.participation,
+                "Ended by": details?.endedBy
+                  ?.toLowerCase()
+                  .replace("_ends", "")
+                  .replace("user", "caller")
+                  .replaceAll("_", " "),
+                "Conversation turns": details?.messages.length,
+                "Avg. agent reply":
+                  details?.agentDelay != null ? `${details.agentDelay.toFixed(2)} s` : null,
+                "Avg. caller reply":
+                  details?.callerDelay != null ? `${details.callerDelay.toFixed(2)} s` : null,
+                Confirmed: call.confirmedAt && date(call.confirmedAt),
+                "Last sync": call.reconciledAt && date(call.reconciledAt),
+                Reason: call.reason,
+              }).map(
+                ([label, value]) =>
+                  value != null && (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ),
+              )}
+            </dl>
+            {!survey.deletedAt && <a href={`#studio/${survey.id}`}>{t("Open survey")}</a>}
+            {call.campaignId && (
+              <a href={`#responses/campaign/${call.campaignId}`}>{t("View campaign responses")}</a>
+            )}
+          </details>
           {call.mediaError && <p role="status">{call.mediaError} Automatic retry scheduled.</p>}
           <div className="call-columns">
             <section className="call-answers" aria-label="Survey answers">
@@ -342,50 +374,6 @@ export function CallViewer({ id, surveys, request, onConfirmed }: Props) {
                   )}
                 </>
               )}
-              <details className="call-overview">
-                <summary>{t("Overview")}</summary>
-                <dl>
-                  {Object.entries({
-                    "Call ID": id,
-                    "Call status": t(call.status.replaceAll("_", " ")),
-                    Started: date(call.createdAt),
-                    Finished: call.finishedAt && date(call.finishedAt),
-                    "Survey language": survey.language,
-                    "Spoken language": call.spokenLanguage ?? details?.language,
-                    "Agent version": call.agentVersion,
-                    "Campaign ID": call.campaignId,
-                    Completion: call.completion,
-                    Participation: call.participation,
-                    "Ended by": details?.endedBy
-                      ?.toLowerCase()
-                      .replace("_ends", "")
-                      .replace("user", "caller")
-                      .replaceAll("_", " "),
-                    "Conversation turns": details?.messages.length,
-                    "Avg. agent reply":
-                      details?.agentDelay != null ? `${details.agentDelay.toFixed(2)} s` : null,
-                    "Avg. caller reply":
-                      details?.callerDelay != null ? `${details.callerDelay.toFixed(2)} s` : null,
-                    Confirmed: call.confirmedAt && date(call.confirmedAt),
-                    "Last sync": call.reconciledAt && date(call.reconciledAt),
-                    Reason: call.reason,
-                  }).map(
-                    ([label, value]) =>
-                      value != null && (
-                        <div key={label}>
-                          <dt>{label}</dt>
-                          <dd>{value}</dd>
-                        </div>
-                      ),
-                  )}
-                </dl>
-                {!survey.deletedAt && <a href={`#studio/${survey.id}`}>{t("Open survey")}</a>}
-                {call.campaignId && (
-                  <a href={`#responses/campaign/${call.campaignId}`}>
-                    {t("View campaign responses")}
-                  </a>
-                )}
-              </details>
             </section>
             <div className="call-conversation">
               <section className="call-transcript" aria-label="Transcript">
