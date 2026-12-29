@@ -29,8 +29,11 @@ import {
 import type { Form } from "../builder";
 import type { Call, Survey, Workspace } from "../shared";
 import { authClient } from "./auth";
-import { CallViewer } from "./CallDetailsPage";
+import { CallViewer, historyCallId } from "./CallDetailsPage";
+import { CallLoader } from "./CallLoader";
 import { Dashboard } from "./Dashboard";
+import { CallPreviewNotice } from "./DirectCall";
+import { DispatchPanel } from "./DispatchPanel";
 import { useTranslation } from "./Language";
 import { ResponsesPage, responseRoute } from "./ResponsesPage";
 import { preloadStudio, Studio, StudioLoader } from "./StudioLoader";
@@ -79,6 +82,7 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
       };
     });
   }
+  const historyFilter = useState("");
   const studio = page.startsWith("#studio");
   const id = page.split("/")[1];
   const existing = workspace?.surveys.find((s) => s.id === id);
@@ -169,6 +173,12 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
   }
   if (!workspace || (missingId && missingId !== notFound)) {
     if (studio && !message) return <StudioLoader />;
+    if (!message && page.startsWith("#calls"))
+      return (
+        <main className="waiting">
+          <CallLoader label={t("Loading your workspace…")} />
+        </main>
+      );
     return (
       <main className="waiting">
         {message ? (
@@ -197,12 +207,33 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
         }}
       />
     );
+  if (page === "#calls/limits")
+    return (
+      <main className="workspace dispatch-page">
+        <a className="return-link" href="#calls">
+          ← {t("Call history")}
+        </a>
+        <h2>{t("Calling limits and opt-outs")}</h2>
+        {workspace.liveAgent ? (
+          <DispatchPanel
+            key={workspace.liveAgent.binding}
+            agent={workspace.liveAgent}
+            request={request}
+            manage
+          />
+        ) : (
+          <CallPreviewNotice callPause={workspace.callPause} />
+        )}
+      </main>
+    );
   const responses = responseRoute(page);
-  if (responses?.callId)
+  const callId = historyCallId(page) ?? responses?.callId;
+  if (callId)
     return (
       <CallViewer
         key={page}
-        id={responses.callId}
+        id={callId}
+        fromHistory={!responses}
         surveys={workspace.surveys.concat(workspace.deletedSurveys ?? [])}
         request={request}
         onConfirmed={refresh}
@@ -231,6 +262,7 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
       {message && <p role="alert">{t(message)}</p>}
       {!studio ? (
         <Dashboard
+          historyFilter={historyFilter}
           page={page}
           key={page}
           workspace={workspace}

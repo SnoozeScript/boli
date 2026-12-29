@@ -857,7 +857,7 @@ body:has(.drawer[open]) {
   margin: 0;
 }
 .record-columns,
-.records summary {
+.records :is(summary, .call-entry) {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr) minmax(148px, 21%) minmax(174px, 20%);
   align-items: center;
@@ -877,7 +877,7 @@ body:has(.drawer[open]) {
 .record-columns span:where(:last-child) {
   justify-self: end;
 }
-.records summary {
+.records :is(summary, .call-entry) {
   list-style: none;
   min-height: 68px;
   transition: background-color 140ms ease;
@@ -886,18 +886,18 @@ body:has(.drawer[open]) {
   display: none;
 }
 @media (hover: hover) and (pointer: fine) {
-  .records summary:hover {
+  .records :is(summary, .call-entry):hover {
     background: var(--hover);
   }
 }
-.records summary:focus-visible {
+.records :is(summary, .call-entry):focus-visible {
   outline-offset: -3px;
   border-radius: 10px;
 }
 .records details[open] summary {
   background: var(--hover);
 }
-.records summary svg {
+.records :is(summary, .call-entry) svg {
   width: 16px;
   height: 16px;
   color: var(--muted);
@@ -905,8 +905,17 @@ body:has(.drawer[open]) {
 .response-row:not([open]) summary svg {
   transform: rotate(-90deg);
 }
-.call-entry[open] summary svg {
-  transform: rotate(90deg);
+.records .call-entry {
+  border-top: 1px solid var(--line);
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.call-entry span {
+  flex-wrap: wrap;
+}
+[dir="rtl"] .call-entry svg {
+  transform: rotate(180deg);
 }
 .records small,
 .records time {
@@ -918,20 +927,20 @@ body:has(.drawer[open]) {
   text-align: end;
   font-variant-numeric: tabular-nums;
 }
-.records summary span {
+.records :is(summary, .call-entry) span {
   color: var(--muted);
   font-size: 14px;
 }
-.call-entry summary span {
+.call-entry span {
   text-transform: capitalize;
 }
-.records summary :is([data-connected="true"], [data-partial="false"]) {
+.records :is(summary, .call-entry) :is([data-connected="true"], [data-partial="false"]) {
   color: var(--green);
 }
 .records summary [data-partial="true"] {
   color: var(--warning);
 }
-.call-entry summary span::before {
+.call-entry span::before {
   content: "";
   width: 6px;
   height: 6px;
@@ -1059,14 +1068,14 @@ body:has(.drawer[open]) {
   .record-columns {
     display: none;
   }
-  .records details:first-of-type {
+  .records :is(details, .call-entry):first-of-type {
     border: 0;
   }
-  .records summary {
+  .records :is(summary, .call-entry) {
     grid-template-columns: 16px minmax(0, 1fr) auto;
     column-gap: 8px;
   }
-  .records summary span {
+  .records :is(summary, .call-entry) span {
     max-width: 108px;
     font-size: 13px;
   }
@@ -1089,10 +1098,10 @@ body:has(.drawer[open]) {
   }
 }
 @container workspace (max-width: 400px) {
-  .records summary {
+  .records :is(summary, .call-entry) {
     grid-template-columns: 16px minmax(0, 1fr);
   }
-  .records summary span {
+  .records :is(summary, .call-entry) span {
     grid-column: 2;
     max-width: none;
   }

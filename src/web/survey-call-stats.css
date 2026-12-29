@@ -1,0 +1,71 @@
+.survey-call-stats {
+  margin-bottom: 24px;
+  max-height: 286px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.survey-call-stats table {
+  width: 100%;
+  border-spacing: 0;
+}
+.survey-call-stats :is(th, td) {
+  padding: 12px 20px;
+  text-align: end;
+  font-weight: 500;
+}
+.survey-call-stats thead th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 13px;
+}
+.survey-call-stats tbody :is(td, th) {
+  border-top: 1px solid var(--line);
+}
+.survey-call-stats th:first-child {
+  text-align: start;
+  width: 40%;
+  overflow-wrap: anywhere;
+}
+.survey-call-stats span {
+  display: grid;
+  grid-template-columns: minmax(44px, 1fr) 11ch;
+  justify-content: end;
+  color: var(--green);
+  white-space: nowrap;
+}
+.survey-call-stats i {
+  display: block;
+  border-radius: 6px;
+  height: 7px;
+  background: var(--hover);
+}
+.survey-call-stats i i {
+  background: var(--green);
+}
+.survey-call-stats [data-review="true"] {
+  color: var(--warning);
+  font-weight: 650;
+}
+@container workspace (max-width: 650px) {
+  .survey-call-stats :is(th, td) {
+    padding: 10px 6px;
+    font-size: 12px;
+  }
+  .survey-call-stats th:first-child {
+    width: 32%;
+    padding-inline-start: 12px;
+  }
+  .survey-call-stats span {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .survey-call-stats span > i {
+    flex: none;
+  }
+}

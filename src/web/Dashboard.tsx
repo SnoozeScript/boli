@@ -51,21 +51,17 @@ import {
   type Workspace,
 } from "../shared";
 import { ActionButton } from "./ActionTip";
-import { callHref } from "./CallDetailsPage";
-import { CallMedia } from "./CallMedia";
-import {
-  CallPreviewNotice,
-  type CallRequest,
-  DirectCall,
-  evidence,
-  hasResponse,
-} from "./DirectCall";
+import { Dialog } from "./builder/Dialog";
+import { callStatus } from "./CallDetailsPage";
+import { CallLoader } from "./CallLoader";
+import { CallPreviewNotice, type CallRequest, DirectCall, hasResponse } from "./DirectCall";
 import { DispatchPanel } from "./DispatchPanel";
 import { Dropdown } from "./Dropdown";
 import { surveyOptions, useInterfaceLocale, useTranslation } from "./Language";
-import { AnswerList, Records, SurveyFilter, surveyAnswers } from "./Records";
+import { Records, SurveyFilter } from "./Records";
 import { SetAssistantView, StartSurvey, Toolbar } from "./Sidebar";
 import { preloadStudio } from "./StudioLoader";
+import { SurveyCallStats } from "./SurveyCallStats";
 import { SurveyTrash } from "./SurveyTrash";
 
 const ScheduleCalls = lazy(() => import("./builder/ScheduleCalls"));
@@ -185,6 +181,7 @@ export function Dashboard({
   onUpdate,
   onSurvey,
   onTrashChange = refresh,
+  historyFilter,
 }: {
   workspace: Workspace;
   page: string;
@@ -193,6 +190,7 @@ export function Dashboard({
   request: CallRequest;
   onUpdate: (call: Call) => void;
   onSurvey?: (survey: Survey) => void;
+  historyFilter?: [string, (id: string) => void];
   onTrashChange?: () => void | Promise<void>;
 }) {
   const t = useTranslation();
@@ -206,10 +204,12 @@ export function Dashboard({
   const [search, setSearch] = useState("");
   const setView = useContext(SetAssistantView);
   const searchInput = useRef<HTMLInputElement>(null);
-  const [callFilter, setCallFilter] = useState("");
+  const localFilter = useState("");
+  const [callFilter, setCallFilter] = historyFilter ?? localFilter;
   const historySurveys = surveys.concat(deletedSurveys);
   const byId = new Map(historySurveys.map((s) => [s.id, s]));
-  const callSurvey = historySurveys.length > 1 && byId.has(callFilter) ? callFilter : "";
+  const callSurvey =
+    page === "#calls" && historySurveys.length > 1 && byId.has(callFilter) ? callFilter : "";
   useLayoutEffect(() => {
     if (callSurvey) setView?.({ page: "Call history", surveyId: callSurvey });
     else if (search.trim())
@@ -297,7 +297,13 @@ export function Dashboard({
         )}
       </Toolbar>
       {scheduling && surveys.length > 0 && (
-        <Suspense fallback={<p role="status">{t("Loading…")}</p>}>
+        <Suspense
+          fallback={
+            <Dialog title={t("Schedule calls")} close={() => setScheduling(false)}>
+              <CallLoader />
+            </Dialog>
+          }
+        >
           <ScheduleCalls
             key={workspace.liveAgent?.binding ?? "preview"}
             surveys={surveys}
@@ -579,6 +585,9 @@ export function Dashboard({
               </button>
             </div>
           </div>
+          {!overview && visibleCalls.length > 0 && (
+            <SurveyCallStats calls={visibleCalls} surveys={byId} reviews={reviews} />
+          )}
           {visibleCalls.length === 0 ? (
             <div className="first-survey">
               <PhoneCall aria-hidden="true" />
@@ -598,60 +607,33 @@ export function Dashboard({
               {visibleCalls.map((call) => {
                 const survey = surveyVersion(byId.get(call.surveyId), call.surveyLanguage);
                 return (
-                  <details key={call.id} className="call-entry">
-                    <summary>
-                      <ChevronRight aria-hidden="true" />
-                      <div>
-                        {call.mode === "phone" ? (
-                          <a className="call-open" href={callHref(call.id)}>
-                            <b dir="auto">{survey?.title ?? t("Survey")}</b>
-                          </a>
-                        ) : (
-                          <b dir="auto">{survey?.title ?? t("Survey")}</b>
-                        )}
-                        <small>
-                          {t(call.spokenLanguage ?? survey?.language ?? "")} ·{" "}
-                          {call.campaignId
-                            ? t("Campaign")
-                            : call.mode === "phone"
-                              ? t("Phone")
-                              : t("Practice")}
-                        </small>
-                      </div>
-                      <span data-connected={call.status === "connected"}>
-                        {t(call.status.replaceAll("_", " "))}
-                        {call.quality === "review" && (
-                          <small className="review-total">{t("Needs review")}</small>
-                        )}
-                        {call.confirmedAt && <small>Confirmed</small>}
-                      </span>
-                      <time dateTime={call.createdAt}>
-                        {new Date(call.createdAt).toLocaleString(uiLocale, {
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                        })}
-                      </time>
-                    </summary>
-                    <div className="response-detail">
-                      <a className="view-all" href={callHref(call.id)}>
-                        Open full page
-                      </a>
-                      {evidence(call, t) && <p>{evidence(call, t)}</p>}
-                      {survey && call.answers && hasResponse(call, survey) ? (
-                        <AnswerList questions={surveyAnswers(survey, call.answers)} />
-                      ) : (
-                        !call.quality && <p>{t("No answers recorded.")}</p>
-                      )}
-                      {survey && call.mediaAvailable && (
-                        <CallMedia call={call} survey={survey} request={request} />
-                      )}
-                      {survey && !survey.deletedAt && (
-                        <a className="view-all" href={`#studio/${survey.id}`}>
-                          {t("Open survey")}
-                        </a>
-                      )}
+                  <a key={call.id} className="call-entry" href={`#calls/${call.id}`}>
+                    <ChevronRight aria-hidden="true" />
+                    <div>
+                      <b dir="auto">{survey?.title ?? t("Survey")}</b>
+                      <small>
+                        {t(call.spokenLanguage ?? survey?.language ?? "")} ·{" "}
+                        {call.campaignId
+                          ? t("Campaign")
+                          : call.mode === "phone"
+                            ? t("Phone")
+                            : t("Practice")}
+                      </small>
                     </div>
-                  </details>
+                    <span data-connected={call.status === "connected"}>
+                      {t(call.status.replaceAll("_", " "))}
+                      {call.quality === "review" && (
+                        <small className="review-total">{t("Needs review")}</small>
+                      )}
+                      {call.confirmedAt && <small>{t(callStatus(call))}</small>}
+                    </span>
+                    <time dateTime={call.createdAt}>
+                      {new Date(call.createdAt).toLocaleString(uiLocale, {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      })}
+                    </time>
+                  </a>
                 );
               })}
             </Records>

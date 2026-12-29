@@ -33,7 +33,7 @@ label.participation-choice {
   flex-wrap: wrap;
 }
 .dispatch-panel > div svg,
-.dispatch-panel summary {
+.dispatch-link {
   color: var(--green);
 }
 .dispatch-panel span,
@@ -42,7 +42,6 @@ label.participation-choice {
   line-height: 1.6;
 }
 .dispatch-panel p,
-.dispatch-panel details,
 .dispatch-panel form {
   margin-top: 6px;
 }
@@ -68,4 +67,35 @@ label.participation-choice input[type="checkbox"] {
   height: 15px;
   margin: 0;
   accent-color: var(--green);
+}
+
+.dispatch-page {
+  max-width: 760px;
+}
+.dispatch-page h2 {
+  margin-block: 24px;
+}
+.dispatch-link,
+.dispatch-controls {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-top: 14px;
+}
+.dispatch-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dispatch-link:hover {
+  text-decoration: underline;
+}
+.dispatch-controls h3 {
+  font-size: 16px;
+}
+.dispatch-controls h3 + p + h3 {
+  margin-top: 24px;
+}
+.dispatch-controls form {
+  margin-top: 14px;
 }

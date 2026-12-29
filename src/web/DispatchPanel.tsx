@@ -20,10 +20,11 @@
 import { decimalDigits } from "../language";
 import { useInterfaceLocale, useTranslation } from "./Language";
 import "./dispatch.css";
-import { ShieldCheck } from "lucide-react";
+import { ChevronRight, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { internationalNumber } from "../campaign-plan";
 import type { Workspace } from "../shared";
+import { CallLoader } from "./CallLoader";
 import type { CallRequest } from "./DirectCall";
 
 type DispatchHealth = {
@@ -38,9 +39,11 @@ type DispatchHealth = {
   lastSync?: string;
 };
 export function DispatchPanel({
+  manage = false,
   agent,
   request,
 }: {
+  manage?: boolean;
   agent: NonNullable<Workspace["liveAgent"]>;
   request: CallRequest;
 }) {
@@ -101,6 +104,7 @@ export function DispatchPanel({
           {agent.version} · •••• {agent.phone.slice(-4)}
         </span>
       </div>
+      {!health && !failed && <CallLoader compact />}
       {health && (
         <>
           <p>
@@ -116,52 +120,59 @@ export function DispatchPanel({
         </>
       )}
       {failed && <p role="alert">{t("Couldn’t verify outbound status.")}</p>}
-      <details>
-        <summary>{t("Calling limits and opt-outs")}</summary>
-        {health && (
-          <p>
-            {t("Up to")} {health.dayLimit} {t("recipients a day and")} {health.cohortLimit}{" "}
-            {t("per list.")}{" "}
-            {health.lastSync &&
-              `${t("Last results check")} ${new Date(health.lastSync).toLocaleString(uiLocale)}.`}
-          </p>
-        )}
-        <p>
-          {t(
-            "Block a number for future calls and lists. For lists already sent, add the number to Sarvam’s DND list too.",
+      {!manage ? (
+        <a className="dispatch-link" href="#calls/limits">
+          {t("Calling limits and opt-outs")} <ChevronRight size={16} aria-hidden="true" />
+        </a>
+      ) : (
+        <section className="dispatch-controls">
+          <h3>{t("Overview")}</h3>
+          {health && (
+            <p>
+              {t("Up to")} {health.dayLimit} {t("recipients a day and")} {health.cohortLimit}{" "}
+              {t("per list.")}{" "}
+              {health.lastSync &&
+                `${t("Last results check")} ${new Date(health.lastSync).toLocaleString(uiLocale)}.`}
+            </p>
           )}
-        </p>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void block();
-          }}
-        >
-          <input
-            type="tel"
-            aria-label={t("Number to block")}
-            placeholder="+91 98765 43210"
-            required
-            autoComplete="off"
-            value={phone}
-            disabled={saving}
-            onChange={(e) => {
-              setPhone(decimalDigits(e.target.value).replace(/[\s()-]/g, ""));
-              setNotice("");
-            }}
-          />
-          <button type="submit" disabled={!internationalNumber.test(phone) || saving}>
-            {saving ? t("Blocking…") : t("Block number")}
-          </button>
-        </form>
-        {notice && (
-          <p role="status">
-            {typeof notice === "number"
-              ? `${t("Blocked in Boli. Check")} ${notice} ${t("uploaded campaigns in Sarvam before the next dial.")}`
-              : t(notice)}
+          <h3>{t("Block number")}</h3>
+          <p>
+            {t(
+              "Block a number for future calls and lists. For lists already sent, add the number to Sarvam’s DND list too.",
+            )}
           </p>
-        )}
-      </details>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void block();
+            }}
+          >
+            <input
+              type="tel"
+              aria-label={t("Number to block")}
+              placeholder="+91 98765 43210"
+              required
+              autoComplete="off"
+              value={phone}
+              disabled={saving}
+              onChange={(e) => {
+                setPhone(decimalDigits(e.target.value).replace(/[\s()-]/g, ""));
+                setNotice("");
+              }}
+            />
+            <button type="submit" disabled={!internationalNumber.test(phone) || saving}>
+              {saving ? t("Blocking…") : t("Block number")}
+            </button>
+          </form>
+          {notice && (
+            <p role="status">
+              {typeof notice === "number"
+                ? `${t("Blocked in Boli. Check")} ${notice} ${t("uploaded campaigns in Sarvam before the next dial.")}`
+                : t(notice)}
+            </p>
+          )}
+        </section>
+      )}
     </section>
   );
 }

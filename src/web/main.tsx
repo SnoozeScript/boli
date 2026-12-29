@@ -32,6 +32,8 @@ import type { Form } from "../builder";
 import { AppearanceProvider } from "./Appearance";
 import { AssistantSession } from "./AssistantSession";
 import { Account, authClient, Login } from "./auth";
+import { historyCallId } from "./CallDetailsPage";
+import { CallLoader } from "./CallLoader";
 import { ModelsPage } from "./Models";
 import { Footer, Header, Home } from "./pages";
 import { responseRoute } from "./ResponsesPage";
@@ -59,6 +61,8 @@ function App() {
     page !== "#surveys" &&
     page !== "#trash" &&
     page !== "#calls" &&
+    page !== "#calls/limits" &&
+    !historyCallId(page) &&
     !responseRoute(page) &&
     page !== "#account" &&
     page !== "#models" &&
@@ -118,7 +122,11 @@ function App() {
   function content() {
     if (home) return <Home start={startSurvey} />;
     if ((isPending && !user) || signingOut || (user && authPage))
-      return <main className="waiting">{t("Loading…")}</main>;
+      return (
+        <main className="waiting">
+          {page.startsWith("#calls") ? <CallLoader /> : t("Loading…")}
+        </main>
+      );
     if (error && !user && error.status !== 401)
       return (
         <main className="waiting">

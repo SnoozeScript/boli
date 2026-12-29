@@ -253,11 +253,6 @@
   margin-block: 4px 0;
   font-size: 13px;
 }
-.campaign-setup {
-  padding: 12px;
-  background: var(--tint);
-  border-radius: 10px;
-}
 .campaign-language {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

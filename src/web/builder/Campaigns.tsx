@@ -21,6 +21,7 @@ import { PhoneOutgoing, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { callingWindow, windowError, windowMinutes, type Zone, zones } from "../../campaign-plan";
 import { type Call, type CallPause, type Language, type Survey, surveyVersion } from "../../shared";
+import { CallLoader } from "../CallLoader";
 import {
   type CallLanguageMode,
   CallLanguagePicker,
@@ -336,6 +337,7 @@ export function Campaigns({
         {error && <p role="alert">{t(error)}</p>}
         {view === "history" ? (
           <div className="campaign-history">
+            {!data && !error && <CallLoader />}
             {submitted && !error && (
               <p role="status">
                 {t("Campaign request saved. Check the import before the first call.")}
@@ -491,6 +493,7 @@ export function Campaigns({
               setView(direct ? "direct" : "review");
             }}
           >
+            {!live && setupNotice}
             <label>
               {t("Campaign name")}
               <input
@@ -610,9 +613,12 @@ export function Campaigns({
                 )}
               </>
             )}
-            {!live && setupNotice}
             <div className="row">
-              <small>{live && surveyId && (data?.agent.phone ?? t("Loading caller…"))}</small>
+              {live && surveyId && !data && !error ? (
+                <CallLoader compact label={t("Loading caller…")} />
+              ) : (
+                <small>{live && surveyId && data?.agent.phone}</small>
+              )}
               <button className="cta" type="submit" disabled={disabled}>
                 {t("Review calls")}
               </button>

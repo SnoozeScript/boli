@@ -17,7 +17,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { PhoneOutgoing, RefreshCw } from "lucide-react";
+import { ArrowUpRight, PhoneOff, PhoneOutgoing, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { phoneCompatible } from "../builder";
 import { internationalNumber } from "../campaign-plan";
@@ -222,21 +222,26 @@ export function callPauseMessage(reason: CallPause) {
 export function CallPreviewNotice({ callPause }: { callPause?: CallPause }) {
   const t = useTranslation();
   return (
-    <>
-      <p role="status">
-        {t(callPause ? callPauseMessage(callPause) : "Phone calls are disabled for this account.")}{" "}
+    <aside className="call-notice">
+      <PhoneOff size={17} aria-hidden="true" />
+      <div>
+        <b>
+          {t(
+            callPause ? callPauseMessage(callPause) : "Phone calls are disabled for this account.",
+          )}
+        </b>{" "}
         {t("You can review calls without dialing.")}
-      </p>
-      <small>
-        <a href="/#voice" target="_blank" rel="noreferrer" className="return-link">
-          {t(callPause ? "Voice Agents settings" : "Connect Sarvam Voice Agents")} ↗
-        </a>{" "}
-        ·{" "}
-        <a href="/docs/#voice" target="_blank" rel="noreferrer" className="return-link">
-          {t("Setup guide")} ↗
-        </a>
-      </small>
-    </>
+        <div className="call-notice-links">
+          <a href="/#voice" target="_blank" rel="noreferrer" className="return-link">
+            {t(callPause ? "Voice Agents settings" : "Connect Sarvam Voice Agents")}{" "}
+            <ArrowUpRight size={14} aria-hidden="true" />
+          </a>
+          <a href="/docs/#voice" target="_blank" rel="noreferrer" className="return-link">
+            {t("Setup guide")} <ArrowUpRight size={14} aria-hidden="true" />
+          </a>
+        </div>
+      </div>
+    </aside>
   );
 }
 

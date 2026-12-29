@@ -1,0 +1,124 @@
+.call-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  background: color-mix(in srgb, var(--warning-bg) 48%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--warning) 21%, transparent);
+  border-radius: 12px;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.call-notice > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warning);
+}
+.call-notice b {
+  font-weight: 600;
+}
+.call-notice-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 6px;
+}
+.call-notice-links .return-link {
+  font-size: 13px;
+  font-weight: 550;
+  white-space: normal;
+  text-decoration: none;
+}
+.call-notice-links .return-link:hover {
+  text-decoration: underline;
+}
+.call-notice-links svg {
+  vertical-align: middle;
+}
+.dashboard > .call-notice + .history {
+  margin-top: 28px;
+}
+.dispatch-panel + .call-notice,
+.builder-dialog > .call-notice {
+  margin-top: 12px;
+}
+.call-loader[role="status"] {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: clamp(44px, 12vh, 120px) 12px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 14px;
+}
+.call-loader > span {
+  gap: 4px;
+  height: 32px;
+  color: var(--green);
+}
+.call-loader i {
+  width: 4px;
+  height: 40%;
+  border-radius: 4px;
+  background: currentColor;
+}
+.call-loader i:nth-child(even) {
+  height: 70%;
+}
+.call-loader i:nth-child(3) {
+  height: 100%;
+}
+.call-loader[data-compact="true"] {
+  flex-direction: row;
+  justify-content: start;
+  padding: 0;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 22px;
+}
+.call-loader[data-compact="true"] > span {
+  height: 16px;
+  gap: 2px;
+  color: var(--green);
+}
+.call-loader[data-compact="true"] i {
+  width: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .call-loader i {
+    animation: call-wave 900ms ease-in-out infinite alternate;
+  }
+  .call-loader i:nth-child(2) {
+    animation-delay: -180ms;
+  }
+  .call-loader i:nth-child(3) {
+    animation-delay: -360ms;
+  }
+  .call-loader i:nth-child(4) {
+    animation-delay: -540ms;
+  }
+  .call-loader i:nth-child(5) {
+    animation-delay: -720ms;
+  }
+  .call-filters button:disabled svg {
+    animation: call-refresh 1s linear infinite;
+  }
+}
+@keyframes call-wave {
+  from {
+    transform: scaleY(0.36);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes call-refresh {
+  to {
+    transform: rotate(360deg);
+  }
+}
