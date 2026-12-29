@@ -67,15 +67,15 @@ export function Toolbar({ children }: { children: ReactNode }) {
   return slot ? createPortal(children, slot) : children;
 }
 
-const profileHref = "#account";
+const profileHref = "/account";
 const items = [
-  ["#dashboard", "Dashboard", LayoutDashboard],
-  ["#surveys", "Surveys", Files],
-  ["#responses", "Responses", MessageSquareText],
-  ["#calls", "Call history", PhoneCall],
-  ["#trash", "Trash", Trash2],
-  ["#models", "AI models", Cpu],
-  ["#voice", "Voice Agents", AudioLines],
+  ["/dashboard", "Dashboard", LayoutDashboard],
+  ["/surveys", "Surveys", Files],
+  ["/responses", "Responses", MessageSquareText],
+  ["/calls", "Call history", PhoneCall],
+  ["/trash", "Trash", Trash2],
+  ["/models", "AI models", Cpu],
+  ["/voice", "Voice Agents", AudioLines],
 ] as const;
 
 const CompactRail = createContext<boolean | null>(null);
@@ -197,15 +197,11 @@ export function Sidebar({
   const pane = useRef<HTMLDivElement>(null);
   const drawer = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const onNavigate = () => {
-      pane.current?.scrollTo(0, 0);
-      drawer.current?.close();
-    };
-    window.addEventListener("hashchange", onNavigate);
-    return () => window.removeEventListener("hashchange", onNavigate);
-  }, []);
+    pane.current?.scrollTo(0, 0);
+    drawer.current?.close();
+  }, [page]);
   const [{ compact, animate }, setRail] = useState({ compact: false, animate: false });
-  const active = page.split("/")[0];
+  const active = page.split("/").slice(0, 2).join("/");
   const selection = useRef<{ href: string; top: number } | null>(null);
   const desktop = useRef<HTMLElement>(null);
   useLayoutEffect(() => {

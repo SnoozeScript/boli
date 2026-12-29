@@ -28,8 +28,8 @@ test("the homepage leads directly to survey creation", () => {
       <Home start={() => {}} />
     </>,
   );
-  expect(html).toContain('href="#home"');
-  expect(html).toContain('href="#signin"');
+  expect(html).toContain('href="/"');
+  expect(html).toContain('href="/signin"');
   expect(html.split("</header>")[0]).not.toMatch(/home-menu|Setup guide|Watch demo/);
   expect(html).toContain("Surveys you can answer by phone.");
   expect(html).toContain("basic phone");
@@ -69,29 +69,30 @@ test("signed-in users return to their workspace from the homepage", () => {
       <Home start={() => {}} />
     </>,
   );
-  expect(html.match(/href="#dashboard"/g)).toHaveLength(1);
-  expect(html).not.toContain("#signup");
+  expect(html.match(/href="\/dashboard"/g)).toHaveLength(1);
+  expect(html).not.toContain("/signup");
   expect(html).not.toContain("Sign out");
 });
 
 test("the workspace links to the dashboard, account settings and sign-out control", () => {
   const html = renderToStaticMarkup(<Header home={false} user="Sam" logout={() => {}} />);
-  expect(html).toContain('href="#dashboard"');
-  expect(html).toContain('href="#account"');
+  expect(html).toContain('href="/dashboard"');
+  expect(html).toContain('href="/account"');
   expect(html).toContain("Sign out");
 });
 
 test("the footer keeps resources and omits account, tools and the repository link", () => {
   const html = renderToStaticMarkup(<Footer />);
   for (const path of [
-    "#home",
+    "/",
     "/docs/",
+
     "https://github.com/SnoozeScript/boli/issues",
     "/THIRD_PARTY_NOTICES.md",
   ])
     expect(html).toContain(`href="${path}"`);
   expect(html).toContain('href="/docs/">Docs</a>');
-  expect(html).not.toContain("/docs/#help");
+  expect(html).not.toContain("/docs/help");
   expect(html.match(/class="footer-group"/g)).toHaveLength(1);
   expect(html).not.toMatch(/Watch demo|Tools|Account|Get started|GitHub|Setup guide/);
   expect(html).toContain("Sarvam Year-End Hackathon");

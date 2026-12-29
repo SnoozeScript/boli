@@ -245,11 +245,11 @@ export function CallPreviewNotice({ callPause }: { callPause?: CallPause }) {
         </b>{" "}
         {t("You can review calls without dialing.")}
         <div className="call-notice-links">
-          <a href="/#voice" target="_blank" rel="noreferrer" className="return-link">
+          <a href="/voice" target="_blank" rel="noreferrer" className="return-link">
             {t(callPause ? "Voice Agents settings" : "Connect Sarvam Voice Agents")}{" "}
             <ArrowUpRight size={14} aria-hidden="true" />
           </a>
-          <a href="/docs/#voice" target="_blank" rel="noreferrer" className="return-link">
+          <a href="/docs/voice" target="_blank" rel="noreferrer" className="return-link">
             {t("Setup guide")} <ArrowUpRight size={14} aria-hidden="true" />
           </a>
         </div>
@@ -466,7 +466,7 @@ export function DirectCall({
         {attempt.blocked ? (
           <>
             <p>{t(attempt.blocked)}</p>
-            <a className="return-link" href={`#studio/${survey.id}`}>
+            <a className="return-link" href={`/studio/${survey.id}`}>
               {t("Open survey")}
             </a>
           </>
@@ -493,11 +493,11 @@ export function DirectCall({
             )}
             <div className="row">
               {call && hasResponse(call, survey) ? (
-                <a className="return-link" href="#responses">
+                <a className="return-link" href="/responses">
                   {t("View responses")}
                 </a>
               ) : (
-                <a className="return-link" href="#calls">
+                <a className="return-link" href="/calls">
                   {t("Call history")}
                 </a>
               )}

@@ -46,7 +46,7 @@ const passive = {
   close: () => {},
 };
 
-function render(workspace: Workspace, page = "#dashboard") {
+function render(workspace: Workspace, page = "/dashboard") {
   return renderToStaticMarkup(
     <Dashboard page={page} workspace={workspace} busy={false} refresh={() => {}} {...passive} />,
   );
@@ -54,13 +54,13 @@ function render(workspace: Workspace, page = "#dashboard") {
 
 test("an empty dashboard starts from a blank survey without templates", () => {
   const html = render({ surveys: [], calls: [], live: false });
-  expect(html).toContain('href="#studio"');
+  expect(html).toContain('href="/studio"');
   expect(html).not.toContain("template");
   expect(html).toContain("Create your first survey");
-  expect(html).toContain('href="#voice"');
+  expect(html).toContain('href="/voice"');
   expect(html).toContain("Connect Sarvam Voice Agents");
   expect(html).not.toContain("Recent calls");
-  const history = render({ surveys: [], calls: [], live: false }, "#calls");
+  const history = render({ surveys: [], calls: [], live: false }, "/calls");
   expect(history).toContain("No calls yet");
   expect(history).not.toContain("Schedule calls");
   expect(html).not.toContain("Search surveys");
@@ -70,7 +70,7 @@ test("survey setup can open a blank draft and labels each value that carries int
   const html = renderToStaticMarkup(
     <StartSurvey.Provider value={() => {}}>
       <Dashboard
-        page="#dashboard"
+        page="/dashboard"
         workspace={{ surveys: [], calls: [], live: false }}
         busy={false}
         refresh={() => {}}
@@ -111,14 +111,14 @@ test("one saved survey keeps creation and counts available without an empty call
   expect(html).toContain("Recent responses<strong>0</strong>");
   expect(html).toContain('<table aria-labelledby="survey-list-title">');
   expect(html).toContain('<th scope="col">Language</th>');
-  expect(html).toContain('<th scope="row"><a href="#studio/hackathon"');
+  expect(html).toContain('<th scope="row"><a href="/studio/hackathon"');
   expect(html).toContain('aria-label="Hackathon, English, 1 question"');
   expect(html).not.toContain("Recent calls");
-  expect(render(data, "#surveys")).not.toContain("First survey question");
-  expect(render(data, "#calls")).toContain("No calls yet");
-  expect(render(data, "#calls")).toContain("Schedule calls");
-  expect(render({ ...data, live: true }, "#calls")).toContain("Schedule calls");
-  const translationOnly = render({ ...data, assistant: "Sarvam" }, "#calls");
+  expect(render(data, "/surveys")).not.toContain("First survey question");
+  expect(render(data, "/calls")).toContain("No calls yet");
+  expect(render(data, "/calls")).toContain("Schedule calls");
+  expect(render({ ...data, live: true }, "/calls")).toContain("Schedule calls");
+  const translationOnly = render({ ...data, assistant: "Sarvam" }, "/calls");
   expect(translationOnly).toContain("Schedule calls");
   expect(translationOnly).not.toContain("Schedule paid calls");
 });
@@ -127,19 +127,19 @@ test("delete is available beside each saved survey and the last survey can be re
   const survey = { ...example("English"), id: "sample", translations: [toForm(example("Hindi"))] };
   const data = { surveys: [survey], calls: [], live: false };
   for (const live of [true, false]) {
-    for (const page of ["#dashboard", "#surveys"]) {
+    for (const page of ["/dashboard", "/surveys"]) {
       const html = render({ ...data, live }, page);
       expect(html).toContain(`aria-label="Edit ${survey.title}"`);
       expect(html).toContain(`aria-label="Delete survey ${survey.title}"`);
       expect(html).not.toContain("Restore ");
     }
   }
-  expect(render(data, "#calls")).not.toContain("Delete survey");
+  expect(render(data, "/calls")).not.toContain("Delete survey");
   const deleted = { ...survey, deletedAt: "2026-12-27T12:00:00Z" };
   const after = { surveys: [], calls: [], deletedSurveys: [deleted], live: true };
-  expect(render(after, "#surveys")).not.toContain(survey.title);
-  expect(render(data, "#trash")).toContain("Trash is empty.");
-  const list = render(after, "#trash");
+  expect(render(after, "/surveys")).not.toContain(survey.title);
+  expect(render(data, "/trash")).toContain("Trash is empty.");
+  const list = render(after, "/trash");
   expect(list).toContain(`aria-label="Delete permanently ${survey.title}"`);
   expect(list).toContain('id="trash-title">Trash <span class="survey-total">1</span>');
   expect(list).toContain('aria-labelledby="trash-title"');
@@ -147,9 +147,9 @@ test("delete is available beside each saved survey and the last survey can be re
   expect(list).toContain("English · Hindi");
   expect(list).toContain(`aria-label="Restore ${survey.title}"`);
   expect(list).not.toContain("Delete survey");
-  expect(list).not.toContain('href="#studio/sample"');
+  expect(list).not.toContain('href="/studio/sample"');
   expect(list).not.toContain("Call with");
-  expect(render(after, "#calls")).not.toContain("Schedule calls");
+  expect(render(after, "/calls")).not.toContain("Schedule calls");
   expect(render(after)).not.toContain(survey.title);
 });
 
@@ -177,32 +177,32 @@ test("history links to translated call details without exposing answers or linki
   const phone = renderToStaticMarkup(<ResponseRow survey={version} item={call} />);
   expect(phone).toContain(translation.title);
   expect(phone).not.toContain("अच्छा");
-  expect(phone).not.toContain('href="#studio/sample"');
+  expect(phone).not.toContain('href="/studio/sample"');
   const history = render(
     { surveys: [], deletedSurveys: [survey], calls: [call], live: true },
-    "#calls",
+    "/calls",
   );
   expect(history).toContain(translation.title);
-  expect(history).toContain('href="#calls/response"');
+  expect(history).toContain('href="/calls/response"');
   expect(history).not.toContain("अच्छा");
-  expect(history).not.toContain('href="#studio/sample"');
+  expect(history).not.toContain('href="/studio/sample"');
   const practice = renderToStaticMarkup(
     <TestRunDetails survey={version} item={{ ...call, mode: "practice" }} />,
   );
   expect(practice).toContain(translation.title);
   expect(practice).toContain("कैसा था?");
   expect(practice).toContain("अच्छा");
-  expect(practice).not.toContain('href="#studio/sample"');
+  expect(practice).not.toContain('href="/studio/sample"');
 });
 
 test("the full list offers sorting and the same starter as the dashboard when empty", () => {
   const data = { surveys: [{ ...example("English"), id: "sample" }], calls: [], live: false };
-  const full = render(data, "#surveys");
+  const full = render(data, "/surveys");
   expect(full).toContain('class="survey-total">1');
   expect(full).toContain('aria-label="Sort surveys"');
   expect(full).toContain('<button type="button">Questions');
   expect(render(data)).not.toContain('<button type="button">Questions');
-  const empty = render({ ...data, surveys: [] }, "#surveys");
+  const empty = render({ ...data, surveys: [] }, "/surveys");
   expect(empty).toContain("Create your first survey");
   expect(empty).toContain("Open builder");
   expect(empty).not.toContain("<table");
@@ -234,14 +234,14 @@ test("call lists hide answers and test run details show public answers only", ()
     campaignName: null,
   };
   const workspace = { surveys: [survey, { ...survey, id: "other" }], calls: [item], live: false };
-  const history = render(workspace, "#calls");
+  const history = render(workspace, "/calls");
   const phone = renderToStaticMarkup(<ResponseRow survey={survey} item={item} />);
   expect(phone).not.toContain("private");
   expect(phone).not.toContain("five");
   expect(phone).toContain("1 answer");
   expect(history).toContain('aria-label="Filter by survey"');
   for (const html of [history, render(workspace)]) {
-    expect(html).toContain('class="call-entry" href="#calls/call"');
+    expect(html).toContain('class="call-entry" href="/calls/call"');
     expect(html).not.toContain('class="response-detail"');
     expect(html).not.toMatch(/class="call-entry"[^>]*>\s*<svg/);
     expect(html).not.toContain("private");
@@ -261,14 +261,14 @@ test("call lists hide answers and test run details show public answers only", ()
 test("only live accounts can open a paid call from dashboard or surveys", () => {
   const survey = { ...example("Hindi"), id: "water" };
   const data = { surveys: [survey], calls: [], live: true };
-  for (const page of ["#dashboard", "#surveys"]) {
+  for (const page of ["/dashboard", "/surveys"]) {
     const html = render(data, page);
     expect(html).toContain(`aria-label="Call with ${survey.title} in Hindi"`);
     expect(html).toContain('aria-haspopup="dialog"');
     expect(html).not.toContain("Place paid call");
     expect(render({ ...data, live: false }, page)).not.toContain("Call with");
   }
-  expect(render(data, "#calls")).not.toContain("Call with");
+  expect(render(data, "/calls")).not.toContain("Call with");
   const form = renderToStaticMarkup(<DirectCall survey={survey} {...passive} />);
   expect(form).toContain('aria-labelledby="dialog-heading"');
   expect(form).toContain('type="tel"');
@@ -303,8 +303,8 @@ test("single-number review keeps the saved language and never offers a paid call
 });
 
 test("new accounts can start voice setup from empty call history", () => {
-  const html = render({ surveys: [], calls: [], live: false }, "#calls");
-  expect(html).toContain('href="/#voice"');
+  const html = render({ surveys: [], calls: [], live: false }, "/calls");
+  expect(html).toContain('href="/voice"');
   expect(html).toContain("Connect Sarvam Voice Agents");
   expect(html).not.toContain("Place paid call");
 });
@@ -321,7 +321,7 @@ test("review and agent settings distinguish a paused line from an unlinked accou
         <DirectCall {...passive} survey={survey} previewOnly callPause={callPause} />,
       ),
       renderToStaticMarkup(<AgentSetup live={false} callPause={callPause} close={() => {}} />),
-      render({ surveys: [survey], calls: [], live: false, callPause }, "#calls"),
+      render({ surveys: [survey], calls: [], live: false, callPause }, "/calls"),
     ]) {
       expect(html).toContain(message);
       expect(html).toContain("Voice Agents settings");
@@ -340,7 +340,7 @@ test("incompatible language or device fields explain the issue and cannot dial",
   ]) {
     const html = renderToStaticMarkup(<DirectCall survey={blocked} {...passive} />);
     expect(html).toContain(blocked.language === "Urdu" ? "supported language" : "device inputs");
-    expect(html).toContain('href="#studio/water"');
+    expect(html).toContain('href="/studio/water"');
     expect(html).not.toContain("Place paid call");
     expect(prepareCall(blocked, passive.request).submit("+15550100123", true)).toBeUndefined();
   }
@@ -463,14 +463,14 @@ test("the dashboard links surveys and individual calls without embedding answers
     ],
     live: true,
   });
-  expect(html).toContain('href="#studio/water"');
+  expect(html).toContain('href="/studio/water"');
   expect(html).toContain("Search surveys");
   expect(html).toContain("Recent responses<strong>1</strong>");
   expect(html).toContain('id="responses-water">1');
   expect(html).toContain('id="responses-other">0');
-  expect(html).toContain('href="#calls/one"');
+  expect(html).toContain('href="/calls/one"');
   expect(html).not.toContain("हैंडपंप");
-  expect(html).toContain('href="#calls/three"');
+  expect(html).toContain('href="/calls/three"');
   expect(html).not.toContain(example("English").questions[0] ?? "");
 });
 
@@ -482,11 +482,11 @@ test("overview limits recent surveys and links to the full list, history stays s
   };
   const overview = render(workspace);
   expect(overview).toContain("View all surveys");
-  expect(overview).not.toContain("#studio/5");
-  const surveys = render(workspace, "#surveys");
-  expect(surveys).toContain("#studio/5");
+  expect(overview).not.toContain("/studio/5");
+  const surveys = render(workspace, "/surveys");
+  expect(surveys).toContain("/studio/5");
   expect(surveys).not.toContain("No calls yet");
-  expect(render(workspace, "#calls")).not.toContain("Search surveys");
+  expect(render(workspace, "/calls")).not.toContain("Search surveys");
 });
 
 test("responses show the original questions, blank slots and the source of the answers", () => {
@@ -506,21 +506,21 @@ test("responses show the original questions, blank slots and the source of the a
   expect(row).not.toContain("Pump");
   expect(row).not.toContain("<details");
   expect(row).not.toContain("<svg");
-  expect(row).toContain(`href="#responses/tests/${item.id}"`);
-  expect(responseRoute(`#responses/tests/${item.id}`)).toEqual({ tests: true, testRunId: item.id });
-  expect(responseRoute("#responses/tests/invalid")).toBeUndefined();
+  expect(row).toContain(`href="/responses/tests/${item.id}"`);
+  expect(responseRoute(`/responses/tests/${item.id}`)).toEqual({ tests: true, testRunId: item.id });
+  expect(responseRoute("/responses/tests/invalid")).toBeUndefined();
   const html = renderToStaticMarkup(<TestRunDetails survey={survey} item={item} />);
   expect(html).toContain("No answer recorded");
   expect(html).toContain("Pump");
   expect(html).toContain("Service");
   expect(html).toContain("Q3");
-  expect(html).not.toContain("#responses/campaign/");
+  expect(html).not.toContain("/responses/campaign/");
 });
 
 test("a campaign response links to matching results and offers a way out of the filter", () => {
   const survey = { ...example("English"), id: "survey" };
   const campaignId = crypto.randomUUID();
-  const hash = `#responses/campaign/${campaignId}`;
+  const path = `/responses/campaign/${campaignId}`;
   const item = {
     id: "response",
     surveyId: survey.id,
@@ -535,11 +535,11 @@ test("a campaign response links to matching results and offers a way out of the 
   expect(row).toContain("North district");
   expect(row).toContain("Open call");
   expect(row).not.toContain("Pump");
-  expect(row).toContain(`href="${hash}"`);
+  expect(row).toContain(`href="${path}"`);
   expect(renderToStaticMarkup(<ResponseRow survey={survey} item={item} filtered />)).not.toContain(
-    hash,
+    path,
   );
-  const route = responseRoute(hash);
+  const route = responseRoute(path);
   expect(route).toEqual({ tests: false, campaignId });
   if (!route) throw new Error("Missing campaign route");
   const page = renderToStaticMarkup(
@@ -551,16 +551,16 @@ test("a campaign response links to matching results and offers a way out of the 
       }}
     />,
   );
-  expect(page).toContain('href="#responses/tests"');
+  expect(page).toContain('href="/responses/tests"');
   expect(page).toContain("Clear campaign filter");
   expect(page).not.toContain("Filter by survey");
-  expect(responseRoute("#responses")).toEqual({ tests: false });
-  expect(responseRoute("#responses/tests")).toEqual({ tests: true });
-  expect(responseRoute(`#studio/${survey.id}`)).toBeUndefined();
+  expect(responseRoute("/responses")).toEqual({ tests: false });
+  expect(responseRoute("/responses/tests")).toEqual({ tests: true });
+  expect(responseRoute(`/studio/${survey.id}`)).toBeUndefined();
   const empty = renderToStaticMarkup(<EmptyResponses tests={false} campaign survey={survey} />);
   expect(empty).toContain("No campaign responses yet");
   expect(empty).toContain(survey.title);
-  expect(empty).toContain('href="#studio/survey"');
+  expect(empty).toContain('href="/studio/survey"');
 });
 test("captured review responses count separately from empty connected calls and open by ID", () => {
   const survey = { ...example("English"), id: "review" };
@@ -587,17 +587,17 @@ test("captured review responses count separately from empty connected calls and 
       <ResponseRow survey={survey} item={{ ...call, finishedAt: null, campaignName: null }} />,
     ),
   ]) {
-    if (list === html) expect(list).toContain(`class="call-entry" href="#calls/${call.id}"`);
+    if (list === html) expect(list).toContain(`class="call-entry" href="/calls/${call.id}"`);
     else {
       expect(list).not.toContain("<details");
       expect(list).toContain("Open call");
       expect(list).toContain("Needs review");
-      expect(list).toContain(`class="call-open" href="#responses/call/${call.id}"`);
+      expect(list).toContain(`class="call-open" href="/responses/call/${call.id}"`);
     }
     expect(list).not.toContain('class="call-drawer"');
   }
-  expect(responseRoute(`#responses/call/${call.id}`)).toEqual({ tests: false, callId: call.id });
-  expect(responseRoute("#responses/call/invalid")).toBeUndefined();
+  expect(responseRoute(`/responses/call/${call.id}`)).toEqual({ tests: false, callId: call.id });
+  expect(responseRoute("/responses/call/invalid")).toBeUndefined();
 });
 
 test("history groups calls by survey and shows connection rates and review counts", () => {
@@ -623,19 +623,19 @@ test("history groups calls by survey and shows connection rates and review count
   ]);
   const html = render(
     { surveys: [survey, { ...survey, id: "other" }], calls, live: true },
-    "#calls",
+    "/calls",
   );
   expect(html).toContain("1 (50%)");
   expect(html).toContain("0 (0%)");
   expect(html).toContain('data-review="true">1');
-  expect(historyCallId(`#calls/${call.id}`)).toBe(call.id);
-  expect(historyCallId("#calls/limits")).toBeUndefined();
-  expect(historyCallId("#calls/invalid")).toBeUndefined();
+  expect(historyCallId(`/calls/${call.id}`)).toBe(call.id);
+  expect(historyCallId("/calls/limits")).toBeUndefined();
+  expect(historyCallId("/calls/invalid")).toBeUndefined();
 });
 test("only the dedicated limits page shows the opt-out form", () => {
   const agent = { phone: "+911234567890", version: 1, binding: "test" };
-  const html = render({ surveys: [], calls: [], live: true, liveAgent: agent }, "#calls");
-  expect(html).toContain('href="#calls/limits"');
+  const html = render({ surveys: [], calls: [], live: true, liveAgent: agent }, "/calls");
+  expect(html).toContain('href="/calls/limits"');
   expect(html).not.toContain("Number to block");
   const page = renderToStaticMarkup(
     <DispatchPanel agent={agent} request={passive.request} manage />,
@@ -648,11 +648,11 @@ test("call history loads playback with a link to the same call in Responses", ()
   const id = crypto.randomUUID();
   const props = { id, surveys: [], request: passive.request, onConfirmed: () => {} };
   const history = renderToStaticMarkup(<CallViewer {...props} fromHistory />);
-  expect(history).toContain('href="#calls"');
-  expect(history).toContain(`href="#responses/call/${id}"`);
+  expect(history).toContain('href="/calls"');
+  expect(history).toContain(`href="/responses/call/${id}"`);
   expect(history).toContain('class="call-loader"');
   expect(history).toContain('role="status"');
   const response = renderToStaticMarkup(<CallViewer {...props} />);
-  expect(response).toContain('href="#responses"');
+  expect(response).toContain('href="/responses"');
   expect(response).not.toContain("View responses");
 });

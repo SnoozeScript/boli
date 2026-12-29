@@ -50,7 +50,7 @@ test("campaign history distinguishes connections from responses and links empty 
   for (const responses of [0, 1, 2]) {
     const html = renderToStaticMarkup(<CampaignStats campaign={{ ...campaign, responses }} />);
     expect(html).toContain("2 connected");
-    expect(html).toContain(`href="#responses/campaign/${campaign.id}"`);
+    expect(html).toContain(`href="/responses/campaign/${campaign.id}"`);
     expect(html).toContain(responses === 1 ? ">1 response</a>" : `>${responses} responses</a>`);
   }
 });
@@ -283,7 +283,7 @@ test("campaign translation requires a provider, explicit translation and a saved
     onSurvey: () => {},
   };
   const missing = renderToStaticMarkup(<CampaignTranslation {...props} enabled={false} />);
-  expect(missing).toContain('href="#models"');
+  expect(missing).toContain('href="/models"');
   expect(missing).not.toContain("<button");
   const ready = renderToStaticMarkup(<CampaignTranslation {...props} enabled />);
   expect(ready).toContain("Model charges may apply.");

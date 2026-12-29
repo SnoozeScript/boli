@@ -82,7 +82,7 @@ export default defineConfig({
         });
         // Match the public player route before Vite falls back to the main app.
         server.middlewares.use((req, res, next) => {
-          if (/^\/docs(?:\/(?:index\.html)?)?(?:\?|$)/.test(req.url ?? "")) {
+          if (/^\/docs(?:\/(?:index\.html|[\w-]+)?)?(?:\?|$)/.test(req.url ?? "")) {
             const page = join(server.config.publicDir, "docs/index.html");
             res.setHeader("Content-Type", "text/html; charset=utf-8");
             res.setHeader("Cache-Control", "no-cache");

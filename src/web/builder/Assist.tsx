@@ -595,7 +595,7 @@ export function Assist({
     return (
       <a
         className={style}
-        href="#models"
+        href="/models"
         target={pageLabel ? undefined : "_blank"}
         rel="noreferrer"
       >

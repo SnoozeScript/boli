@@ -35,7 +35,7 @@ bun run dev
 Check that [the health endpoint](http://localhost:5173/api/health) returns `"status":"ready"`. Open [localhost:5173](http://localhost:5173). Vite forwards `/api` to Bun on port 3309. PostgreSQL 17 listens on the loopback interface on port 55439. Bun applies pending migrations before accepting requests. `bun run dev` starts the API and Vite. For the background worker, use a second terminal with `bun src/server/worker.ts` or run the [full local stack](#run-the-production-image-locally).
 
 1. Sign up using a test email address and a password of at least ten characters.
-2. Open [Blank survey](http://localhost:5173/#studio), choose **Survey language** and add up to ten questions of your own.
+2. Open [Blank survey](http://localhost:5173/studio), choose **Survey language** and add up to ten questions of your own.
 3. Save the survey, return to **Dashboard** and reopen it. Sign out and sign back in to check persistence.
 
 To stop, press `Ctrl+C` and run `docker compose -f compose.yml -f compose.local.yml stop db`. This keeps the database volume. To restart, repeat the PostgreSQL and development server commands above.
@@ -104,7 +104,7 @@ The browser extracts text locally. Only the extracted text accompanies your mess
 ### Personal models
 
 1. Create a subscription key in [Sarvam Dashboard → API Keys](https://dashboard.sarvam.ai/) and copy it at creation time. See [Sarvam authentication](https://docs.sarvam.ai/api-reference/authentication).
-2. Open [AI models](https://boli.snoozescript.dev/#models) in Boli’s sidebar and choose **Add provider**. In **Provider config**, select **Sarvam**, enter a **Display name** and paste your subscription key into **API key**.
+2. Open [AI models](https://boli.snoozescript.dev/models) in Boli’s sidebar and choose **Add provider**. In **Provider config**, select **Sarvam**, enter a **Display name** and paste your subscription key into **API key**.
 3. Choose **Load models** and select an available chat model, or enter its **Model ID**. Selecting a model fills only the ID. Choose **Test connection** to send a short, potentially billable request. After **Connection verified**, choose **Save**. Each account can save up to 20 profiles.
 4. Check **Assistant default** and **Voice and translation key**. Choose **Save changes** if you update either. Reopen a saved survey and [add a language](#language-support) to check translation access.
 
@@ -265,10 +265,10 @@ Each new Boli account starts without a caller line. Personal connections use `su
 
 ### Set up your agent
 
-Open [Voice Agents](https://boli.snoozescript.dev/#voice). New connections start with **Create agent → Add prompts → Set voice → Connect**. No survey is required. If you already have a committed agent, choose **I already have an agent** to [link the workspace](#link-the-workspace).
+Open [Voice Agents](https://boli.snoozescript.dev/voice). New connections start with **Create agent → Add prompts → Set voice → Connect**. No survey is required. If you already have a committed agent, choose **I already have an agent** to [link the workspace](#link-the-workspace).
 
 1. **Create agent.** Open [Sarvam → Agents](https://indus.sarvam.ai/samvaad/build/my-agents) in a second tab. Choose your workspace and **Create from scratch**. Enter a name and choose **Create agent**.
-2. **Add prompts.** Open the [agent prompts](https://boli.snoozescript.dev/docs/#prompts) and configure these fields in Sarvam.
+2. **Add prompts.** Open the [agent prompts](https://boli.snoozescript.dev/docs/prompts) and configure these fields in Sarvam.
 
    - Under **Variables → Input variables**, add `survey_title` and `survey_questions` separately. Leave both defaults blank and enable **Include in context**.
    - Under **Variables → Output variables**, add `survey_answers` as a **String** and paste the **survey_answers extraction** prompt.
@@ -279,10 +279,10 @@ Open [Voice Agents](https://boli.snoozescript.dev/#voice). New connections start
 
 ### Link the workspace
 
-Hosted installations need HTTPS and a persistent `SARVAM_DISPATCH_KEY`. The default local installation shows a preview. To verify a personal agent on your own development machine, set `NODE_ENV=development`, `HOST=127.0.0.1`, `PUBLIC_URL=http://localhost:5173` and `LIVE_CALLS=false` in the local server environment. Generate a dedicated secret once with `openssl rand -hex 32`, store it as `SARVAM_DISPATCH_KEY` in your private local environment and restart `bun run dev`. Open [Voice Agents](http://localhost:5173/#voice) using that same origin. Verification contacts Sarvam and saves the connection encrypted in the local database. Outbound calls and microphone rehearsal require the HTTPS deployment.
+Hosted installations need HTTPS and a persistent `SARVAM_DISPATCH_KEY`. The default local installation shows a preview. To verify a personal agent on your own development machine, set `NODE_ENV=development`, `HOST=127.0.0.1`, `PUBLIC_URL=http://localhost:5173` and `LIVE_CALLS=false` in the local server environment. Generate a dedicated secret once with `openssl rand -hex 32`, store it as `SARVAM_DISPATCH_KEY` in your private local environment and restart `bun run dev`. Open [Voice Agents](http://localhost:5173/voice) using that same origin. Verification contacts Sarvam and saves the connection encrypted in the local database. Outbound calls and microphone rehearsal require the HTTPS deployment.
 
 1. In [Deploy with code → Batch outbound calling](https://indus.sarvam.ai/samvaad/deploy/with-code/recipes/campaigns), select **Agent**, **Version**, **Connection** and **Phone number** under **Quickstart**. Selecting the phone number fills the remaining placeholders. If there is no line to choose, [connect an outbound number](https://docs.sarvam.ai/voice-agents/deploy/telephony) or contact your workspace owner. Boli needs the line details even for personal rehearsal.
-2. Read the generated request without running it. In [Boli → Voice Agents](https://boli.snoozescript.dev/#voice), copy the following values. Enter the recipient later in the call form.
+2. Read the generated request without running it. In [Boli → Voice Agents](https://boli.snoozescript.dev/voice), copy the following values. Enter the recipient later in the call form.
 
    | Boli field | Value from Sarvam |
    | --- | --- |
@@ -299,7 +299,7 @@ Hosted installations need HTTPS and a persistent `SARVAM_DISPATCH_KEY`. The defa
 
 ### Change calling settings
 
-1. Open [Voice Agents](https://boli.snoozescript.dev/#voice). On the **Connected** summary, choose **Calling settings**.
+1. Open [Voice Agents](https://boli.snoozescript.dev/voice). On the **Connected** summary, choose **Calling settings**.
 2. Adjust **Daily recipient limit (IST)** or turn **Enable paid calls on my Sarvam line** on or off. Keep paid calls off for previews.
 3. Choose **Save settings**. Check the updated limit and paid call status on the summary. These settings apply only to your Boli account. You can change them without re-entering your workspace key.
 
@@ -307,7 +307,7 @@ To change your agent, version or phone line, choose **Edit connection**. Leave t
 
 ### Optional checks with your own survey
 
-1. Open a [saved survey](https://boli.snoozescript.dev/#surveys) in an eligible saved language. If the list is empty, [create a survey](https://boli.snoozescript.dev/#studio) and save it. If needed, [add a calling language](#language-support).
+1. Open a [saved survey](https://boli.snoozescript.dev/surveys) in an eligible saved language. If the list is empty, [create a survey](https://boli.snoozescript.dev/studio) and save it. If needed, [add a calling language](#language-support).
 2. To check branching and extraction in Sarvam Chat, open **Tools → Agent setup → 3. Test the questionnaire** in the survey inspector. Copy `survey_title` and `survey_questions` into Sarvam’s **Test Agent → Chat → Setup**. Compare **Output variables → Survey answers** with your [answer map](#check-the-answer-map). Console tests stay separate from Boli’s **Responses**.
 3. To check spoken language switching and voice quality after connecting, choose **Try the agent → Sarvam agent**. Check the version, starting language and **Agent prompt** mode. **Start rehearsal** sends the survey and microphone audio to Sarvam and may incur charges. Use sample data. Ask to switch languages mid-survey and try a correction. Refuse participation in a separate rehearsal. No phone response should appear.
 4. Keep paid calls off. In **Tools → Call campaigns**, enter the fictional number `+12025550123`, choose **Direct call → Review calls**, check for **1 unique recipient** and close the preview. For live testing with a consenting recipient, follow [Verify a call](#verify-a-call).
@@ -316,7 +316,7 @@ To change your agent, version or phone line, choose **Edit connection**. Leave t
 
 Changing a Boli snippet leaves earlier Sarvam versions unchanged. If your agent includes unit words in an integer field, update its extraction prompt.
 
-1. Open [the prompt guide](https://boli.snoozescript.dev/docs/#prompts) from **Voice Agents → Setup guide**. Copy **survey_answers extraction**.
+1. Open [the prompt guide](https://boli.snoozescript.dev/docs/prompts) from **Voice Agents → Setup guide**. Copy **survey_answers extraction**.
 2. In the Sarvam agent’s editable draft, open **Variables → Output variables**. On the `survey_answers` row, choose **Row actions → Edit**. Replace **Extraction Prompt**, keep **String** as the data type and choose **Save Changes**. If the agent instructions also need updating, paste **Agent prompt** and reinsert both inputs using the **@** picker.
 3. In the draft menu choose **Commit agent**, enter a version note and choose **Commit**. Select the committed version. You can [check extraction using your own survey](#optional-checks-with-your-own-survey).
 4. Resolve pending calls and campaigns before changing the connection. In Boli, choose **Voice Agents → Edit connection**, update **Agent version** to the new integer, leave the key blank to reuse the saved workspace key and choose **Verify and save**. Check the new version in **Try the agent → Sarvam agent**.

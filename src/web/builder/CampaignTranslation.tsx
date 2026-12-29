@@ -92,7 +92,7 @@ export function CampaignTranslation({
     return (
       <div className="campaign-setup">
         {t("Add a Sarvam model to enable voice and translation.")}{" "}
-        <a href="#models" className="return-link">
+        <a href="/models" className="return-link">
           {t("Set up AI models")}
         </a>
       </div>

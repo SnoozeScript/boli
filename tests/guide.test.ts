@@ -34,16 +34,17 @@ test("the setup guide and README point to reachable guide sections", () => {
   expect(new Set(ids).size).toBe(ids.length);
   for (const section of ["voice", "prompts", "settings", "check-agent", "connect", "calls"]) {
     expect(ids).toContain(section);
-    expect(guide).toContain(`href="#${section}"`);
+    expect(guide).toContain(`href="/docs/${section}"`);
   }
-  for (const [, target] of guide.matchAll(/href="#([^"]+)"/g)) expect(ids).toContain(target);
-  for (const [, target] of readme.matchAll(/boli\.snoozescript\.dev\/docs\/#([\w-]+)/g))
+  for (const [, target] of guide.matchAll(/<a[^>]*href="\/docs\/([^"]+)"/g))
+    expect(ids).toContain(target);
+  for (const [, target] of readme.matchAll(/boli\.snoozescript\.dev\/docs\/([\w-]+)/g))
     expect(ids).toContain(target);
 });
 
 test("the public guide embeds only the three reusable agent prompts", () => {
   expect(guide).not.toContain("%%BOLI_");
-  expect(guide).toContain('href="/#voice"');
+  expect(guide).toContain('href="/voice"');
   for (const value of Object.values(agentPrompts()))
     expect(guide).toContain(`<code>${value}</code>`);
   expect(guide).not.toContain("survey_turn");
@@ -68,15 +69,15 @@ test("the GitHub and star icons are visible before the count loads", () => {
 
 test("guide topics, footer links and the Hindi demo work from the docs path", () => {
   const topics = guide.match(/<nav[\s\S]*?<\/nav>/)?.[0] ?? "";
-  const targets = [...topics.matchAll(/href="#([^"]+)"/g)].map((match) => match[1]);
+  const targets = [...topics.matchAll(/href="\/docs\/([^"]+)"/g)].map((match) => match[1]);
   expect(targets).toEqual([...guide.matchAll(/<section id="([^"]+)"/g)].map((match) => match[1]));
   expect(guide).toContain('class="topic-pager"');
   expect(guide).toContain('src="/demo/feedback.mp4"');
   expect(guide).toContain('src="/demo/feedback-hi.vtt"');
   const footer = guide.split("<footer")[1];
-  expect(footer).toContain('href="#start">Docs</a>');
+  expect(footer).toContain('href="/docs/start">Docs</a>');
   expect(footer).not.toMatch(/Troubleshooting|Watch demo|Tools|Get started|GitHub/);
-  for (const path of ["/#home", "#start"]) expect(footer).toContain(`href="${path}"`);
+  for (const path of ["/", "/docs/start"]) expect(footer).toContain(`href="${path}"`);
 });
 
 test("the local setup excerpt matches the checked-in development defaults", async () => {
@@ -94,7 +95,7 @@ test("the local setup excerpt matches the checked-in development defaults", asyn
 
 test("deployment steps and checks are available within local setup", () => {
   expect(local).not.toContain("SETUP.md");
-  expect(local).toContain('href="#deployment"');
+  expect(local).toContain('href="/docs/deployment"');
   for (const step of ["tests", "environment", "release", "https", "worker", "check"])
     expect(local).toContain(`id="deployment-${step}"`);
   expect(local).toContain("bun deploy/revision.ts");

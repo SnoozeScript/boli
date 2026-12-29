@@ -368,7 +368,7 @@ export default function Studio({
       <div className="app-bar builder-bar">
         <div className="builder-id">
           <ActionTip label={t("Back to surveys")}>
-            <a href="#surveys" className="icon" aria-label={t("Back to surveys")}>
+            <a href="/surveys" className="icon" aria-label={t("Back to surveys")}>
               <ArrowLeft />
             </a>
           </ActionTip>
@@ -851,7 +851,7 @@ export default function Studio({
                   {assistant !== "Sarvam" && (
                     <p className="validation">
                       {t("For translations and speech, connect Sarvam in")}{" "}
-                      <a className="return-link" href="#models">
+                      <a className="return-link" href="/models">
                         {t("AI models")}
                       </a>
                       .

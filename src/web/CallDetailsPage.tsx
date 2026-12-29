@@ -22,10 +22,10 @@ import { AnswerList, surveyAnswers } from "./Records";
 import { reviewDraft, translatedDraft, unmatchedChoice } from "./review-choices";
 import "./call-details.css";
 
-export const historyCallId = (hash: string) =>
-  /^#calls\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(hash)?.[1];
+export const historyCallId = (path: string) =>
+  /^\/calls\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(path)?.[1];
 
-export const callHref = (id: string) => `#responses/call/${id}`;
+export const callHref = (id: string) => `/responses/call/${id}`;
 export const callStatus = (call: Pick<Call, "quality" | "confirmedAt">) =>
   call.confirmedAt
     ? "Confirmed"
@@ -238,14 +238,14 @@ export function CallViewer({ agent, id, surveys, request, onConfirmed, fromHisto
   return (
     <main className="call-view" data-history={fromHistory}>
       <header>
-        <a href={fromHistory ? "#calls" : "#responses"}>
+        <a href={fromHistory ? "/calls" : "/responses"}>
           <ArrowLeft />
           {t(fromHistory ? "Call history" : "Responses")}
         </a>
         {fromHistory ? (
           <a href={callHref(id)}>{t("View responses")}</a>
         ) : (
-          source && !source.deletedAt && <a href={`#studio/${source.id}`}>{t("Open survey")}</a>
+          source && !source.deletedAt && <a href={`/studio/${source.id}`}>{t("Open survey")}</a>
         )}
       </header>
       {error && (
@@ -279,7 +279,7 @@ export function CallViewer({ agent, id, surveys, request, onConfirmed, fromHisto
                 {call.attempts.map((a, i) => (
                   <a
                     key={a.id}
-                    href={`#calls/${a.id}`}
+                    href={`/calls/${a.id}`}
                     aria-current={a.id === call.id ? "page" : undefined}
                   >
                     <b>
@@ -363,7 +363,7 @@ export function CallViewer({ agent, id, surveys, request, onConfirmed, fromHisto
                 )}
               </dl>
               {call.campaignId && (
-                <a href={`#responses/campaign/${call.campaignId}`}>
+                <a href={`/responses/campaign/${call.campaignId}`}>
                   {t("View campaign responses")}
                 </a>
               )}

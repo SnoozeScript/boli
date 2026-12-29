@@ -19,25 +19,18 @@ export function GitHubMark() {
 }
 
 export function SiteFooter({ docs = false, t = (key) => key }: Props) {
-  const app = docs ? "/" : "";
   const repo = "https://github.com/SnoozeScript/boli";
   return (
     <footer className="site-footer">
       <div className="footer-grid">
         <div className="footer-intro">
-          <a
-            href={`${app}#home`}
-            className="footer-logo"
-            aria-label={t("Boli home")}
-            lang="en"
-            dir="ltr"
-          >
+          <a href="/" className="footer-logo" aria-label={t("Boli home")} lang="en" dir="ltr">
             <img src="/favicon.svg" width="30" height="30" alt="" loading="lazy" /> Boli
           </a>
           <p>{t("Surveys you can answer by phone.")}</p>
         </div>
         <nav className="footer-group" aria-label={t("Resources")}>
-          <a href={docs ? "#start" : "/docs/"}>Docs</a>
+          <a href={docs ? "/docs/start" : "/docs/"}>Docs</a>
           <a href={`${repo}/issues`}>{t("Report an issue")}</a>
         </nav>
       </div>

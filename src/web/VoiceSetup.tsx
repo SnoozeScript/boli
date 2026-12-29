@@ -162,7 +162,7 @@ function SetVoice({ language }: Pick<Greeting, "language">) {
           background to <strong>No sound</strong>. Allow interruptions. Regenerate and save
           translations for the greeting and reminders.
         </p>
-        <a className="return-link" href="/docs/#settings" target="_blank" rel="noreferrer">
+        <a className="return-link" href="/docs/settings" target="_blank" rel="noreferrer">
           Voice and reminder settings <ArrowUpRight />
         </a>
       </div>

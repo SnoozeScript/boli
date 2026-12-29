@@ -79,7 +79,7 @@ test("survey assistant is an inline panel with composer and disclosed model", ()
   expect(html).toContain('data-value="auto"');
   expect(html).toContain("Question writer");
   expect(html).toContain("assistant · models.example.com");
-  expect(html).toContain('href="#models"');
+  expect(html).toContain('href="/models"');
 });
 
 test("the builder composer shows the survey title regardless of the selected question", () => {

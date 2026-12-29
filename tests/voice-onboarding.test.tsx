@@ -68,7 +68,7 @@ test("connection preview disables credentials and saving, fresh profiles start w
   const ready = render(true);
   expect(ready).not.toContain("Preview only");
   expect(ready).toContain("phone_numbers");
-  expect(ready).not.toContain('href="#models"');
+  expect(ready).not.toContain('href="/models"');
   expect(ready).not.toContain("Translation uses");
   expect(ready).toContain("Verify and save");
   expect(ready).toContain("sends a test request to Sarvam without dialing");
@@ -102,7 +102,7 @@ test("a saved connection focuses on the agent and next action without exposing c
     "1 recipient",
     "Edit connection",
     "Open surveys",
-    'href="#surveys"',
+    'href="/surveys"',
   ])
     expect(html).toContain(label);
   for (const hidden of [

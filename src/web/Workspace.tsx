@@ -35,6 +35,7 @@ import { Dashboard } from "./Dashboard";
 import { CallPreviewNotice } from "./DirectCall";
 import { DispatchPanel } from "./DispatchPanel";
 import { useTranslation } from "./Language";
+import { navigate } from "./navigation";
 import { ResponsesPage, responseRoute } from "./ResponsesPage";
 import { preloadStudio, Studio, StudioLoader } from "./StudioLoader";
 import { VoiceConnection } from "./VoiceConnection";
@@ -83,8 +84,8 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
     });
   }
   const historyFilter = useState("");
-  const studio = page.startsWith("#studio");
-  const id = page.split("/")[1];
+  const studio = page.startsWith("/studio");
+  const id = page.split("/")[2];
   const existing = workspace?.surveys.find((s) => s.id === id);
   const missingId = studio && id && !existing ? id : undefined;
   const [notFound, setNotFound] = useState<string>();
@@ -173,7 +174,7 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
   }
   if (!workspace || (missingId && missingId !== notFound)) {
     if (studio && !message) return <StudioLoader />;
-    if (!message && page.startsWith("#calls"))
+    if (!message && page.startsWith("/calls"))
       return (
         <main className="waiting">
           <CallLoader label={t("Loading your workspace…")} />
@@ -196,7 +197,7 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
       </main>
     );
   }
-  if (page === "#voice")
+  if (page === "/voice")
     return (
       <VoiceConnection
         request={request}
@@ -207,10 +208,10 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
         }}
       />
     );
-  if (page === "#calls/limits")
+  if (page === "/calls/limits")
     return (
       <main className="workspace dispatch-page">
-        <a className="return-link" href="#calls">
+        <a className="return-link" href="/calls">
           ← {t("Call history")}
         </a>
         <h2>{t("Calling limits and opt-outs")}</h2>
@@ -243,7 +244,7 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
   if (responses)
     return (
       <ResponsesPage
-        key={responses.tests ? "#responses/tests" : page}
+        key={responses.tests ? "/responses/tests" : page}
         {...responses}
         surveys={workspace.surveys.concat(workspace.deletedSurveys ?? [])}
         request={request}
@@ -253,7 +254,7 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
     return (
       <main className="waiting">
         <p>{t("Survey not found.")}</p>
-        <a className="cta" href="#dashboard">
+        <a className="cta" href="/dashboard">
           {t("Return to dashboard")}
         </a>
       </main>
@@ -295,7 +296,7 @@ export function WorkspacePage({ page, seed }: { page: string; seed?: Form }) {
           agent={workspace.liveAgent}
           onSave={(survey) => {
             upsertSurvey(survey);
-            location.replace(`#studio/${survey.id}`);
+            navigate(`/studio/${survey.id}`, { replace: true });
           }}
           onUpdate={updateCall}
         />

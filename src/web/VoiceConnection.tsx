@@ -166,7 +166,7 @@ export function ConnectionSummary({
               <SlidersHorizontal aria-hidden="true" /> Calling settings
             </button>
           )}
-          <a className="cta" href="#surveys">
+          <a className="cta" href="/surveys">
             Open surveys <ArrowRight aria-hidden="true" />
           </a>
         </div>
@@ -372,7 +372,7 @@ export function VoiceConnection({
         <h1 ref={heading} tabIndex={-1}>
           {editing ? "Edit connection" : "Sarvam Voice Agents"}
         </h1>
-        <a className="return-link" target="_blank" rel="noreferrer" href="/docs/#voice">
+        <a className="return-link" target="_blank" rel="noreferrer" href="/docs/voice">
           <BookOpen />
           Setup guide
         </a>
@@ -412,7 +412,7 @@ export function VoiceConnection({
               ? "Check calling limits and opt-outs before placing a call."
               : "Live calling is off."}
           </p>
-          <a href="#calls" className="return-link">
+          <a href="/calls" className="return-link">
             {t("Call history")}
           </a>
         </section>
@@ -553,7 +553,7 @@ export function ConnectionForm({
           <section className="voice-preview">
             <h2>Preview only</h2>
             <p>Key entry and saving require HTTPS and a persistent dispatch key on the server.</p>
-            <a className="return-link" href="/docs/#connect" target="_blank" rel="noreferrer">
+            <a className="return-link" href="/docs/connect" target="_blank" rel="noreferrer">
               Connection guide <ArrowUpRight />
             </a>
           </section>
@@ -585,7 +585,7 @@ export function ConnectionForm({
                 </a>
                 . In <strong>Quickstart</strong>, select your agent, committed version, connection
                 and number. Copy the{" "}
-                <a className="return-link" href="/docs/#connect" target="_blank" rel="noreferrer">
+                <a className="return-link" href="/docs/connect" target="_blank" rel="noreferrer">
                   example request values
                 </a>
                 . Running it could start a campaign.

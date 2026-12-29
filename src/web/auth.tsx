@@ -184,7 +184,7 @@ export function Login({ signup }: { signup: boolean }) {
           </fieldset>
           <p>
             {signup ? t("Already have an account?") : t("New to Boli?")}{" "}
-            <a href={signup ? "#signin" : "#signup"}>
+            <a href={signup ? "/signin" : "/signup"}>
               {signup ? t("Sign in") : t("Create an account")}
             </a>
           </p>

@@ -63,6 +63,7 @@ import {
 import { DispatchPanel } from "./DispatchPanel";
 import { Dropdown } from "./Dropdown";
 import { surveyOptions, useInterfaceLocale, useTranslation } from "./Language";
+import { navigate } from "./navigation";
 import { Records, SurveyFilter } from "./Records";
 import { SetAssistantView, StartSurvey, Toolbar } from "./Sidebar";
 import { preloadStudio } from "./StudioLoader";
@@ -201,10 +202,10 @@ export function Dashboard({
   const t = useTranslation();
 
   const uiLocale = useInterfaceLocale();
-  const overview = page === "#dashboard";
+  const overview = page === "/dashboard";
   const { surveys, calls, deletedSurveys = [] } = workspace;
   const [removing, setRemoving] = useState<string>();
-  const showStarter = overview || (page === "#surveys" && !surveys.length);
+  const showStarter = overview || (page === "/surveys" && !surveys.length);
   const [sort, setSort] = useState<SurveySort>();
   const [search, setSearch] = useState("");
   const setView = useContext(SetAssistantView);
@@ -214,7 +215,7 @@ export function Dashboard({
   const historySurveys = surveys.concat(deletedSurveys);
   const byId = new Map(historySurveys.map((s) => [s.id, s]));
   const callSurvey =
-    page === "#calls" && historySurveys.length > 1 && byId.has(callFilter) ? callFilter : "";
+    page === "/calls" && historySurveys.length > 1 && byId.has(callFilter) ? callFilter : "";
   useLayoutEffect(() => {
     if (callSurvey) setView?.({ page: "Call history", surveyId: callSurvey });
     else if (search.trim())
@@ -274,7 +275,7 @@ export function Dashboard({
   const selected = workspace.live && calling && surveys.find((s) => s.id === calling);
   const create = (
     <a
-      href="#studio"
+      href="/studio"
       className={showStarter ? "blank-survey" : "cta"}
       onPointerEnter={preloadStudio}
       onFocus={preloadStudio}
@@ -286,7 +287,7 @@ export function Dashboard({
   return (
     <main className="workspace dashboard" data-overview={overview}>
       <Toolbar>
-        {page === "#calls" && surveys.length > 0 ? (
+        {page === "/calls" && surveys.length > 0 ? (
           <button
             type="button"
             className="cta"
@@ -328,12 +329,12 @@ export function Dashboard({
           <SurveyStarter first={!historySurveys.length} />
           {!surveys.length && !workspace.live && !workspace.callPause && (
             <div className="starter-voice">
-              <a href="#voice" className="return-link">
+              <a href="/voice" className="return-link">
                 <AudioLines aria-hidden="true" />
                 {t("Connect Sarvam Voice Agents")}
                 <ArrowRight aria-hidden="true" />
               </a>
-              <a href="/docs/#voice" target="_blank" rel="noreferrer" className="return-link">
+              <a href="/docs/voice" target="_blank" rel="noreferrer" className="return-link">
                 {t("Setup guide")} ↗
               </a>
             </div>
@@ -354,7 +355,7 @@ export function Dashboard({
                 </button>
               </div>
               <div className="stats">
-                <a href="#surveys">
+                <a href="/surveys">
                   <Files aria-hidden="true" />
                   {t("Saved surveys")}
                   <strong>{surveys.length}</strong>
@@ -364,7 +365,7 @@ export function Dashboard({
                   {t("Languages")}
                   <strong>{new Set(surveys.flatMap(surveyLanguages)).size}</strong>
                 </div>
-                <a href="#responses">
+                <a href="/responses">
                   <MessageSquareText aria-hidden="true" />
                   {reviewTotal ? (
                     <div>
@@ -383,7 +384,7 @@ export function Dashboard({
           )}
         </div>
       )}
-      {(overview || page === "#surveys") && surveys.length > 0 && (
+      {(overview || page === "/surveys") && surveys.length > 0 && (
         <section className="history survey-history">
           <div className="row">
             <h2 id="survey-list-title">
@@ -457,7 +458,7 @@ export function Dashboard({
                     <tr key={s.id} onPointerEnter={preloadStudio}>
                       <th scope="row">
                         <a
-                          href={`#studio/${s.id}`}
+                          href={`/studio/${s.id}`}
                           onFocus={preloadStudio}
                           aria-label={`${s.title}, ${versions.join(", ")}, ${questions}`}
                           aria-describedby={`responses-${s.id}`}
@@ -495,7 +496,7 @@ export function Dashboard({
                           disabled={busy}
                           onFocus={preloadStudio}
                           onClick={() => {
-                            window.location.hash = `studio/${s.id}`;
+                            navigate(`/studio/${s.id}`);
                           }}
                         >
                           <SquarePen aria-hidden="true" />
@@ -549,16 +550,16 @@ export function Dashboard({
             </table>
           </div>
           {overview && surveys.length > 5 && !query && (
-            <a className="view-all" href="#surveys">
+            <a className="view-all" href="/surveys">
               {t("View all surveys")}
             </a>
           )}
         </section>
       )}
-      {page !== "#calls" && (
+      {page !== "/calls" && (
         <SurveyTrash
           surveys={deletedSurveys}
-          showList={page === "#trash"}
+          showList={page === "/trash"}
           removing={surveys.find((s) => s.id === removing)}
           close={() => setRemoving(undefined)}
           request={request}
@@ -566,13 +567,13 @@ export function Dashboard({
           busy={busy}
         />
       )}
-      {page === "#calls" && workspace.liveAgent && (
+      {page === "/calls" && workspace.liveAgent && (
         <DispatchPanel agent={workspace.liveAgent} request={request} />
       )}
-      {page === "#calls" && !workspace.live && (
+      {page === "/calls" && !workspace.live && (
         <CallPreviewNotice callPause={workspace.callPause} />
       )}
-      {(page === "#calls" || (overview && calls.length > 0)) && (
+      {(page === "/calls" || (overview && calls.length > 0)) && (
         <section className="history">
           <div className="row">
             <h2>{overview ? t("Recent calls") : t("Latest 100 calls")}</h2>
@@ -602,7 +603,7 @@ export function Dashboard({
                   {t("All surveys")}
                 </button>
               ) : (
-                <a href="#surveys" className="cta">
+                <a href="/surveys" className="cta">
                   {t("View surveys")}
                 </a>
               )}
@@ -614,7 +615,7 @@ export function Dashboard({
                 const attempt = call.attempts?.findIndex((a) => a.id === call.id) ?? -1;
                 const at = call.attempts?.[attempt]?.at ?? call.createdAt;
                 const entry = (
-                  <a key={call.id} className="call-entry" href={`#calls/${call.id}`}>
+                  <a key={call.id} className="call-entry" href={`/calls/${call.id}`}>
                     <div>
                       <b dir="auto">{survey?.title ?? t("Survey")}</b>
                       <small>
@@ -678,7 +679,7 @@ export function Dashboard({
             </Records>
           )}
           {overview && calls.length > 5 && (
-            <a className="view-all" href="#calls">
+            <a className="view-all" href="/calls">
               {t("View call history")}
             </a>
           )}

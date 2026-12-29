@@ -121,7 +121,7 @@ export function DispatchPanel({
       )}
       {failed && <p role="alert">{t("Couldn’t verify outbound status.")}</p>}
       {!manage ? (
-        <a className="dispatch-link" href="#calls/limits">
+        <a className="dispatch-link" href="/calls/limits">
           {t("Calling limits and opt-outs")} <ChevronRight size={16} aria-hidden="true" />
         </a>
       ) : (

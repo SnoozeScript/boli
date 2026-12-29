@@ -70,7 +70,7 @@ export const pages = {
   },
   "Voice Agents": {
     description:
-      "Voice Agents connects a personal Sarvam workspace key to a committed agent and outbound number. Use survey_answers extraction. Keep paid calling off until rehearsal. Never ask for a secret in chat. The setup guide is at /docs/#voice.",
+      "Voice Agents connects a personal Sarvam workspace key to a committed agent and outbound number. Use survey_answers extraction. Keep paid calling off until rehearsal. Never ask for a secret in chat. The setup guide is at /docs/voice.",
     suggestions: ["How do I set up voice?", "How do I test the call?", "Where do I see answers?"],
   },
   Account: {

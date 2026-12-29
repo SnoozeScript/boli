@@ -8,7 +8,7 @@ const groups = Array.from(document.querySelectorAll(".group"));
 const outline = document.querySelector(".outline");
 const entries = outline.querySelector("div");
 const links = Array.from(document.querySelectorAll(".guide-menu a"));
-const sections = links.map((link) => document.querySelector(link.hash));
+const sections = links.map((link) => document.getElementById(link.pathname.slice(6)));
 const topics = document.querySelector(".topics");
 const menu = document.querySelector(".guide-menu");
 const mobile = matchMedia("(max-width: 800px)");
@@ -35,7 +35,7 @@ function buildOutline(section) {
   entries.replaceChildren();
   for (const item of headings) {
     const entry = document.createElement("a");
-    entry.href = `#${item.id}`;
+    entry.href = `/docs/${item.id}`;
     if (item.matches("h4")) entry.className = "subheading";
     const summary = item.querySelector("summary");
     entry.textContent = summary?.firstChild.textContent.trim() ?? item.textContent;
@@ -46,7 +46,10 @@ function buildOutline(section) {
 window.addEventListener("scroll", highlightHeading);
 window.addEventListener("resize", highlightHeading);
 function showTopic() {
-  const target = document.getElementById(location.hash.slice(1));
+  const legacy = location.hash.slice(1);
+  if (/^[\w-]+$/.test(legacy) && document.getElementById(legacy))
+    history.replaceState(null, "", `/docs/${legacy}${location.search}`);
+  const target = document.getElementById(location.pathname.slice(6));
   const section = target?.closest("main > section") ?? sections[0];
   const current = sections.indexOf(section);
   sections.forEach((item, index) => {
@@ -79,7 +82,7 @@ function showTopic() {
     const destination = links[index];
     if (!destination) continue;
     const entry = document.createElement("a");
-    entry.href = destination.hash;
+    entry.href = destination.pathname;
     entry.rel = rel;
     const direction = document.createElement("small");
     direction.textContent = label;
@@ -87,21 +90,33 @@ function showTopic() {
     pager.append(entry);
   }
   pager.hidden = false;
-  // Nested links may have been hidden when the browser tried to scroll to the hash.
   if (target && target !== section) target.scrollIntoView({ block: "start" });
   else window.scrollTo(0, 0);
   highlightHeading();
 }
 showTopic();
-window.addEventListener("hashchange", showTopic);
+window.addEventListener("popstate", showTopic);
 function expand(open) {
   topics.setAttribute("aria-expanded", String(open));
 }
 topics.addEventListener("click", () => expand(topics.getAttribute("aria-expanded") !== "true"));
 document.addEventListener("click", (event) => {
   if (!menu.contains(event.target) && event.target !== search) expand(false);
-  const anchor = event.target.closest('a[href^="#"]');
-  if (anchor && anchor.hash === location.hash) showTopic();
+  const anchor = event.target.closest('a[href^="/docs/"]');
+  if (
+    !anchor ||
+    anchor.target ||
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  )
+    return;
+  event.preventDefault();
+  if (anchor.href !== location.href) history.pushState(null, "", anchor.href);
+  showTopic();
 });
 menu.addEventListener("focusout", (event) => {
   if (event.relatedTarget && event.relatedTarget !== search && !menu.contains(event.relatedTarget))

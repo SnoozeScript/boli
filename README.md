@@ -19,7 +19,7 @@
 ![Boli drafts a survey, translates it into Hindi and saves five practice answers](docs/assets/boli-walkthrough.gif)
 
 <p align="center">
-  <a href="https://boli.snoozescript.dev/docs/#walkthrough">
+  <a href="https://boli.snoozescript.dev/docs/walkthrough">
     <strong>▶ Watch the full demo</strong> · 1 min 52 sec
   </a><br>
   Hindi audio · Hindi and English captions
@@ -35,7 +35,7 @@
 
 A training team wants to know what people would like to learn on a phone. Try both paths with sample answers. Text practice needs no API key, microphone or phone number.
 
-[Create an account](https://boli.snoozescript.dev/#signup), open a [blank survey](https://boli.snoozescript.dev/#studio) and name it **Digital skills**. Leave participation set to **Ask before the survey**. Add these questions under **Fields**.
+[Create an account](https://boli.snoozescript.dev/signup), open a [blank survey](https://boli.snoozescript.dev/studio) and name it **Digital skills**. Leave participation set to **Ask before the survey**. Add these questions under **Fields**.
 
 | Question | Field type |
 | --- | --- |
@@ -46,7 +46,7 @@ A training team wants to know what people would like to learn on a phone. Try bo
 1. In **Flow**, drag the **No** dot on Q1 to Q3. Leave **Yes** on the default path to Q2.
 2. Choose **Save survey → Try the agent → Test with text**. Answer **Yes**, complete all three questions and choose **Save test response**.
 3. Restart and answer **No**. The agent should skip to Q3. Answer “Apply for scholarships online” and save the test.
-4. Compare both runs in [Responses → Test runs](https://boli.snoozescript.dev/#responses/tests). In the second run, Q2 should show **No answer recorded** and Q3 should contain your scholarship answer.
+4. Compare both runs in [Responses → Test runs](https://boli.snoozescript.dev/responses/tests). In the second run, Q2 should show **No answer recorded** and Q3 should contain your scholarship answer.
 
 ## Sarvam integration
 

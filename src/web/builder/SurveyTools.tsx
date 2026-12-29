@@ -182,7 +182,7 @@ export function Translation({
           <button type="button" onClick={close}>
             {t("Cancel")}
           </button>
-          <a className="return-link" href="#models">
+          <a className="return-link" href="/models">
             {t("Set up AI models")}
           </a>
         </div>

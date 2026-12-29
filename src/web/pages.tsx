@@ -30,7 +30,7 @@ export function Brand(props: ComponentProps<"a">) {
   const t = useTranslation();
 
   return (
-    <a {...props} href="#home" className="brand" aria-label={t("Boli home")}>
+    <a {...props} href="/" className="brand" aria-label={t("Boli home")}>
       <img src={mark} alt="" />
       <b>Boli</b>
     </a>
@@ -78,12 +78,12 @@ export function Header({
         )}
         {user && !home ? (
           <div className="links">
-            <a href="#dashboard" aria-current={page === "#dashboard" ? "page" : undefined}>
+            <a href="/dashboard" aria-current={page === "/dashboard" ? "page" : undefined}>
               {t("Dashboard")}
             </a>
             <a
-              href="#account"
-              aria-current={page === "#account" ? "page" : undefined}
+              href="/account"
+              aria-current={page === "/account" ? "page" : undefined}
               aria-label={t("Account")}
             >
               <UserRound aria-hidden="true" />
@@ -94,12 +94,12 @@ export function Header({
               <span>{t("Sign out")}</span>
             </button>
           </div>
-        ) : (!user && home) || page === "#signup" ? (
-          <a className="cta" href="#signin">
+        ) : (!user && home) || page === "/signup" ? (
+          <a className="cta" href="/signin">
             {t("Sign in")}
           </a>
         ) : (
-          <a className="cta" href={user ? "#dashboard" : "#signup"}>
+          <a className="cta" href={user ? "/dashboard" : "/signup"}>
             {user ? t("Dashboard") : t("Get started")}
           </a>
         )}

@@ -40,6 +40,6 @@ If asked what has already changed, the saved setup form now gives way to a Conne
 
 Get permission to record and share the Boli tab. Sign in before recording. Use sample data and leave paid calling off. In desktop Chrome or Edge, open [the local tab recorder](record.html) in a separate tab. Select only Boli and let the participant explore without a walkthrough. Stop sharing, review the clip for private details and download it. Share the actual recording with view access and check the link in a signed-out window.
 
-The [local sample dashboard](http://127.0.0.1:5196/#dashboard) is available while the trial server runs. It has fictional surveys, an in-memory workspace and no live calling. Avoid entering real numbers or credentials.
+The [local sample dashboard](http://127.0.0.1:5196/dashboard) is available while the trial server runs. It has fictional surveys, an in-memory workspace and no live calling. Avoid entering real numbers or credentials.
 
 The [AI walkthrough](https://boli.snoozescript.dev/checkpoint3/) uses sample data. Keep it separate from the participant’s attempt.

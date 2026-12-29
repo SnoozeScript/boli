@@ -175,7 +175,7 @@ test("localized controls keep canonical option values and do not translate surve
       <LanguagePicker />
       <FieldPicker disabled={false} insert={() => {}} />
       <Dashboard
-        page="#dashboard"
+        page="/dashboard"
         busy={false}
         workspace={{
           live: false,

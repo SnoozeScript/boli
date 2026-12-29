@@ -55,7 +55,7 @@ export function Studio(props: ComponentProps<Editor>) {
         <button type="button" onClick={() => setFailed(false)}>
           {t("Try again")}
         </button>
-        <a className="return-link" href="#dashboard">
+        <a className="return-link" href="/dashboard">
           {t("Back to dashboard")}
         </a>
       </main>

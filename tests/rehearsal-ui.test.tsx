@@ -41,7 +41,7 @@ test("agent setup distinguishes answering in another language from requesting a 
   expect(agent).toContain("last clear correction");
   expect(agent).toContain("All values are strings.");
   expect(agent).toContain("Include in context");
-  expect(agent).toContain('href="/docs/#connect"');
+  expect(agent).toContain('href="/docs/connect"');
   const tools = setup(true);
   expect(tools).toContain("Auto-detected language switch → Off");
   expect(tools).toContain("Leave language blank for answers");

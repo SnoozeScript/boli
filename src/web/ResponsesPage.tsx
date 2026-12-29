@@ -60,22 +60,22 @@ type RecordRow = Pick<
 type Campaign = { id: string; name: string; surveyId: string };
 type Page = { total: number; size: number; items: RecordRow[]; campaign?: Campaign };
 
-const campaignPrefix = "#responses/campaign/";
+const campaignPrefix = "/responses/campaign/";
 export const campaignResponsesHref = (id: string) => campaignPrefix + id;
 
-export function responseRoute(hash: string) {
+export function responseRoute(path: string) {
   const detail =
-    /^#responses\/(call|tests)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(
-      hash,
+    /^\/responses\/(call|tests)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(
+      path,
     );
   if (detail?.[2])
     return detail[1] === "tests"
       ? { tests: true, testRunId: detail[2] }
       : { tests: false, callId: detail[2] };
-  if (hash === "#responses" || hash === "#responses/tests")
-    return { tests: hash === "#responses/tests" };
-  if (hash.startsWith(campaignPrefix))
-    return { tests: false, campaignId: hash.slice(campaignPrefix.length) };
+  if (path === "/responses" || path === "/responses/tests")
+    return { tests: path === "/responses/tests" };
+  if (path.startsWith(campaignPrefix))
+    return { tests: false, campaignId: path.slice(campaignPrefix.length) };
 }
 
 export function EmptyResponses({
@@ -106,7 +106,7 @@ export function EmptyResponses({
             ? `${t("Answers to")} ${survey?.title ?? t("this survey")} ${t("from this campaign will appear here.")}`
             : t("Answers from connected calls and campaigns will appear here.")}
       </p>
-      <a className="cta" href={survey && !survey.deletedAt ? `#studio/${survey.id}` : "#surveys"}>
+      <a className="cta" href={survey && !survey.deletedAt ? `/studio/${survey.id}` : "/surveys"}>
         {survey && !survey.deletedAt ? t("Open survey") : t("View surveys")}
       </a>
     </div>
@@ -202,7 +202,7 @@ export function ResponseRow({
     );
   }
   return (
-    <a className="response-row" href={`#responses/tests/${item.id}`}>
+    <a className="response-row" href={`/responses/tests/${item.id}`}>
       {summary}
     </a>
   );
@@ -216,7 +216,7 @@ export function TestRunDetails({ item, survey }: { item: RecordRow; survey: Surv
       <header className="row">
         <h2 dir="auto">{survey.title}</h2>
         {!survey.deletedAt && (
-          <a className="return-link" href={`#studio/${survey.id}`}>
+          <a className="return-link" href={`/studio/${survey.id}`}>
             {t("Open survey")}
           </a>
         )}
@@ -308,7 +308,7 @@ export function ResponsesPage({
     const version = item && surveyVersion(byId.get(item.surveyId), item.surveyLanguage);
     return (
       <main className="workspace responses">
-        <a className="test-back return-link" href="#responses/tests">
+        <a className="test-back return-link" href="/responses/tests">
           <ArrowLeft size={16} />
           {t("Test runs")}
         </a>
@@ -339,10 +339,10 @@ export function ResponsesPage({
       </Toolbar>
       <div className="response-filters">
         <nav aria-label={t("Response source")}>
-          <a href="#responses" aria-current={!tests ? "page" : undefined}>
+          <a href="/responses" aria-current={!tests ? "page" : undefined}>
             {t("Calls")}
           </a>
-          <a href="#responses/tests" aria-current={tests ? "page" : undefined}>
+          <a href="/responses/tests" aria-current={tests ? "page" : undefined}>
             {t("Test runs")}
           </a>
         </nav>
@@ -364,7 +364,7 @@ export function ResponsesPage({
           </select>
         )}
         {filtered ? (
-          <a className="clear-campaign" href="#responses">
+          <a className="clear-campaign" href="/responses">
             <X size={14} aria-hidden="true" /> {t("Clear campaign filter")}
           </a>
         ) : surveys.length > 0 ? (

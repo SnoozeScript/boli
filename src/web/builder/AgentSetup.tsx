@@ -70,10 +70,10 @@ export function AgentSetup({
               )}
         </p>
         <div className="setup-links">
-          <a className="return-link" href="/#voice" target="_blank" rel="noreferrer">
+          <a className="return-link" href="/voice" target="_blank" rel="noreferrer">
             {t(live || callPause ? "Voice Agents settings" : "Connect Sarvam Voice Agents")} ↗
           </a>
-          <a className="return-link" href="/docs/#voice" target="_blank" rel="noreferrer">
+          <a className="return-link" href="/docs/voice" target="_blank" rel="noreferrer">
             {t("Setup guide")} ↗
           </a>
         </div>
@@ -242,12 +242,12 @@ export function AgentSetup({
             Open the draft version menu and choose <strong>Commit agent</strong>. Select the
             committed version, then choose your connection and caller in{" "}
             <strong>Deploy with code → Batch outbound calling</strong>.{" "}
-            <a href="/docs/#connect" target="_blank" rel="noreferrer" className="return-link">
+            <a href="/docs/connect" target="_blank" rel="noreferrer" className="return-link">
               Match the fields ↗
             </a>
           </p>
           <p>
-            <a href="/#voice" target="_blank" rel="noreferrer" className="return-link">
+            <a href="/voice" target="_blank" rel="noreferrer" className="return-link">
               {t(live || callPause ? "Voice Agents settings" : "Connect Sarvam Voice Agents")} ↗
             </a>
           </p>

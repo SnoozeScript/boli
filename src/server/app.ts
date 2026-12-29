@@ -18,6 +18,7 @@
  */
 
 import { Hono } from "hono";
+import { isAppPath } from "../routes";
 import type { Database } from "./db";
 import { githubStars } from "./github-stars";
 import { surveysTable } from "./schema";
@@ -84,7 +85,11 @@ export function createApp(db: Database) {
       return c.json({ status: "unavailable" }, 503);
     }
   });
-  app.get("/", () => new Response(Bun.file("dist/index.html")));
+  app.get("*", (c, next) => {
+    if (isAppPath(c.req.path)) return new Response(Bun.file("dist/index.html"));
+    if (/^\/docs\/[\w-]+$/.test(c.req.path)) return new Response(Bun.file("dist/docs/index.html"));
+    return next();
+  });
   app.get(
     "/THIRD_PARTY_NOTICES.md",
     () =>

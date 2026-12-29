@@ -52,7 +52,7 @@ async function run(browser, width, batch) {
   };
   const ready = (s) => loc(s).waitFor();
   const goto = async (route, s) => {
-    await page.goto(url + route);
+    await page.goto(new URL(route, url).href);
     await ready(s);
   };
   async function scan(name) {
@@ -95,7 +95,7 @@ async function run(browser, width, batch) {
       ["Kashmiri", "Urdu", "Sindhi"].includes(l) ? "rtl" : "ltr",
     );
   };
-  await goto("#signin", ".auth");
+  await goto("/signin", ".auth");
   await loc(".interface-language .dropdown").focus();
   await page.keyboard.press("Space");
   await ready("[role=listbox]:visible");
@@ -106,7 +106,7 @@ async function run(browser, width, batch) {
   await ready('html[lang="ur-IN"]');
   await change("Hindi", "hi-IN");
   await scan("signin");
-  await goto("#home", ".home");
+  await goto("/", ".home");
   await click(".question-language .dropdown");
   await ready("[role=option][data-key=Hindi]");
   assert.equal(await page.locator("[role=option]:visible").count(), 11);
@@ -123,7 +123,7 @@ async function run(browser, width, batch) {
   assert.equal(await loc(".survey-meta .dropdown").getAttribute("data-value"), "Hindi");
   await ready(".field-card");
   assert.equal(await loc(".field-card textarea").inputValue(), "आप कैसे हैं?");
-  await goto("#dashboard", ".survey-starter");
+  await goto("/dashboard", ".survey-starter");
   if (width === 375) await click("button.mobile.icon:visible");
   await click(".account-trigger:visible");
   await ready(".account-menu:popover-open");
@@ -143,10 +143,10 @@ async function run(browser, width, batch) {
     const text = dict["How was your visit?"] || "How was your visit?";
     const yes = dict.Yes || "Yes";
     try {
-      await goto("#home", ".home");
+      await goto("/", ".home");
       await change(language, tag);
       await scan("home");
-      await goto("#dashboard", ".survey-starter");
+      await goto("/dashboard", ".survey-starter");
       await choose(".survey-starter", lang);
       await loc(".survey-starter input").fill(title);
       await loc(".survey-starter textarea").fill(text);
@@ -163,7 +163,7 @@ async function run(browser, width, batch) {
       await click(".mode-switch button:first-of-type");
       await ready(".field-card");
       await click(".builder-tools .cta");
-      await page.waitForURL(/#studio\/[\w-]+$/);
+      await page.waitForURL(/\/studio\/[\w-]+$/);
       await page.reload();
       await ready(".studio .survey-title");
       await ready(`html[lang="${tag}"]`);
@@ -211,7 +211,7 @@ async function run(browser, width, batch) {
         ["account", ".account"],
         ["models", ".model-setup"],
       ]) {
-        await goto(`#${route}`, s);
+        await goto(`/${route}`, s);
         await scan(route);
       }
       if ((await loc(".assistant-trigger").getAttribute("aria-expanded")) !== "true")

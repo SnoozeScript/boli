@@ -156,7 +156,7 @@ export function SurveyTrash({
             <div className="trash-empty">
               <Trash2 aria-hidden="true" />
               <p>{t("Trash is empty.")}</p>
-              <a className="return-link" href="#surveys">
+              <a className="return-link" href="/surveys">
                 {t("View all surveys")}
               </a>
             </div>

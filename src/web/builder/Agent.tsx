@@ -789,7 +789,7 @@ function TestRun({
               {saveTest &&
                 answered > 0 &&
                 (result === "saved" ? (
-                  <a className="view-all" href="#responses/tests">
+                  <a className="view-all" href="/responses/tests">
                     <Check /> {t("View saved test runs")}
                   </a>
                 ) : (

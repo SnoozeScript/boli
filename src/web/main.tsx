@@ -18,6 +18,7 @@
  */
 
 import { LanguageProvider, useTranslation } from "./Language";
+import { listenForNavigation, navigate, normalizeLocation } from "./navigation";
 import "./fonts";
 import { loadLanguage, original, preferredLanguage } from "./catalog";
 import "./style.css";
@@ -47,53 +48,49 @@ function App() {
   const [seed, setSeed] = useState<{ owner: string; form: Form }>();
   // Keep the visitor's question in memory only while they authenticate.
   const pendingSurvey = useRef<Form | undefined>(undefined);
-  const [page, setPage] = useState(location.hash);
-  const returnToVoice = useRef(page === "#voice");
+  const [page, setPage] = useState(location.pathname);
+  const returnToVoice = useRef(page === "/voice");
   const { data, isPending, error, refetch } = authClient.useSession();
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const user = data?.user;
-  const studio = page === "#studio" || page.startsWith("#studio/");
-  const authPage = page === "#signin" || page === "#signup";
+  const studio = page === "/studio" || page.startsWith("/studio/");
+  const authPage = page === "/signin" || page === "/signup";
   const home =
     !authPage &&
-    page !== "#dashboard" &&
-    page !== "#surveys" &&
-    page !== "#trash" &&
-    page !== "#calls" &&
-    page !== "#calls/limits" &&
+    page !== "/dashboard" &&
+    page !== "/surveys" &&
+    page !== "/trash" &&
+    page !== "/calls" &&
+    page !== "/calls/limits" &&
     !historyCallId(page) &&
     !responseRoute(page) &&
-    page !== "#account" &&
-    page !== "#models" &&
-    page !== "#voice" &&
+    page !== "/account" &&
+    page !== "/models" &&
+    page !== "/voice" &&
     !studio;
-  useEffect(() => {
-    const route = (e: HashChangeEvent) => {
-      if (!window.dispatchEvent(new Event("boli:leave", { cancelable: true }))) {
-        history.replaceState(null, "", e.oldURL);
-        return;
-      }
-      if (location.hash !== "#studio") setSeed(undefined);
-      // Keep a guide link's destination while switching between sign-in and sign-up.
-      if (location.hash !== "#signin" && location.hash !== "#signup") {
-        pendingSurvey.current = undefined;
-        returnToVoice.current = location.hash === "#voice";
-      }
-      setPage(location.hash);
-      setLogoutError("");
-      window.scrollTo(0, 0);
-    };
-    window.addEventListener("hashchange", route);
-    return () => window.removeEventListener("hashchange", route);
-  }, []);
+  useEffect(
+    () =>
+      listenForNavigation((path) => {
+        if (path !== "/studio") setSeed(undefined);
+        // Keep a guide link's destination while switching between sign-in and sign-up.
+        if (path !== "/signin" && path !== "/signup") {
+          pendingSurvey.current = undefined;
+          returnToVoice.current = path === "/voice";
+        }
+        setPage(path);
+        setLogoutError("");
+        window.scrollTo(0, 0);
+      }),
+    [],
+  );
   useEffect(() => {
     if (!user || !authPage) return;
     if (pendingSurvey.current) {
       setSeed({ owner: user.id, form: pendingSurvey.current });
-      location.replace("#studio");
+      navigate("/studio", { replace: true });
     } else {
-      location.replace(returnToVoice.current ? "#voice" : "#dashboard");
+      navigate(returnToVoice.current ? "/voice" : "/dashboard", { replace: true });
     }
   }, [user, authPage]);
   async function logout() {
@@ -102,7 +99,7 @@ function App() {
     try {
       const result = await authClient.signOut();
       if (result.error) throw result.error;
-      location.replace("#home");
+      navigate("/", { replace: true });
     } catch {
       setLogoutError("Unable to sign out. Check your connection and try again.");
     } finally {
@@ -112,11 +109,11 @@ function App() {
   function startSurvey(form: Form) {
     if (!user) {
       pendingSurvey.current = form;
-      location.hash = "#signup";
+      navigate("/signup");
       return;
     }
     setSeed({ owner: user.id, form });
-    location.hash = "#studio";
+    navigate("/studio");
   }
 
   function content() {
@@ -124,7 +121,7 @@ function App() {
     if ((isPending && !user) || signingOut || (user && authPage))
       return (
         <main className="waiting">
-          {page.startsWith("#calls") ? <CallLoader /> : t("Loading…")}
+          {page.startsWith("/calls") ? <CallLoader /> : t("Loading…")}
         </main>
       );
     if (error && !user && error.status !== 401)
@@ -136,9 +133,9 @@ function App() {
           </button>
         </main>
       );
-    if (!user) return <Login key={page} signup={page === "#signup"} />;
-    if (page === "#account") return <Account key={user.id} user={user} />;
-    if (page === "#models") return <ModelsPage key={user.id} />;
+    if (!user) return <Login key={page} signup={page === "/signup"} />;
+    if (page === "/account") return <Account key={user.id} user={user} />;
+    if (page === "/models") return <ModelsPage key={user.id} />;
     return (
       <WorkspacePage
         key={user.id}
@@ -186,6 +183,7 @@ function App() {
 }
 const root = document.getElementById("root");
 if (root) {
+  normalizeLocation();
   const initial = await loadLanguage(preferredLanguage()).catch(() => original);
   createRoot(root).render(
     <AppearanceProvider>
