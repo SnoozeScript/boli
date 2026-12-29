@@ -65,6 +65,7 @@ import { Dropdown } from "./Dropdown";
 import { surveyOptions, useInterfaceLocale, useTranslation } from "./Language";
 import { navigate } from "./navigation";
 import { Records, SurveyFilter } from "./Records";
+import { ScheduledCalls } from "./ScheduledCalls";
 import { SetAssistantView, StartSurvey, Toolbar } from "./Sidebar";
 import { preloadStudio } from "./StudioLoader";
 import { SurveyCallStats } from "./SurveyCallStats";
@@ -572,6 +573,14 @@ export function Dashboard({
       )}
       {page === "/calls" && !workspace.live && (
         <CallPreviewNotice callPause={workspace.callPause} />
+      )}
+      {page === "/calls" && (
+        <ScheduledCalls
+          request={request}
+          surveys={byId}
+          live={workspace.live}
+          scheduling={scheduling}
+        />
       )}
       {(page === "/calls" || (overview && calls.length > 0)) && (
         <section className="history">

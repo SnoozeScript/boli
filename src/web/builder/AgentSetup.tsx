@@ -56,7 +56,7 @@ export function AgentSetup({
   const prompts = agentPrompts(form && hasCalling(form.language) ? form.language : "English");
 
   return (
-    <Dialog title={t("Agent setup")} close={close}>
+    <Dialog guide="setup" title={t("Agent setup")} close={close}>
       <div className="agent-setup">
         <p>
           {live

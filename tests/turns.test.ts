@@ -632,3 +632,36 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
     }
   },
 );
+
+test("structured campaign answers keep all four English and Marathi slots and reject malformed maps", () => {
+  const form = toDraft({
+    title: "Agriculture",
+    language: "English",
+    fields: ["Name", "Family", "Income", "Crops"].map((q, i) => blank(q, `field${i}`)),
+  });
+  for (const answers of [
+    ["Example", "4", "50000", "Rice"],
+    ["नमुना", "४", "५००००", "तांदूळ"],
+  ]) {
+    const survey_answers = Object.fromEntries(
+      answers.map((answer, i) => [`answer_${i + 1}`, answer]),
+    );
+    expect(classifyAnswers(form, { survey_answers })).toMatchObject({
+      quality: "complete",
+      answers,
+    });
+  }
+  for (const invalid of [
+    { answer_5: "extra" },
+    { answer_2: 42 },
+    { answer_2: "a".repeat(2001) },
+    { extra: "unknown" },
+  ]) {
+    expect(
+      collectAnswers(
+        { ...form, fields: form.fields ?? null },
+        { survey_answers: { answer_1: "Example", ...invalid } },
+      ),
+    ).toEqual([null, null, null, null]);
+  }
+});

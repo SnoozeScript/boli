@@ -39,7 +39,7 @@ export type Preferences = {
 
 // Only account-specific pointers live in the browser. Conversation text is
 // fetched from the authenticated API whenever the host page changes.
-function createSession(owner: string) {
+function createSession(owner: string, initialPrompt?: string) {
   const key = `boli.assistant.v1.${owner}`;
   let prefs: Preferences = {};
   try {
@@ -61,7 +61,10 @@ function createSession(owner: string) {
   } catch {
     /* In-memory selection still works when storage is disabled. */
   }
+  // A homepage request starts its own draft without restoring a previous thread.
+  if (initialPrompt) prefs = { mode: "draft" };
   return {
+    initialPrompt,
     prefs,
     pending: undefined as { screen: string; stop: () => void; settled: Promise<void> } | undefined,
     remember(next: Preferences) {
@@ -81,9 +84,17 @@ const Session = createContext<{
   session: ReturnType<typeof createSession>;
 } | null>(null);
 
-export function AssistantSession({ owner, children }: { owner: string; children: ReactNode }) {
-  const [session] = useState(() => createSession(owner));
-  const [panel, setPanel] = useState<Panel>();
+export function AssistantSession({
+  owner,
+  children,
+  initialPrompt,
+}: {
+  owner: string;
+  children: ReactNode;
+  initialPrompt?: string;
+}) {
+  const [session] = useState(() => createSession(owner, initialPrompt));
+  const [panel, setPanel] = useState<Panel>(initialPrompt ? "draft" : undefined);
   return <Session.Provider value={{ panel, setPanel, session }}>{children}</Session.Provider>;
 }
 export function useAssistantSession() {

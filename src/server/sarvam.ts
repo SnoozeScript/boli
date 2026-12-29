@@ -105,9 +105,8 @@ export function parseAnswerMap(raw: unknown, count: number) {
 }
 
 function parseJsonAnswers(value: unknown, count: number) {
-  if (typeof value !== "string") return;
   try {
-    const parsed = answerMap.safeParse(JSON.parse(value));
+    const parsed = answerMap.safeParse(typeof value === "string" ? JSON.parse(value) : value);
     if (!parsed.success || Object.keys(parsed.data).some((key) => Number(key.slice(7)) > count))
       return;
     return parsed.data;

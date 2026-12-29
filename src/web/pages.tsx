@@ -112,11 +112,13 @@ export function Footer() {
   return <SiteFooter t={useTranslation()} />;
 }
 
-export function Home({ start }: { start: (form: Form) => void }) {
+export function Home({ start }: { start: (form: Form, prompt: string) => void }) {
   const t = useTranslation();
   const locale = useInterfaceLanguage();
   const [language, select] = useState<CallingLanguage>(hasCalling(locale) ? locale : "English");
-  const [question, setQuestion] = useState("");
+  const [prompt, setPrompt] = useState("");
+  const description =
+    locale === "English" ? "What survey would you like to generate?" : t("Describe your survey…");
   return (
     <main id="home" className="home">
       <section className="pitch">
@@ -134,17 +136,19 @@ export function Home({ start }: { start: (form: Form) => void }) {
           className="start-survey"
           onSubmit={(event) => {
             event.preventDefault();
-            start(toForm({ title: "", language, questions: [question.trim()] }));
+            if (prompt.trim())
+              start(toForm({ title: "", language, questions: [""] }), prompt.trim());
           }}
         >
           <textarea
-            aria-label={t("First survey question")}
+            aria-label={description}
             dir="auto"
             rows={2}
-            maxLength={400}
-            value={question}
-            onChange={(event) => setQuestion(event.target.value)}
-            placeholder={t("What would you like to ask?")}
+            required
+            maxLength={1600}
+            value={prompt}
+            onChange={(event) => setPrompt(event.target.value)}
+            placeholder={description}
           />
           <div className="question-tools">
             <div className="question-language">
@@ -160,8 +164,8 @@ export function Home({ start }: { start: (form: Form) => void }) {
                 onValueChange={(value) => select(value as CallingLanguage)}
               />
             </div>
-            <button type="submit" className="cta">
-              {t("Open builder")}
+            <button type="submit" className="cta" disabled={!prompt.trim()}>
+              {t("Generate draft")}
             </button>
           </div>
         </form>

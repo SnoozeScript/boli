@@ -230,6 +230,7 @@ export function CallViewer({ agent, id, surveys, request, onConfirmed, fromHisto
   const date = (value: string) =>
     new Date(value).toLocaleString(locale, { dateStyle: "medium", timeStyle: "medium" });
   const duration = call?.durationSeconds;
+  const waitingForAnswers = review && call?.mediaAvailable && !details;
   const answers = review ? details?.answers : call?.answers;
   const rows = !fromHistory && survey && answers ? surveyAnswers(survey, answers) : [];
   const count = rows.filter((q) => !q.derived && q.value?.trim() && q.value.trim() !== "[]").length;
@@ -321,7 +322,7 @@ export function CallViewer({ agent, id, surveys, request, onConfirmed, fromHisto
                     t(call.status.replaceAll("_", " ")),
                     duration != null &&
                       `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, "0")}`,
-                    t(call.spokenLanguage ?? survey.language),
+                    t(call.spokenLanguage ?? details?.language ?? survey.language),
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -331,7 +332,10 @@ export function CallViewer({ agent, id, surveys, request, onConfirmed, fromHisto
                 {Object.entries({
                   "Call ID": id,
                   "Call status": t(call.status.replaceAll("_", " ")),
-                  Started: date(call.createdAt),
+                  Started:
+                    call.campaignId && call.finishedAt === call.createdAt && duration
+                      ? date(new Date(Date.parse(call.createdAt) - duration * 1000).toISOString())
+                      : date(call.createdAt),
                   Finished: call.finishedAt && date(call.finishedAt),
                   "Survey language": survey.language,
                   "Spoken language": call.spokenLanguage ?? details?.language,
@@ -369,21 +373,24 @@ export function CallViewer({ agent, id, surveys, request, onConfirmed, fromHisto
               )}
             </details>
           )}
-          {call.mediaError && <p role="status">{call.mediaError} Automatic retry scheduled.</p>}
+          {call.mediaError && (
+            <p role="status">
+              {call.mediaError} Boli will retry syncing the call details. This will not dial the
+              number again.
+            </p>
+          )}
           <div className="call-columns" hidden={missed}>
             {!fromHistory && (
               <section className="call-answers" aria-label="Survey answers">
                 <div className="call-tools">
-                  <h3>
-                    Answers <small>({count})</small>
-                  </h3>
+                  <h3>Answers {!waitingForAnswers && <small>({count})</small>}</h3>
                   {canConfirm && !draft && (
                     <button type="button" onClick={beginReview}>
                       Review answers
                     </button>
                   )}
                 </div>
-                {review && (
+                {review && !waitingForAnswers && (
                   <p>
                     Check the answers against the recording before confirming them for survey
                     results.
@@ -485,7 +492,12 @@ export function CallViewer({ agent, id, surveys, request, onConfirmed, fromHisto
                   </form>
                 ) : (
                   <>
-                    {review && call.mediaSaved && !details ? (
+                    {waitingForAnswers && !call.mediaSaved ? (
+                      <p role="status">
+                        Waiting for Sarvam call details. Answers will appear here for review after
+                        the call is matched.
+                      </p>
+                    ) : waitingForAnswers ? (
                       !error && <CallLoader compact label={t("Loading responses…")} />
                     ) : (
                       <AnswerList questions={surveyAnswers(survey, answers ?? [])} />

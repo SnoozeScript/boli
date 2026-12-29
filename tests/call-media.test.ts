@@ -3,11 +3,33 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { blank, toDraft } from "../src/builder";
-import { indexCaptured, mediaRoutes, reviewAnswers, syncCallMedia } from "../src/server/call-media";
+import {
+  indexCaptured,
+  languageBackfill,
+  mediaLanguage,
+  mediaRoutes,
+  reviewAnswers,
+  syncCallMedia,
+} from "../src/server/call-media";
 import { database, migrate } from "../src/server/db";
 import { responseRoutes } from "../src/server/responses";
 import { callMedia, calls, surveysTable, user } from "../src/server/schema";
 
+test("a switch after the greeting overrides the default and ignores unknown tags", () => {
+  expect(
+    mediaLanguage({
+      version: 2,
+      answers: [],
+      language: "English",
+      messages: [
+        { role: "assistant", content: "Hello", language_name: "English" },
+        { role: "user", content: "Marathi", language_name: "English" },
+        { role: "agent", content: "नमस्कार", language_name: "mr-IN" },
+        { role: "agent", content: "...", language_name: "unknown" },
+      ],
+    }),
+  ).toBe("Marathi");
+});
 test("review only recognizes bounded answer maps", () => {
   expect(reviewAnswers("{'answer_1': '4', 'answer_2': 'Good'}", 2)).toEqual({
     answer_1: "4",
@@ -34,20 +56,29 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       requests = 0;
     const send = async (url: string) => {
       requests++;
-      if (url.includes("/attempts?"))
+      if (url.includes("/attempts?")) {
+        const query = new URL(url).searchParams;
+        if (matched && query.get("filter_conditions")?.includes("attempt_id"))
+          return Response.json({ items: [], total: 0 });
+        const exact = matched && query.get("offset") === "1";
         return Response.json({
+          total: 2,
           items: [
             {
-              attempt_id: matched ? attemptId : "other",
+              attempt_id: exact ? attemptId : "other",
               interaction_id: interaction,
               app_version: 2,
               channel_direction: "outbound",
               channel_type: "v2v",
               is_debug_call: 0,
-              agent_variables: { survey_answers: "{'answer_1': 'Fine'}" },
+              language_name: "Marathi",
+              agent_variables: valid
+                ? {}
+                : { survey_answers: { answer_1: exact ? "Fine" : "Wrong call" } },
             },
           ],
         });
+      }
       if (url.includes("/transcripts/"))
         return Response.json({
           interaction_id: interaction,
@@ -121,7 +152,14 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       valid = true;
       expect(await sync()).toBe(true);
       expect(await sync()).toBe(false);
-      expect(requests).toBe(7);
+      expect(requests).toBe(11);
+      const [synced] = await db.select().from(calls).where(eq(calls.id, id));
+      expect(synced?.spokenLanguage).toBe("Marathi");
+      await db.update(calls).set({ spokenLanguage: null }).where(eq(calls.id, id));
+      await languageBackfill(db, "x".repeat(40))();
+      expect(await (await app.request("/responses?allCalls=1")).json()).toMatchObject({
+        items: [{ spokenLanguage: "Marathi", capturedCount: 1 }],
+      });
       expect(await (await app.request(`${path}/details`)).json()).toMatchObject({
         answers: ["Fine"],
         messages: [{ content: "Fine" }],

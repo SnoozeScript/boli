@@ -42,12 +42,16 @@ import { Sidebar } from "./Sidebar";
 import { StudioLoader } from "./StudioLoader";
 import { WorkspaceData, WorkspacePage } from "./Workspace";
 
+import { TourOwner } from "./WorkspaceTour";
+
+type SurveyStart = { form: Form; prompt?: string };
+
 function App() {
   const t = useTranslation();
 
-  const [seed, setSeed] = useState<{ owner: string; form: Form }>();
-  // Keep the visitor's question in memory only while they authenticate.
-  const pendingSurvey = useRef<Form | undefined>(undefined);
+  const [seed, setSeed] = useState<SurveyStart & { owner: string }>();
+  // Keep the visitor's prompt in memory only while they authenticate.
+  const pendingSurvey = useRef<SurveyStart | undefined>(undefined);
   const [page, setPage] = useState(location.pathname);
   const returnToVoice = useRef(page === "/voice");
   const { data, isPending, error, refetch } = authClient.useSession();
@@ -87,7 +91,7 @@ function App() {
   useEffect(() => {
     if (!user || !authPage) return;
     if (pendingSurvey.current) {
-      setSeed({ owner: user.id, form: pendingSurvey.current });
+      setSeed({ owner: user.id, ...pendingSurvey.current });
       navigate("/studio", { replace: true });
     } else {
       navigate(returnToVoice.current ? "/voice" : "/dashboard", { replace: true });
@@ -106,13 +110,13 @@ function App() {
       setSigningOut(false);
     }
   }
-  function startSurvey(form: Form) {
+  function startSurvey(form: Form, prompt?: string) {
     if (!user) {
-      pendingSurvey.current = form;
+      pendingSurvey.current = { form, prompt };
       navigate("/signup");
       return;
     }
-    setSeed({ owner: user.id, form });
+    setSeed({ owner: user.id, form, prompt });
     navigate("/studio");
   }
 
@@ -152,17 +156,23 @@ function App() {
     );
   if (user && !home && !authPage)
     return (
-      <AssistantSession key={user.id} owner={user.id}>
-        <WorkspaceData>
-          {studio ? (
-            <div className="shell studio-page">{content()}</div>
-          ) : (
-            <Sidebar key={user.id} onDraft={startSurvey} user={user} page={page} logout={logout}>
-              {logoutError && <p role="alert">{t(logoutError)}</p>}
-              {content()}
-            </Sidebar>
-          )}
-        </WorkspaceData>
+      <AssistantSession
+        key={user.id}
+        owner={user.id}
+        initialPrompt={seed?.owner === user.id ? seed.prompt : undefined}
+      >
+        <TourOwner.Provider value={user.id}>
+          <WorkspaceData>
+            {studio ? (
+              <div className="shell studio-page">{content()}</div>
+            ) : (
+              <Sidebar key={user.id} onDraft={startSurvey} user={user} page={page} logout={logout}>
+                {logoutError && <p role="alert">{t(logoutError)}</p>}
+                {content()}
+              </Sidebar>
+            )}
+          </WorkspaceData>
+        </TourOwner.Provider>
       </AssistantSession>
     );
   if (!home && (!error || error.status === 401)) return content();

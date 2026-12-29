@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { and, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { automatic, type Field } from "../builder";
@@ -8,6 +8,7 @@ import type { Database } from "./db";
 import { digest, openValue, sealValue } from "./dispatch-policy";
 import { parseAnswerMap, settings } from "./sarvam";
 import { callMedia, calls, dispatchJobs, surveysTable } from "./schema";
+import { callingLanguage } from "./turns-values";
 
 export const mediaEligible = and(
   eq(calls.mode, "phone"),
@@ -48,7 +49,7 @@ const attempt = z.object({
 });
 
 export function reviewAnswers(value: unknown, count: number) {
-  return parseAnswerMap(typeof value === "object" ? JSON.stringify(value) : value, count);
+  return parseAnswerMap(value, count);
 }
 
 class MediaUnavailable extends Error {}
@@ -78,6 +79,7 @@ type Target = {
   finished: Date | null;
   app: string | null;
   count: number;
+  duration: number | null;
 };
 async function retrieve(
   target: Target,
@@ -112,8 +114,41 @@ async function retrieve(
   });
   stage("match the Sarvam call");
   const result = await json(`attempts?${query}`);
-  if (!result.items?.length) throw new MediaUnavailable("No matching attempt was found.");
-  const item = attempt.parse(result.items[0]);
+  let candidate = result.items?.[0];
+  if (!candidate) {
+    // Some completed campaigns are visible in the outbound list while an
+    // attempt_id filter returns an empty page. Time only narrows the search.
+    // Never substitute a nearby call, even if it has the same duration.
+    const start = finished.getTime() - ((target.duration ?? 0) + 600) * 1000;
+    query.set("start_datetime", new Date(start).toISOString().replace("Z", "+00:00"));
+    query.set(
+      "end_datetime",
+      new Date(finished.getTime() + 300000).toISOString().replace("Z", "+00:00"),
+    );
+    query.set(
+      "filter_conditions",
+      JSON.stringify([{ field: "channel_direction", operator: "equals", value: "outbound" }]),
+    );
+    query.set("limit", "100");
+    const deadline = Date.now() + 30000;
+    for (let offset = 0; offset < 1000 && Date.now() < deadline; ) {
+      query.set("offset", String(offset));
+      const page = await json(`attempts?${query}`);
+      if (!Array.isArray(page.items) || !page.items.length) break;
+      candidate = page.items.find(
+        (entry: unknown) =>
+          entry &&
+          typeof entry === "object" &&
+          "attempt_id" in entry &&
+          entry.attempt_id === attemptId,
+      );
+      if (candidate) break;
+      offset += page.items.length;
+      if (!Number.isInteger(page.total) || offset >= page.total) break;
+    }
+  }
+  if (!candidate) throw new MediaUnavailable("No matching attempt was found.");
+  const item = attempt.parse(candidate);
   if (
     item.attempt_id !== attemptId ||
     item.interaction_id !== interaction ||
@@ -198,6 +233,49 @@ function countCaptured(
     );
   }).length;
 }
+// The greeting can use the survey default before the caller selects a language.
+// Use the last explicit agent switch, ignoring short caller replies and unknown tags.
+export function mediaLanguage(details: CallDetails) {
+  const agents = details.messages.filter((m) => m.role !== "user" && m.language_name);
+  const first = callingLanguage(agents[0]?.language_name ?? "");
+  const last = callingLanguage(
+    agents.findLast((m) => callingLanguage(m.language_name ?? ""))?.language_name ?? "",
+  );
+  if (first && last && first !== last) return last;
+  return callingLanguage(details.language ?? "") ?? last;
+}
+
+// Walk saved recordings once per worker startup. A cursor lets us pass rows
+// without usable language metadata without requesting new provider data.
+export function languageBackfill(db: Database, secret: string | undefined) {
+  let cursor: string | null | undefined;
+  return async () => {
+    if (!secret || cursor === null) return;
+    const rows = await db
+      .select({ id: calls.id, uid: surveysTable.ownerId, details: callMedia.details })
+      .from(callMedia)
+      .innerJoin(calls, eq(calls.id, callMedia.callId))
+      .innerJoin(surveysTable, eq(surveysTable.id, calls.surveyId))
+      .where(
+        and(mediaEligible, isNull(calls.spokenLanguage), cursor ? gt(calls.id, cursor) : undefined),
+      )
+      .orderBy(calls.id)
+      .limit(25);
+    for (const row of rows) {
+      cursor = row.id;
+      if (!row.uid) continue;
+      const language = mediaLanguage(
+        JSON.parse(openValue(key(secret, row.uid, row.id), `${row.id}details`, row.details)),
+      );
+      if (language)
+        await db
+          .update(calls)
+          .set({ spokenLanguage: language })
+          .where(and(eq(calls.id, row.id), isNull(calls.spokenLanguage), mediaEligible));
+    }
+    if (rows.length < 25) cursor = null;
+  };
+}
 // Existing recordings can be counted locally without requesting them from Sarvam again.
 export async function indexCaptured(db: Database, secret: string | undefined) {
   if (!secret) return;
@@ -272,6 +350,7 @@ export async function syncCallMedia(
         attemptId: calls.attemptId,
         version: calls.agentVersion,
         finished: calls.finishedAt,
+        duration: calls.durationSeconds,
         count: sql<number>`cardinality(${surveysTable.questions})`,
         app: dispatchJobs.appId,
       })
@@ -313,20 +392,33 @@ export async function syncCallMedia(
     action = "store call details";
     await db.transaction(async (tx) => {
       const [current] = await tx
-        .select({ interaction: calls.interactionId })
+        .select({
+          interaction: calls.interactionId,
+          attemptId: calls.attemptId,
+          language: calls.spokenLanguage,
+        })
         .from(calls)
         .innerJoin(surveysTable, eq(surveysTable.id, calls.surveyId))
         .where(and(access(uid, id), eq(calls.mediaComplete, false)))
         .for("update", { of: calls });
-      if (current?.interaction !== row.interaction) return;
+      if (
+        !current ||
+        current.interaction !== row.interaction ||
+        current.attemptId !== row.attemptId
+      )
+        return;
       const [previous] = await tx
         .select({ details: callMedia.details, hasAudio: sql<boolean>`${callMedia.audio} <> ''` })
         .from(callMedia)
         .where(eq(callMedia.callId, id));
-      if (previous && !details.messages.length)
-        details.messages = JSON.parse(
+      if (previous) {
+        const saved: CallDetails = JSON.parse(
           openValue(storageKey, `${id}details`, previous.details),
-        ).messages;
+        );
+        if (!details.messages.length) details.messages = saved.messages;
+        if (!details.answers.some((a) => a?.trim())) details.answers = saved.answers;
+        details.language ??= saved.language;
+      }
       const complete = !!(audio || previous?.hasAudio) && !!details.messages.length;
       const capturedCount = countCaptured(details, row.fields, row.participation);
       const sealed = sealValue(storageKey, `${id}details`, JSON.stringify(details));
@@ -341,6 +433,7 @@ export async function syncCallMedia(
       await tx
         .update(calls)
         .set({
+          spokenLanguage: current.language ?? mediaLanguage(details),
           mediaComplete: complete,
           mediaNextAt: complete ? null : retry,
           mediaError: complete ? null : problems.join(" · "),

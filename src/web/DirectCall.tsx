@@ -416,6 +416,7 @@ export function DirectCall({
 
   const singleDialog = (
     <Dialog
+      guide={status ? undefined : "direct"}
       title={
         status
           ? t("Call status")

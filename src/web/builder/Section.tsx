@@ -43,7 +43,7 @@ export function Section({
   const earlier = fields.slice(0, start);
   const total = fields.length + (count - 1) * (end - start + 1);
   return (
-    <Dialog title={t("Group questions")} close={close}>
+    <Dialog guide="section" title={t("Group questions")} close={close}>
       <form
         className="section-form"
         onSubmit={(e) => {

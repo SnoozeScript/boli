@@ -38,8 +38,9 @@ test("the homepage leads directly to survey creation", () => {
   );
   expect(html).toContain('id="use-cases-heading">Use cases</h2>');
   expect(html).toContain('aria-label="Survey language"');
-  expect(html).toContain("What would you like to ask?");
-  expect(html).toContain("Open builder");
+  expect(html).toContain("What survey would you like to generate?");
+  expect(html).toContain("Generate draft");
+  expect(html).not.toContain("Open builder");
   expect(html).not.toContain("lucide-arrow");
   expect(html).toContain("Watch demo");
   expect(html).not.toMatch(/<audio|<dialog|sample call/i);

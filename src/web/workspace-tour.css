@@ -1,0 +1,132 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.rail .tour-trigger {
+  flex: none;
+  justify-content: start;
+  padding: 0 10px;
+  border: none;
+  color: var(--green);
+  background: var(--tint);
+  white-space: normal;
+  text-align: start;
+}
+.rail .tour-trigger:hover {
+  box-shadow: inset 0 0 0 1px var(--green);
+}
+.shell [data-touring] {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+  scroll-margin: 6px;
+}
+.tour-position {
+  z-index: 1100;
+}
+.tour-bubble {
+  position: relative;
+  width: min(320px, 100vw - 24px);
+  background: var(--panel);
+  color: var(--ink);
+  padding: 18px;
+  border-radius: 18px;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 8px 36px #091e1933;
+  outline: none;
+}
+.tour-arrow {
+  width: 14px;
+  height: 14px;
+  background: var(--panel);
+  rotate: 45deg;
+  box-shadow: -1px -1px var(--line);
+}
+.tour-arrow[data-side="right"] {
+  left: -7px;
+  rotate: -45deg;
+}
+.tour-arrow[data-side="bottom"] {
+  top: -7px;
+}
+.tour-arrow[data-side="top"] {
+  bottom: -7px;
+  rotate: 225deg;
+}
+.shell .tour-bubble h2 {
+  line-height: 1.3;
+  margin: 0;
+  font-size: 17px;
+  padding-inline-end: 36px;
+}
+.shell .tour-bubble p {
+  margin-block: 8px 18px;
+  color: var(--muted);
+  font-size: 14px;
+  max-height: 32dvh;
+  overflow: auto;
+}
+.tour-bubble .icon {
+  position: absolute;
+  top: 10px;
+  inset-inline-end: 10px;
+  border: 0;
+}
+.tour-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.tour-actions small {
+  margin-inline-end: auto;
+  color: var(--green);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.tour-actions button {
+  padding-inline: 12px;
+}
+.shell .tour-compact {
+  padding: 6px;
+  min-width: 32px;
+  min-height: 32px;
+  color: var(--green);
+  background: var(--tint);
+  border: 0;
+  flex: none;
+}
+.builder-dialog > .row > .tour-trigger {
+  margin-inline-start: auto;
+}
+.inspector .panel-content > .tour-trigger {
+  margin: 0 0 6px auto;
+}
+.shell .tour-actions .tour-skip {
+  border: 0;
+  color: var(--muted);
+  padding-inline: 4px;
+}
+.shell .tour-bubble {
+  line-height: 1.5;
+}
+.shell .tour-bubble button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tour-arrow[data-side="left"] {
+  right: -7px;
+  rotate: 135deg;
+}
+.field-sidebar .panel-foot {
+  display: flex;
+  align-items: center;
+}
+.field-sidebar .panel-foot .campaign-trigger {
+  white-space: normal;
+  text-align: start;
+  min-width: 0;
+}
+@media (max-width: 410px) {
+  .builder-id .tour-compact {
+    min-width: 24px;
+    padding: 4px;
+  }
+}

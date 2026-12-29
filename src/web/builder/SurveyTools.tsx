@@ -190,6 +190,7 @@ export function Translation({
     );
   return (
     <Dialog
+      guide="translation"
       title={t(review ? "Review translations" : "Translate survey")}
       close={close}
       pending={saving}
@@ -381,7 +382,7 @@ export function AudioPreview({ form, close }: Props) {
     });
   }
   return (
-    <Dialog title={t("Questionnaire audio")} close={close}>
+    <Dialog guide="audio" title={t("Questionnaire audio")} close={close}>
       <p>
         {t("Generate")} {parts.length} {"MP3"} {parts.length === 1 ? t("clip") : t("clips")}{" "}
         {t("in")} {t(form.language)}{" "}

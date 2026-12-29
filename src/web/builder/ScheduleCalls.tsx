@@ -71,7 +71,7 @@ export default function ScheduleCalls({
   }
 
   return (
-    <Dialog title={t("Choose a survey")} close={close}>
+    <Dialog guide="choose" title={t("Choose a survey")} close={close}>
       <div className="campaign-surveys">
         {surveys.map((item) => {
           const reason = callBlockedReason(item);

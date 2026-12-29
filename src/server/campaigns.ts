@@ -231,11 +231,13 @@ export function campaignRoutes(
     c.set("survey", survey);
     await next();
   });
-  api.get(path, async (c) => {
-    c.header("Cache-Control", "private, no-store");
-    const list = await db
+  // Historical results remain available when live calling is turned off.
+  const history = (owner: string, surveyId?: string) =>
+    db
       .select({
         id: table.id,
+        surveyId: table.surveyId,
+        surveyLanguage: table.surveyLanguage,
         name: table.name,
         status: table.status,
         start: table.start,
@@ -282,9 +284,18 @@ export function campaignRoutes(
           eq(calls.mode, "phone"),
         ),
       )
-      .where(and(eq(table.surveyId, c.get("survey").id), eq(surveysTable.ownerId, c.get("userId"))))
+      .where(
+        and(eq(surveysTable.ownerId, owner), surveyId ? eq(table.surveyId, surveyId) : undefined),
+      )
       .groupBy(table.id, dispatchJobs.id)
       .orderBy(desc(table.createdAt));
+  api.get("/workspace/campaigns", async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    return c.json(await history(c.get("userId")));
+  });
+  api.get(path, async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const list = await history(c.get("userId"), c.get("survey").id);
     if (c.req.query("details") === "true") {
       const { client, dispatch } = c.get("route");
       return c.json({ agent: client?.agent, campaigns: list, closeIST: dispatch?.to });

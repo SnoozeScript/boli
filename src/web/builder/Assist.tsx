@@ -19,6 +19,7 @@
 
 import { Dropdown } from "../Dropdown";
 import { useInterfaceLocale, useTranslation } from "../Language";
+import { WorkspaceTour } from "../WorkspaceTour";
 import "./assist.css";
 import {
   ArrowLeftFromLine,
@@ -35,7 +36,7 @@ import {
   Square,
   X,
 } from "lucide-react";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type {
   AssistantProposal,
   AssistantReply,
@@ -95,6 +96,7 @@ type Props = {
   expanded: boolean;
   onExpand?: () => void;
   initialMode?: Mode;
+  initialPrompt?: string;
   pageLabel?: string;
   suggestions?: string[];
   modelChoices?: { id: string; name: string }[];
@@ -496,6 +498,7 @@ export function Assist({
   expanded,
   onExpand,
   initialMode,
+  initialPrompt,
   pageLabel,
   suggestions = [...pages.Builder.suggestions],
   modelChoices,
@@ -511,7 +514,7 @@ export function Assist({
   const Recognizer = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
   const [includeAnswers, setIncludeAnswers] = useState(false);
   const [mode, setMode] = useState<Mode>(initialMode ?? "auto");
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(initialPrompt ?? "");
   const [brief, setBrief] = useState<Brief>();
   const [prior, setPrior] = useState(saved?.turns ?? []);
   const [messages, setMessages] = useState<
@@ -754,6 +757,15 @@ export function Assist({
       setError("Dictation is unavailable. Type your request instead.");
     }
   }
+  // Wait for model setup if necessary. Retries and refinements are manual.
+  const submitted = useRef(false);
+  const sendInitial = useEffectEvent(send);
+  useEffect(() => {
+    if (!initialPrompt || !open || !ready || submitted.current) return;
+    submitted.current = true;
+    if (mode === "draft" && prompt === initialPrompt) void sendInitial();
+  }, [initialPrompt, open, ready, mode, prompt]);
+
   async function send() {
     if (!ready || job.current || stale || listening || !outgoing || over) return;
     const first = form.fields[0];
@@ -911,6 +923,7 @@ export function Assist({
           <span className="sa-mark" aria-hidden="true" />
           <bdi title={title}>{title}</bdi>
         </div>
+        <WorkspaceTour guide="assistant" compact />
         {loadChat && (
           <ChatHistory active={activeChat} select={loadChat} disabled={!!busy || listening} />
         )}
@@ -952,6 +965,11 @@ export function Assist({
       {!ready && !locked ? (
         <div className="sa-scroll">
           <div className="sa-empty sa-connect">
+            {prompt && (
+              <div className="sa-user" dir="auto">
+                {prompt}
+              </div>
+            )}
             <h3>{modelChoices?.length ? t("Choose an assistant model") : t("Connect a model")}</h3>
             <p>
               {t(

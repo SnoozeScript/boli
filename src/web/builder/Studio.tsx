@@ -77,6 +77,7 @@ import AssistantDock from "../AssistantDock";
 import { useAssistantSession } from "../AssistantSession";
 import { authClient } from "../auth";
 import { CallPreviewNotice, DirectCall } from "../DirectCall";
+import { WorkspaceTour } from "../WorkspaceTour";
 import { Agent, type Rehearsal } from "./Agent";
 import { AgentSetup } from "./AgentSetup";
 import { Campaigns } from "./Campaigns";
@@ -382,6 +383,7 @@ export default function Studio({
           >
             <PanelLeft />
           </ActionButton>
+          {flow && <WorkspaceTour guide="flow" compact auto />}
           <h1 dir="auto">{form.title.trim() || t("New survey")}</h1>
           {!saved && <small>{t("Draft")}</small>}
         </div>
@@ -535,6 +537,7 @@ export default function Studio({
             <FieldPicker disabled={busy || (!emptyTail && fields.length >= 10)} insert={addType} />
           </div>
           <div className="panel-foot">
+            <WorkspaceTour guide="fields" compact />
             <button className="campaign-trigger" type="button" onClick={() => setDialog("section")}>
               <SquareStack />
               {t("Group questions")}
@@ -573,6 +576,7 @@ export default function Studio({
                 onChange={(e) => change({ title: e.target.value.replace(/[\r\n]+/g, " ") })}
               />
               <div className="survey-meta">
+                <WorkspaceTour guide="studio" auto={!assistantPanel} compact />
                 <div className="kind-control">
                   <Globe />
                   {t(form.language)}
@@ -761,6 +765,7 @@ export default function Studio({
               </button>
             </SlidingTabs>
             <div className="panel-content" key={tab === "logic" ? current?.id : tab}>
+              <WorkspaceTour guide={tab} key={tab} compact />
               {tab === "test" && (
                 <Agent
                   key={agent?.binding ?? callPause ?? "practice"}
@@ -1010,7 +1015,7 @@ export default function Studio({
             close={() => setDialog(undefined)}
           />
         ) : (
-          <Dialog title={t("Call campaigns")} close={() => setDialog(undefined)}>
+          <Dialog guide="prepare" title={t("Call campaigns")} close={() => setDialog(undefined)}>
             <p>
               {t(
                 "Schedule a saved survey for a list of people who agreed to receive a call. Sarvam places calls within your chosen time window.",
@@ -1063,7 +1068,11 @@ export default function Studio({
         <AudioPreview form={valid} close={() => setDialog(undefined)} />
       )}
       {dialog === "insights" && valid && (
-        <Dialog title={t("Recent response insights")} close={() => setDialog(undefined)}>
+        <Dialog
+          guide="insights"
+          title={t("Recent response insights")}
+          close={() => setDialog(undefined)}
+        >
           <Insights form={valid} rows={rows} selection={analysis?.report} />
         </Dialog>
       )}

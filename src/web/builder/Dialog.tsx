@@ -21,13 +21,17 @@ import { X } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { ActionButton, TipContainer } from "../ActionTip";
 import { useTranslation } from "../Language";
+import type { Guide } from "../tourSteps";
+import { WorkspaceTour } from "../WorkspaceTour";
 export function Dialog({
   title,
+  guide,
   close,
   pending = false,
   children,
 }: {
   title: string;
+  guide?: Guide;
   close: () => void;
   pending?: boolean;
   children: ReactNode;
@@ -53,6 +57,14 @@ export function Dialog({
       <TipContainer.Provider value={ref}>
         <div className="row">
           <h2 id="dialog-heading">{title}</h2>
+          {guide && (
+            <WorkspaceTour
+              compact
+              guide={guide}
+              key={guide}
+              auto={!pending && ["schedule", "review", "direct", "choose"].includes(guide)}
+            />
+          )}
           <ActionButton
             className="icon"
             type="button"

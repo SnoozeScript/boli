@@ -40,6 +40,7 @@ async function run(browser, width, batch) {
     reducedMotion: "reduce",
   });
   page.setDefaultTimeout(15000);
+  await page.addLocatorHandler(page.locator(".tour-skip"), async (skip) => skip.click());
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("dialog", (dialog) => dialog.accept());
   let lang = "Hindi";
@@ -122,7 +123,9 @@ async function run(browser, width, batch) {
   await ready(".survey-meta .dropdown");
   assert.equal(await loc(".survey-meta .dropdown").getAttribute("data-value"), "Hindi");
   await ready(".field-card");
-  assert.equal(await loc(".field-card textarea").inputValue(), "आप कैसे हैं?");
+  assert.equal(await loc(".field-card textarea").inputValue(), "");
+  await ready(".assistant-dock[open] .sa-user");
+  assert.equal(await loc(".assistant-dock .sa-user").textContent(), "आप कैसे हैं?");
   await goto("/dashboard", ".survey-starter");
   if (width === 375) await click("button.mobile.icon:visible");
   await click(".account-trigger:visible");

@@ -57,6 +57,7 @@ import { AssistantTrigger } from "./AssistantTrigger";
 import type { Member } from "./auth";
 import { LanguagePicker, useTranslation } from "./Language";
 import { Brand } from "./pages";
+import { WorkspaceTour } from "./WorkspaceTour";
 
 const AssistantDock = lazy(() => import("./AssistantDock"));
 const Actions = createContext<HTMLDivElement | null>(null);
@@ -221,7 +222,7 @@ export function Sidebar({
     active === profileHref
       ? "Account"
       : (items.find(([href]) => href === active)?.[1] ?? "Dashboard");
-  const menu = (
+  const menu = (mobile: boolean) => (
     <div className="rail">
       <div className="row">
         <RailTooltip label={t("Boli home")}>
@@ -275,6 +276,7 @@ export function Sidebar({
           </a>
         </RailTooltip>
       </nav>
+      <WorkspaceTour auto={!assistant} key={page} compact={!mobile && compact} />
       <AccountMenu
         user={user}
         active={active === profileHref}
@@ -287,11 +289,11 @@ export function Sidebar({
     <div className="shell" data-compact={compact} data-rail-motion={animate}>
       <aside ref={desktop} className="desktop">
         <CompactRail.Provider value={compact}>
-          <Tooltip.Provider delay={250}>{menu}</Tooltip.Provider>
+          <Tooltip.Provider delay={250}>{menu(false)}</Tooltip.Provider>
         </CompactRail.Provider>
       </aside>
       <dialog ref={drawer} className="drawer" aria-label={t("Navigation")}>
-        {menu}
+        {menu(true)}
       </dialog>
       <div className="workspace-split">
         <div className="surface">

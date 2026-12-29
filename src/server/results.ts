@@ -36,6 +36,7 @@ import {
   surveysTable,
 } from "./schema";
 import { classifyAnswers, loadTurnResult } from "./turns";
+import { callingLanguage } from "./turns-values";
 
 const id = z.string().min(1).max(256);
 const vars = z.record(z.string(), z.unknown()).nullish();
@@ -59,6 +60,7 @@ const campaignResult = z.object({
     .nullish(),
   completion_status: completion,
   connectivity_status: connectivity.nullable(),
+  language_name: z.string().nullish(),
   start_datetime: z.string().nullish(),
   end_datetime: z.string().nullish(),
   output_agent_variables: vars,
@@ -372,7 +374,10 @@ export async function ingestResult(db: Database, ev: Event, source: Source) {
         surveyId,
         campaignId: campaign.id,
         mode: "phone",
-        createdAt: finish,
+        createdAt:
+          values.durationSeconds && values.durationSeconds > 0 && values.durationSeconds <= 86400
+            ? new Date(finish.getTime() - values.durationSeconds * 1000)
+            : finish,
       });
     if (job && !campaign) await settleDispatch(tx, job.id, ev.attempt);
     if (job && runId && ev.status) {
@@ -465,6 +470,7 @@ export function resultRoutes(db: Database, env: NodeJS.ProcessEnv) {
           attempt: p.attempt_id,
           status: p.connectivity_status,
           completion: p.completion_status,
+          language: callingLanguage(p.language_name ?? ""),
           speech: recognized(p.interaction_transcript),
           campaign: p.campaign_id,
           cohort: p.cohort_id,

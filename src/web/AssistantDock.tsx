@@ -90,6 +90,12 @@ export default function AssistantDock({
   const [directoryState, setDirectory] = useState<{ generation: number; data: Directory }>();
   const [error, setError] = useState(false);
   const { session } = useAssistantSession();
+  const [initialPrompt] = useState(() =>
+    screen === "Builder" ? session.initialPrompt : undefined,
+  );
+  useEffect(() => {
+    session.initialPrompt = undefined;
+  }, [session]);
   const [generation, reload] = useState(0);
   const directory = directoryState?.generation === generation ? directoryState.data : undefined;
   const [loaded, setLoaded] = useState<
@@ -323,6 +329,7 @@ export default function AssistantDock({
           expanded={expanded}
           onExpand={small ? undefined : () => expand((v) => !v)}
           initialMode={mode}
+          initialPrompt={generation === 0 ? initialPrompt : undefined}
           form={form}
           view={view}
           routes={routes}

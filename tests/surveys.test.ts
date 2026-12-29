@@ -378,6 +378,28 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(await (await post(path, { check: dataIn.id }, campaigns)).json()).toEqual({
         status: "active · Import completed",
       });
+      const schedules = "/workspace/campaigns";
+      expect((await api.request(schedules)).status).toBe(401);
+      expect(await read(schedules, other.headers)).toEqual([]);
+      const historyRows = await read(schedules);
+      expect(historyRows).toMatchObject([
+        {
+          id: dataIn.id,
+          surveyId: survey.id,
+          name: "Water",
+          status: "active · Import completed",
+          recipients: 3,
+          attempts: 0,
+        },
+      ]);
+      for (const privateValue of [
+        callbackToken,
+        input.phone,
+        example.SARVAM_AGENT_PHONE,
+        campaignId,
+        cohortId,
+      ])
+        expect(JSON.stringify(historyRows)).not.toContain(privateValue);
       const list = await (await campaigns.request(path, { headers: auth })).text();
       expect(list).toContain("Water");
       expect(list).not.toContain(callbackToken);
@@ -443,6 +465,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         ).status,
       ).toBe(200);
       const updated = await readDetails();
+      expect(await read(schedules)).toEqual(updated.campaigns);
       expect(updated).toMatchObject({
         campaigns: [{ id: dataIn.id, recipients: 3, attempts: 3, connected: 2, responses: 1 }],
       });
